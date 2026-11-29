@@ -84,3 +84,16 @@ test('no horizontal page scroll at phone and desktop widths', async ({ page }) =
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
 })
+
+test('background image sits behind the cloud and dims', async ({ page }) => {
+  const svg = encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='red'/></svg>")
+  await page.goto(`/?bg=${encodeURIComponent('data:image/svg+xml,' + svg)}`)
+  const bg = page.locator('.vadli-bg.has-image')
+  await expect(bg).toHaveCount(1)
+  expect(await bg.evaluate((e) => getComputedStyle(e).backgroundImage)).toContain('data:image/svg+xml')
+  expect(await bg.evaluate((e) => getComputedStyle(e, '::after').opacity)).toBe('0.55')
+  // behind the field, and clicks still reach the tiles
+  await page.locator(tile).first().waitFor()
+  await page.evaluate(() => (document.querySelector('.vadli-tile') as HTMLElement).click())
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+})

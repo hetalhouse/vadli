@@ -36,6 +36,13 @@ export interface VadliOptions {
   /** Long-edge size range of a tile in px. Default 90–240. */
   minSize?: number
   maxSize?: number
+  /**
+   * Image behind the cloud: a Drive file id or any image URL. If it's a file in
+   * your folders it is also removed from the cloud so it isn't shown twice.
+   */
+  background?: string
+  /** 0–1 darkening laid over the background image so tiles stay readable. Default 0.55. */
+  backgroundDim?: number
   /** Base URL for share links. Default: current origin + path. */
   shareBase?: string
   /** Read/write `#m=<id>` so the browser URL deep-links to the open item. Default true. */

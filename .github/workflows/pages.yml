@@ -34,6 +34,7 @@ jobs:
           # Unset = the demo shows generated sample tiles.
           VITE_DRIVE_API_KEY: ${{ vars.VITE_DRIVE_API_KEY }}
           VITE_DRIVE_FOLDERS: ${{ vars.VITE_DRIVE_FOLDERS }}
+          VITE_BACKGROUND: ${{ vars.VITE_BACKGROUND }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: demo-dist
