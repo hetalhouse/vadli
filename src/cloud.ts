@@ -1,6 +1,6 @@
 import type { Vadli, VadliItem, VadliOptions } from './types'
-import { buildShare, parseShare } from './share'
-import { getFile, loadFolders } from './drive'
+import { buildShare, isDriveId, parseShare } from './share'
+import { getFile, loadFolders, thumbUrl } from './drive'
 
 interface Tile {
   el: HTMLElement
@@ -40,6 +40,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const speed = reduced ? 0 : opts.speed
 
   root.classList.add('vadli')
+  const bg = el('div', 'vadli-bg')
   const field = el('div', 'vadli-field')
   const status = el('div', 'vadli-status', 'Loading…')
   const bar = el('div', 'vadli-bar')
@@ -52,7 +53,16 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   openLink.rel = 'noopener'
   shareBtn.type = closeBtn.type = 'button'
   bar.append(title, note, shareBtn, openLink, closeBtn)
-  root.append(field, bar, status)
+  root.append(bg, field, bar, status)
+
+  // A bare Drive id is a file in Drive; anything else is used as an image URL.
+  const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
+  if (opts.background) {
+    const src = bgId ? thumbUrl(bgId, 2000) : opts.background
+    bg.style.backgroundImage = `url("${src.replace(/["\\\n]/g, '')}")`
+    bg.style.setProperty('--vadli-bg-dim', String(Math.min(1, Math.max(0, opts.backgroundDim ?? 0.55))))
+    bg.classList.add('has-image')
+  }
 
   let items: VadliItem[] = []
   const byId = new Map<string, VadliItem>()
@@ -321,6 +331,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         items = await loadFolders(opts.folders, { apiKey: opts.apiKey, recursive: opts.recursive })
       } else throw new Error('Vadli needs `items`, or `apiKey` + `folders`')
       if (destroyed) return
+      if (bgId) items = items.filter((i) => i.id !== bgId)
       if (!items.length) throw new Error('No photos or videos found in those folders')
       items.forEach((i) => byId.set(i.id, i))
       queue = shuffle([...items])
@@ -350,6 +361,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       removeEventListener('keydown', onKey)
       removeEventListener('popstate', onPop)
       root.classList.remove('vadli', 'vadli--open')
+      bg.remove()
       field.remove()
       bar.remove()
       status.remove()

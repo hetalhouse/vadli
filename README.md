@@ -45,13 +45,15 @@ Private folders are not supported yet (see Roadmap).
 | `maxTiles` | `48` | Most tiles in the DOM at once; the rest cycle in as tiles drift off. |
 | `speed` | `1` | Drift multiplier; `0` freezes. `prefers-reduced-motion` forces `0`. |
 | `minSize` / `maxSize` | `90` / `240` | Long-edge size range in px. Bigger tiles are nearer: faster and in front. |
+| `background` | | Image behind the cloud: a Drive file id or an image URL. A file from your folders is removed from the cloud so it isn't shown twice. |
+| `backgroundDim` | `0.55` | 0–1 darkening over the background so tiles stay readable. |
 | `shareBase` | current page | Base URL for share links. |
 | `syncUrl` | `true` | Keep `#m=<id>` in the address bar; back button collapses. |
 | `onReady` `onExpand` `onCollapse` `onError` | | Callbacks. |
 
 `createVadli` returns `{ expand(id), collapse(), shareUrl(id), items, destroy() }`.
 
-Theme with CSS variables on the container: `--vadli-bg`, `--vadli-fg`, `--vadli-accent`.
+Theme with CSS variables on the container: `--vadli-bg` (colour, also used for the background dim), `--vadli-fg`, `--vadli-accent`. The demo takes `?bg=<driveFileId or url>`.
 
 ## Share links
 

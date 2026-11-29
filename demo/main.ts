@@ -4,6 +4,8 @@ const key = import.meta.env.VITE_DRIVE_API_KEY as string | undefined
 const defaults = ((import.meta.env.VITE_DRIVE_FOLDERS as string | undefined) ?? '').split(',').filter(Boolean)
 const shared = parseShare(location).folders
 const folders = shared.length ? shared : defaults
+// Background image: `?bg=<driveFileId or url>`, else the build-time default (VITE_BACKGROUND).
+const background = new URLSearchParams(location.search).get('bg') || (import.meta.env.VITE_BACKGROUND as string | undefined) || undefined
 
 /** No Drive key/folders configured: generated tiles so the cloud still runs. */
 function sample(n: number): VadliItem[] {
@@ -28,5 +30,6 @@ function sample(n: number): VadliItem[] {
 }
 
 createVadli(document.getElementById('app')!, {
+  background,
   ...(key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),
 })

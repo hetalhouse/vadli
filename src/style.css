@@ -8,6 +8,18 @@
   color: var(--vadli-fg);
   font: 14px/1.4 system-ui, sans-serif;
 }
+.vadli-bg { position: absolute; inset: 0; }
+.vadli-bg.has-image {
+  background-size: cover;
+  background-position: center;
+}
+.vadli-bg.has-image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--vadli-bg, #0b0d12);
+  opacity: var(--vadli-bg-dim, 0.55);
+}
 .vadli-field { position: absolute; inset: 0; }
 .vadli-tile {
   position: absolute;
