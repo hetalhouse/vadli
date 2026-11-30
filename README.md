@@ -70,8 +70,8 @@ validated (`[A-Za-z0-9_-]{10,}`) before it is placed in a Drive query.
 
 Tick the ✓ badge on any tile, or press **Select** while one is open. A bar at the bottom then offers:
 
-- **View picks** / **Show all**: shrink the cloud to just your picks.
-- **Share picks**: copies `…?f=<folder>#s=<id>,<id>,…`. Whoever opens it sees only those photos as a
+- **View picks** / **Show all**: your picks as a still, scrolling grid (no drifting); click one to expand it in place. Untick a cell to drop it from your picks (it stays in the grid until you leave the view).
+- **Share picks**: copies `…?f=<folder>#s=<id>,<id>,…`. Whoever opens it sees only those photos, in the same still grid, as a
   *Shared selection*, kept separate from their own picks; **Save to my picks** adds them. Links carry up to 100 ids.
 - **Download .zip**: the picked photos, built in the browser (1600 px renditions by default, `zipOriginals` for full
   size). Videos are skipped (too big to hold in memory); download them one at a time from the open view.

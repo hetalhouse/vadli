@@ -93,3 +93,13 @@
 }
 .vadli-sel.is-on { display: flex; }
 .vadli-sel-label { margin-right: auto; font-weight: 600; }
+
+/* picks / shared selection: a still, scrolling grid */
+.vadli--grid .vadli-field { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.vadli--open .vadli-field { overflow: hidden; }
+.vadli-spacer { position: absolute; left: 0; top: 0; width: 1px; height: 1px; pointer-events: none; }
+.vadli--grid .vadli-tile { opacity: 1; box-shadow: 0 2px 8px rgb(0 0 0 / 0.5); }
+.vadli--grid .vadli-tile.is-selected { outline: none; z-index: auto !important; }
+.vadli--grid .vadli-tile.is-selected .vadli-check { opacity: 1; }
+.vadli--grid .vadli-tile:hover .vadli-check { opacity: 1; }
+.vadli--grid .vadli-tile.is-open { z-index: 1000 !important; }

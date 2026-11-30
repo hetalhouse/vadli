@@ -44,6 +44,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   root.classList.add('vadli')
   const bg = el('div', 'vadli-bg')
   const field = el('div', 'vadli-field')
+  const spacer = el('div', 'vadli-spacer') // gives the grid its scroll height
+  field.append(spacer)
   const status = el('div', 'vadli-status', 'Loading…')
   const bar = el('div', 'vadli-bar')
   const title = el('span', 'vadli-title')
@@ -91,6 +93,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const selected = new Set<string>()
   const storeKey = `vadli:sel:${[...(opts.folders ?? [])].sort().join(',') || 'items'}`
   let busy = false
+  // Picks and shared selections show as a still, scrollable grid; the drifting cloud is for browsing everything.
+  let grid = false
+  let cell = 0
   let selTimer = 0
   const tiles: Tile[] = []
   let W = root.clientWidth
@@ -115,6 +120,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   function dims(t: Tile) {
+    if (grid) {
+      t.w = t.h = cell
+      t.el.style.width = t.el.style.height = `${cell}px`
+      return
+    }
     const ar = t.item.width / t.item.height
     t.w = ar >= 1 ? t.size : t.size * ar
     t.h = ar >= 1 ? t.size / ar : t.size
@@ -143,13 +153,14 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   function spawn() {
-    const n = Math.min(opts.maxTiles, view.length)
+    const n = grid ? view.length : Math.min(opts.maxTiles, view.length)
     for (let i = 0; i < n; i++) {
       const depth = Math.random()
       const e = el('div', 'vadli-tile')
       const img = el('img', 'vadli-img')
       img.draggable = false
       img.decoding = 'async'
+      if (grid) img.loading = 'lazy'
       e.append(img, el('span', 'vadli-play', '▶'))
       let chk: HTMLButtonElement | undefined
       if (opts.selectable) {
@@ -158,8 +169,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         chk.setAttribute('aria-label', 'Select')
         e.append(chk)
       }
-      e.style.zIndex = String(Math.round(depth * 100))
-      e.style.opacity = String(0.55 + 0.45 * depth)
+      if (!grid) {
+        e.style.zIndex = String(Math.round(depth * 100))
+        e.style.opacity = String(0.55 + 0.45 * depth)
+      }
       const dir = Math.random() < 0.5 ? -1 : 1
       const t: Tile = {
         el: e,
@@ -189,6 +202,23 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     }
   }
 
+  /** Lay the tiles out in rows of equal square cells, top to bottom. */
+  function layoutGrid() {
+    const gap = 10
+    const pad = 12
+    const cols = Math.max(2, Math.floor((W - pad * 2 + gap) / (150 + gap)))
+    cell = Math.floor((W - pad * 2 - gap * (cols - 1)) / cols)
+    tiles.forEach((t, i) => {
+      t.x = pad + (i % cols) * (cell + gap)
+      t.y = pad + Math.floor(i / cols) * (cell + gap)
+      dims(t)
+      place(t)
+    })
+    const rows = Math.ceil(tiles.length / cols)
+    // Room under the last row for the docked selection bar.
+    spacer.style.transform = `translate3d(0,${pad + rows * (cell + gap) + 56}px,0)`
+  }
+
   function recycle(t: Tile) {
     if (view.length > tiles.length) setItem(t, nextItem())
   }
@@ -197,7 +227,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     raf = requestAnimationFrame(frame)
     const dt = Math.min((now - last) / 1000, 0.1)
     last = now
-    if (open || !speed) return
+    if (open || !speed || grid) return
     for (const t of tiles) {
       t.x += t.vx * dt
       t.y += t.vy * dt
@@ -275,7 +305,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const h = w / ar
     t.el.style.width = `${w}px`
     t.el.style.height = `${h}px`
-    t.el.style.transform = `translate3d(${(W - w) / 2}px,${(H - h) / 2 + 20}px,0)`
+    // In the scrolling grid, centre on what's currently in view.
+    t.el.style.transform = `translate3d(${field.scrollLeft + (W - w) / 2}px,${field.scrollTop + (H - h) / 2 + 20}px,0)`
 
     title.textContent = item.name
     openLink.href = item.page ?? '#'
@@ -390,9 +421,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   function rebuild() {
     if (open) collapse(false)
     for (const t of tiles.splice(0)) t.el.remove()
+    grid = mode !== 'all'
+    root.classList.toggle('vadli--grid', grid)
+    field.scrollTop = 0
     view = computeView()
     queue = shuffle([...view])
     if (view.length) spawn()
+    if (grid) layoutGrid()
     syncSelBar()
   }
 
@@ -503,11 +538,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const ro = new ResizeObserver(() => {
     W = root.clientWidth
     H = root.clientHeight
-    if (open) {
-      const t = open
-      collapse(false)
-      void expand(t.item.id)
-    }
+    const reopen = open?.item.id
+    if (open) collapse(false)
+    if (grid) layoutGrid()
+    if (reopen) void expand(reopen)
   })
 
   closeBtn.addEventListener('click', () => collapse())
@@ -561,10 +595,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         if (sharedIds.length) mode = 'shared'
       }
       if (destroyed) return
+      grid = mode !== 'all'
+      root.classList.toggle('vadli--grid', grid)
       view = computeView()
       queue = shuffle([...view])
       status.hidden = true
       spawn()
+      if (grid) layoutGrid()
       syncSelBar()
       opts.onReady?.(items)
       raf = requestAnimationFrame((n) => ((last = n), frame(n)))

@@ -194,3 +194,74 @@ test('Download .zip produces a valid archive of the picks', async ({ page }, inf
   expect(out.match(/testing:/g)).toHaveLength(3)
   await expect(page.locator('.vadli-sel .vadli-note')).toContainText('Zipped 3')
 })
+
+// ---- picks grid
+
+const rects = (page: import('@playwright/test').Page) =>
+  page.locator('.vadli-tile').evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect()
+      return { x: r.x, y: r.y, w: r.width, h: r.height }
+    }),
+  )
+
+test('View picks is a still grid: no drift, no overlap, equal cells', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await tick(page, 6)
+  await page.getByRole('button', { name: 'View picks' }).click()
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--grid/)
+  const a = await rects(page)
+  await page.waitForTimeout(900)
+  expect(await rects(page)).toEqual(a) // nothing moves
+  expect(new Set(a.map((r) => Math.round(r.w))).size).toBe(1) // equal cells
+  for (let i = 0; i < a.length; i++)
+    for (let j = i + 1; j < a.length; j++) {
+      const x = Math.min(a[i].x + a[i].w, a[j].x + a[j].w) - Math.max(a[i].x, a[j].x)
+      const y = Math.min(a[i].y + a[i].h, a[j].y + a[j].h) - Math.max(a[i].y, a[j].y)
+      expect(x > 0 && y > 0, `tiles ${i} and ${j} overlap`).toBe(false)
+    }
+  await page.getByRole('button', { name: 'Show all' }).click()
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--grid/)
+  await expect(page.locator(tile)).toHaveCount(48)
+})
+
+test('grid scrolls when there are many picks; a scrolled tile expands in view and returns to its cell', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await tick(page, 30)
+  await page.getByRole('button', { name: 'View picks' }).click()
+  const field = page.locator('.vadli-field')
+  expect(await field.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true)
+  await field.evaluate((e) => (e.scrollTop = e.scrollHeight)) // jump to the bottom
+  const last = page.locator(tile).last()
+  const before = await last.boundingBox()
+  expect(before!.y).toBeLessThan(700)
+  await last.evaluate((e) => (e as HTMLElement).click())
+  const open = page.locator('.vadli-tile.is-open')
+  await expect(open).toHaveCount(1)
+  await page.waitForTimeout(450)
+  const box = (await open.boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(700)
+  expect(box.width).toBeGreaterThan(before!.width) // actually expanded
+  await page.keyboard.press('Escape')
+  await expect(open).toHaveCount(0)
+  await page.waitForTimeout(100)
+  const after = (await last.boundingBox())!
+  expect(Math.abs(after.x - before!.x)).toBeLessThan(2)
+  expect(Math.abs(after.y - before!.y)).toBeLessThan(2) // back in its cell
+})
+
+test('grid fits the screen at phone width (2+ columns, no horizontal scroll)', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 })
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await tick(page, 6)
+  await page.getByRole('button', { name: 'View picks' }).click()
+  const r = await rects(page)
+  expect(new Set(r.map((x) => Math.round(x.x))).size).toBeGreaterThanOrEqual(2)
+  expect(r.every((x) => x.x >= 0 && x.x + x.w <= 360)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
