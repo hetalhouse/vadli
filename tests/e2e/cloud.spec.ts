@@ -461,11 +461,18 @@ const loadedImgs = (page: import('@playwright/test').Page) =>
 test('cloud rides out a throttled Google: never more than 6 at once, retries, says so, then every tile loads', async ({ page }) => {
   test.setTimeout(60_000)
   const stats = await throttle(page, () => 2) // every thumbnail fails twice before it works
+  // The note is only up while retries are pending (briefly, in this fast demo), so record it from page start.
+  await page.addInitScript(() => {
+    ;(window as unknown as { __hintSeen: string }).__hintSeen = ''
+    new MutationObserver(() => {
+      const h = document.querySelector<HTMLElement>('.vadli-hint')
+      if (h && !h.hidden) (window as unknown as { __hintSeen: string }).__hintSeen = h.textContent ?? ''
+    }).observe(document, { subtree: true, attributes: true, childList: true })
+  })
   await page.goto('/?flaky')
-  await expect(page.locator('.vadli-hint')).toBeVisible({ timeout: 10_000 }) // the user is told why
-  await expect(page.locator('.vadli-hint')).toContainText('retrying')
   await expect.poll(() => loadedImgs(page), { timeout: 45_000 }).toBe(48) // ...and everything arrives
-  await expect(page.locator('.vadli-hint')).toBeHidden()
+  expect(await page.evaluate(() => (window as unknown as { __hintSeen: string }).__hintSeen)).toContain('retrying') // the user was told why
+  await expect(page.locator('.vadli-hint')).toBeHidden() // ...and it cleared once things recovered
   await expect(page.locator('.is-failed')).toHaveCount(0)
   expect(stats.peak).toBeLessThanOrEqual(6)
   expect(stats.rejected).toBeGreaterThanOrEqual(48 * 2)
