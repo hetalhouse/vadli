@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getFile, listFolder, loadFolders, toItem } from '../src/drive'
+import { getFile, listFolder, loadFolders, sizedThumb, toItem } from '../src/drive'
 
 const ROOT = '1RootFolderIdRootFolderId'
 const SUB = '1SubFolderIdSubFolderId0'
@@ -87,5 +87,22 @@ describe('loadFolders / getFile', () => {
     const f = vi.fn()
     expect(await getFile('nope', { apiKey: KEY, fetch: f as any })).toBeNull()
     expect(f).not.toHaveBeenCalled()
+  })
+})
+
+describe('sizedThumb', () => {
+  const u = 'https://lh3.googleusercontent.com/d/abc1234567=w400'
+  it('stays at 400 for normal tiles, even a little over on retina (slack)', () => {
+    expect(sizedThumb(u, 240, 1)).toBe(u)
+    expect(sizedThumb(u, 240, 2)).toBe(u) // 480*0.8 = 384 <= 400
+  })
+  it('steps up for bigger tiles / denser screens, capped at 1600', () => {
+    expect(sizedThumb(u, 480, 2)).toBe('https://lh3.googleusercontent.com/d/abc1234567=w800')
+    expect(sizedThumb(u, 720, 2)).toBe('https://lh3.googleusercontent.com/d/abc1234567=w1200')
+    expect(sizedThumb(u, 5000, 3)).toBe('https://lh3.googleusercontent.com/d/abc1234567=w1600')
+  })
+  it('leaves other URLs alone', () => {
+    expect(sizedThumb('data:image/svg+xml,xx', 900, 2)).toBe('data:image/svg+xml,xx')
+    expect(sizedThumb('https://example.com/a.jpg', 900, 2)).toBe('https://example.com/a.jpg')
   })
 })
