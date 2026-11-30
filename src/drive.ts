@@ -21,7 +21,12 @@ export interface DriveOptions {
   fetch?: typeof fetch
 }
 
-export const thumbUrl = (id: string, w: number) => `https://drive.google.com/thumbnail?id=${id}&sz=w${w}`
+/**
+ * Resized rendition of a file. This is the final googleusercontent.com URL that
+ * drive.google.com/thumbnail redirects to: going direct saves a hop per image, and
+ * only the final response carries CORS headers, which the zip download's fetch() needs.
+ */
+export const thumbUrl = (id: string, w: number) => `https://lh3.googleusercontent.com/d/${id}=w${w}`
 
 /** Map a Drive file to a cloud item; null if it isn't an image or video. */
 export function toItem(f: DriveFile, apiKey: string): VadliItem | null {
