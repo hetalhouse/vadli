@@ -52,6 +52,12 @@ export interface VadliOptions {
   background?: string
   /** 0–1 darkening laid over the background image so tiles stay readable. Default 0.55. */
   backgroundDim?: number
+  /** Thumbnails loading at once, at most (it backs off below this when Google throttles). Default 6. */
+  imageConcurrency?: number
+  /** Extra tries for a thumbnail that fails to load. Default 3. */
+  imageRetries?: number
+  /** First retry delay in ms; doubles each try. Default 1500. */
+  imageRetryDelay?: number
   /** Start in the drifting 'cloud' (default) or the still 'sheet' of every photo. */
   view?: 'cloud' | 'sheet'
   /** Let visitors tick photos and view/share/download just their picks. Default true. */

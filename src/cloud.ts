@@ -2,7 +2,7 @@ import type { Vadli, VadliItem, VadliOptions } from './types'
 import { MAX_SHARED_SELECTION, buildShare, isDriveId, parseShare } from './share'
 import { getFile, loadFolders, sizedThumb, thumbUrl } from './drive'
 import { makeZip } from './zip'
-import { createQueue } from './queue'
+import { createQueue, type LoadResult } from './queue'
 
 interface Tile {
   el: HTMLElement
@@ -79,7 +79,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const sheetBtn = el('button', 'vadli-btn', 'Contact sheet')
   cloudBtn.type = sheetBtn.type = 'button'
   modes.append(cloudBtn, sheetBtn)
-  root.append(bg, field, modes, bar, selBar, status)
+  // Shown while thumbnails are being retried (Google throttling): say so instead of leaving blanks unexplained.
+  const hint = el('div', 'vadli-hint', 'Google is limiting image requests, retrying…')
+  hint.hidden = true
+  hint.setAttribute('role', 'status')
+  root.append(bg, field, modes, bar, selBar, hint, status)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -106,8 +110,15 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let k = 1 // current size multiplier
   let layout: 'cloud' | 'sheet' = opts.view
   // Big grids load thumbnails only as they scroll into view, a few at a time (Google 429s bursts).
-  const loadQ = createQueue({ concurrency: 6 })
+  const loadQ = createQueue({
+    concurrency: opts.imageConcurrency,
+    retries: opts.imageRetries,
+    baseDelay: opts.imageRetryDelay,
+    onChange: (st) => (hint.hidden = st.backingOff === 0),
+  })
   const tileOf = new WeakMap<HTMLImageElement, Tile>()
+  // Cancels the load currently running on an <img> (when its tile is given a different photo mid-load).
+  const cancelOf = new WeakMap<HTMLImageElement, () => void>()
   let io: IntersectionObserver | undefined
   let selTimer = 0
   const tiles: Tile[] = []
@@ -127,9 +138,16 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     opts.onError?.(err)
   }
 
+  /** Next photo to show, skipping any another tile is already showing (unless there aren't enough to avoid it). */
   const nextItem = (): VadliItem => {
-    if (!queue.length) queue = shuffle([...view])
-    return queue.pop()!
+    const showing = new Set(tiles.map((t) => t.item.id))
+    const spare = view.length > showing.size
+    for (let tries = 0; tries <= view.length; tries++) {
+      if (!queue.length) queue = shuffle([...view])
+      const c = queue.pop()!
+      if (!spare || !showing.has(c.id)) return c
+    }
+    return view[0]
   }
 
   /** Previews never go below their base size; on big windows they grow with the window's area. */
@@ -172,34 +190,50 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   function loadThumb(t: Tile) {
-    if (!grid || !io) {
-      t.img.src = thumbSrc(t)
-      return
+    // A load still running for this tile's previous photo is superseded: release its queue slot.
+    const cancel = cancelOf.get(t.img)
+    if (cancel) {
+      cancelOf.delete(t.img)
+      cancel()
     }
-    // Grid: remember what to load, and let the observer queue it once it nears the viewport.
+    // Remember what to load; the picture stays hidden (not the previous item's!) until it arrives.
     t.img.removeAttribute('src')
     t.img.dataset.src = thumbSrc(t)
     t.el.classList.remove('is-failed')
     tileOf.set(t.img, t)
-    io.observe(t.img)
+    // Grids wait until the cell nears the viewport; the cloud's tiles are all in view, so go straight to the queue.
+    if (grid && io) io.observe(t.img)
+    else queueLoad(t.img)
   }
 
   function queueLoad(img: HTMLImageElement) {
     const t = tileOf.get(img)
     const src = img.dataset.src
     if (!t || !src) return
+    let errored = false // a real load error (not a skipped or superseded job)
     void loadQ
       .push({
         alive: () => img.isConnected && img.dataset.src === src,
         run: () =>
-          new Promise<boolean>((resolve) => {
-            img.onload = () => resolve(true)
-            img.onerror = () => resolve(false)
+          new Promise<LoadResult>((resolve) => {
+            cancelOf.set(img, () => resolve('cancelled'))
+            img.onload = () => {
+              cancelOf.delete(img)
+              resolve(true)
+            }
+            img.onerror = () => {
+              cancelOf.delete(img)
+              errored = true
+              resolve(false)
+            }
             img.src = src
           }),
       })
       .then((ok) => {
-        if (img.isConnected) t.el.classList.toggle('is-failed', !ok)
+        if (!img.isConnected || img.dataset.src !== src) return
+        // A drifting tile whose photo really won't load swaps to another; otherwise mark the cell.
+        if (!ok && errored && !grid && view.length > tiles.length) setItem(t, nextItem())
+        else if (errored || ok) t.el.classList.toggle('is-failed', !ok)
       })
   }
 
@@ -250,6 +284,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         vx: dir * (6 + depth * 24) * speed * k,
         vy: rand(-4, 4) * speed * k,
       }
+      field.append(e) // attached before its first load is queued, so the queue sees it as live
       setItem(t, t.item)
       t.x = rand(-t.w / 2, Math.max(W - t.w / 2, 1))
       t.y = rand(-t.h / 2, Math.max(H - t.h / 2, 1))
@@ -259,7 +294,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         ev.stopPropagation()
         toggle(t.item.id)
       })
-      field.append(e)
       tiles.push(t)
     }
   }
