@@ -427,3 +427,20 @@ test('phone: the sheet fits, no horizontal scroll', async ({ page }) => {
   expect(r.every((x) => x.x >= 0 && x.x + x.w <= 360)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+// ---- icon
+
+test('page declares the icon set and every file loads', async ({ page, request }) => {
+  await page.goto('/')
+  const hrefs = await page.locator('link[rel~="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]').evaluateAll((ls) =>
+    ls.map((l) => (l as HTMLLinkElement).href),
+  )
+  expect(hrefs.length).toBe(4) // svg, 32px png, apple touch, manifest
+  for (const href of hrefs) {
+    const res = await request.get(href)
+    expect(res.status(), href).toBe(200)
+  }
+  const manifest = await (await request.get(hrefs.find((h) => h.endsWith('.webmanifest'))!)).json()
+  expect(manifest.name).toBe('Vadli')
+  for (const icon of manifest.icons) expect((await request.get(new URL(icon.src, hrefs[0]).href)).status(), icon.src).toBe(200)
+})
