@@ -562,6 +562,65 @@ test('startup requests each thumbnail once (the queue does not skip-and-swap fre
   expect(stats.rejected).toBe(0)
 })
 
+// ---- total count
+
+const countEl = (page: import('@playwright/test').Page) => page.locator('.vadli-count')
+
+test('the total number of photos is always visible: cloud and contact sheet', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await expect(countEl(page)).toBeVisible()
+  await expect(countEl(page)).toHaveText('60 photos') // all 60, even though the cloud draws only 48
+  expect(await page.locator(tile).count()).toBe(48)
+  await page.getByRole('button', { name: 'Contact sheet' }).click()
+  await expect(countEl(page)).toHaveText('60 photos')
+})
+
+test('picks and shared views show "N of total"', async ({ page, browser }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await tick(page, 3)
+  await expect(countEl(page)).toHaveText('60 photos') // picking doesn't change the total
+  await page.getByRole('button', { name: 'View picks' }).click()
+  await expect(countEl(page)).toHaveText('3 of 60 photos')
+  await page.getByRole('button', { name: 'Show all' }).click()
+  await expect(countEl(page)).toHaveText('60 photos')
+  await page.getByRole('button', { name: 'Share picks' }).click()
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+  const friend = await (await browser.newContext()).newPage()
+  await friend.goto(link)
+  await friend.locator(tile).first().waitFor()
+  await expect(countEl(friend)).toHaveText('3 of 60 photos')
+})
+
+test('videos in the mix make the noun "items"', async ({ page }) => {
+  await page.goto('/?videos')
+  await page.locator(tile).first().waitFor()
+  await expect(countEl(page)).toHaveText('60 items')
+})
+
+test('the count steps aside while a photo is expanded and returns after', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  const id = await page.locator(tile).first().evaluate((e) => (e as HTMLElement).dataset.id!)
+  const click = () => page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
+  await click()
+  if (!(await page.locator('.vadli-tile.is-open').count())) await click() // a covered tile needs a second click once click-to-front is in
+  await expect(countEl(page)).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(countEl(page)).toBeVisible()
+})
+
+test('the count sits in the corner without covering the mode switch', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 })
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  const c = (await countEl(page).boundingBox())!
+  const m = (await page.locator('.vadli-modes').boundingBox())!
+  expect(c.x).toBeLessThan(20)
+  expect(c.x + c.width).toBeLessThanOrEqual(m.x + 1) // clear of the Cloud / Contact sheet buttons
+})
+
 // ---- share links with a preview image
 
 /** Expand a drifting tile by id (a tile hidden behind another needs a second click once click-to-front is in). */

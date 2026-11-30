@@ -41,7 +41,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
 }
 
 export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadli {
-  const opts = { maxTiles: 48, speed: 1, minSize: 90, maxSize: 240, syncUrl: true, selectable: true, scale: 'auto' as 'auto' | number, maxScale: 3, view: 'cloud' as 'cloud' | 'sheet', ...options }
+  const opts = { maxTiles: 48, speed: 1, minSize: 90, maxSize: 240, syncUrl: true, showCount: true, selectable: true, scale: 'auto' as 'auto' | number, maxScale: 3, view: 'cloud' as 'cloud' | 'sheet', ...options }
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   const speed = reduced ? 0 : opts.speed
 
@@ -86,7 +86,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const hint = el('div', 'vadli-hint', 'Google is limiting image requests, retrying…')
   hint.hidden = true
   hint.setAttribute('role', 'status')
-  root.append(bg, field, modes, bar, selBar, hint, status)
+  // Top-left: how many photos there are in total (the cloud only draws some of them at a time).
+  const countEl = el('div', 'vadli-count')
+  countEl.hidden = true
+  countEl.setAttribute('role', 'status')
+  root.append(bg, field, modes, countEl, bar, selBar, hint, status)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -436,6 +440,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       if (item) {
         byId.set(id, item)
         items = [...items, item]
+        syncCount()
       }
     }
     if (!item) return fail(new Error('That item is not available'))
@@ -561,7 +566,19 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     return ids ? ids.map((id) => byId.get(id)).filter((i): i is VadliItem => !!i) : items
   }
 
+  /** "449 photos" (or videos / items), or "8 of 449 photos" in a picks / shared view. */
+  function syncCount() {
+    const total = items.length
+    countEl.hidden = !opts.showCount || !total
+    if (countEl.hidden) return
+    const videos = items.filter((i) => i.kind === 'video').length
+    const noun = videos === 0 ? (total === 1 ? 'photo' : 'photos') : videos === total ? (total === 1 ? 'video' : 'videos') : total === 1 ? 'item' : 'items'
+    const n = total.toLocaleString()
+    countEl.textContent = mode === 'all' ? `${n} ${noun}` : `${view.length.toLocaleString()} of ${n} ${noun}`
+  }
+
   function syncSelBar() {
+    syncCount()
     const show = opts.selectable && (selected.size > 0 || mode !== 'all')
     selBar.classList.toggle('is-on', !!show)
     selLabel.textContent =
