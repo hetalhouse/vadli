@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon.svg" alt="Vadli" width="128" height="128"></p>
+
 # Vadli
 
 Turn a Google Drive folder of photos and videos into a slowly drifting cloud.

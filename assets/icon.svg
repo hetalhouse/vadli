@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Vadli">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a3566"/>
+      <stop offset="1" stop-color="#0b0d12"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#a9c0ff"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5aa9ff"/>
+      <stop offset="1" stop-color="#bfe3ff"/>
+    </linearGradient>
+    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff8a5c"/>
+      <stop offset="1" stop-color="#ffd08a"/>
+    </linearGradient>
+    <linearGradient id="bloom" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c06bff"/>
+      <stop offset="1" stop-color="#ff9ecf"/>
+    </linearGradient>
+    <clipPath id="c1"><rect x="-52" y="-66" width="104" height="132" rx="10"/></clipPath>
+    <clipPath id="c2"><rect x="-56" y="-72" width="112" height="144" rx="10"/></clipPath>
+    <clipPath id="c3"><rect x="-48" y="-62" width="96" height="124" rx="10"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <!-- the cloud -->
+  <g fill="url(#cloud)">
+    <circle cx="190" cy="236" r="72"/>
+    <circle cx="272" cy="196" r="92"/>
+    <circle cx="352" cy="244" r="68"/>
+    <rect x="128" y="232" width="286" height="96" rx="48"/>
+  </g>
+
+  <!-- three photo cards fanned across the cloud -->
+  <g transform="translate(160 330) rotate(-13)">
+    <rect x="-60" y="-74" width="120" height="148" rx="14" fill="#fff"/>
+    <g clip-path="url(#c1)"><rect x="-52" y="-66" width="104" height="132" fill="url(#sky)"/>
+      <path d="M-52 66 L-14 4 L10 40 L28 16 L52 66 Z" fill="#2b7a5b"/><circle cx="26" cy="-34" r="12" fill="#fff3b0"/></g>
+  </g>
+  <g transform="translate(350 336) rotate(11)">
+    <rect x="-56" y="-70" width="112" height="140" rx="14" fill="#fff"/>
+    <g clip-path="url(#c3)"><rect x="-48" y="-62" width="96" height="124" fill="url(#bloom)"/>
+      <circle cx="0" cy="-8" r="26" fill="#fff" fill-opacity=".85"/><path d="M-48 62 L-8 14 L22 44 L48 22 L48 62 Z" fill="#6d3aa8"/></g>
+  </g>
+  <g transform="translate(256 332) rotate(-2)">
+    <rect x="-64" y="-80" width="128" height="160" rx="14" fill="#fff"/>
+    <g clip-path="url(#c2)"><rect x="-56" y="-72" width="112" height="144" fill="url(#dusk)"/>
+      <path d="M-56 72 L-20 8 L8 46 L30 20 L56 72 Z" fill="#7a3b2e"/><circle cx="-6" cy="-30" r="16" fill="#fff3b0"/></g>
+  </g>
+</svg>
