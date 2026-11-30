@@ -41,7 +41,7 @@ test('share copies a link that reopens the same item directly', async ({ page, c
   const id = await page.locator(tile).first().evaluate((e) => (e as HTMLElement).dataset.id!)
   await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
   await page.getByRole('button', { name: 'Share' }).click()
-  await expect(page.locator('.vadli-note')).toHaveText('Link copied')
+  await expect(page.locator('.vadli-bar .vadli-note')).toHaveText('Link copied')
   const link = await page.evaluate(() => navigator.clipboard.readText())
   expect(link).toContain(`#m=${id}`)
 
@@ -96,4 +96,101 @@ test('background image sits behind the cloud and dims', async ({ page }) => {
   await page.locator(tile).first().waitFor()
   await page.evaluate(() => (document.querySelector('.vadli-tile') as HTMLElement).click())
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+})
+
+// ---- selection
+
+import { execFileSync } from 'node:child_process'
+
+const tick = (page: import('@playwright/test').Page, n: number) =>
+  page.evaluate((n) => {
+    const ids: string[] = []
+    const tiles = [...document.querySelectorAll<HTMLElement>('.vadli-tile')].slice(0, n)
+    for (const t of tiles) {
+      ;(t.querySelector('.vadli-check') as HTMLElement).click()
+      ids.push(t.dataset.id!)
+    }
+    return ids
+  }, n)
+
+test('tick badge selects without expanding; bar counts; picks persist across reload', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await expect(page.locator('.vadli-sel')).not.toHaveClass(/is-on/)
+  const ids = await tick(page, 3)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  await expect(page.locator('.vadli-tile.is-selected')).toHaveCount(3)
+  await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (3)')
+  await page.reload()
+  await page.locator(tile).first().waitFor()
+  await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (3)')
+  expect(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('vadli:sel:')))).toBe(true)
+  expect(ids).toHaveLength(3)
+})
+
+test('Select button in the expanded bar toggles the open item', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await page.evaluate(() => (document.querySelector('.vadli-tile') as HTMLElement).click())
+  const btn = page.locator('.vadli-bar .vadli-btn').first()
+  await expect(btn).toHaveText('Select')
+  await btn.click()
+  await expect(btn).toHaveText('Selected ✓')
+  await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (1)')
+  await btn.click()
+  await expect(btn).toHaveText('Select')
+})
+
+test('View picks shows only the picks; Show all restores; Clear empties', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  const ids = await tick(page, 4)
+  await page.getByRole('button', { name: 'View picks' }).click()
+  await expect(page.locator(tile)).toHaveCount(4)
+  expect(await page.locator(tile).evaluateAll((e) => e.map((x) => (x as HTMLElement).dataset.id).sort())).toEqual([...ids].sort())
+  await expect(page.locator('.vadli-sel-label')).toHaveText('Your picks (4)')
+  await page.getByRole('button', { name: 'Show all' }).click()
+  await expect(page.locator(tile)).toHaveCount(48)
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(page.locator('.vadli-tile.is-selected')).toHaveCount(0)
+  await expect(page.locator('.vadli-sel')).not.toHaveClass(/is-on/)
+})
+
+test('Share picks: a friend sees only that subset, apart from their own picks, and can save it', async ({ page, browser }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  const ids = await tick(page, 3)
+  await page.getByRole('button', { name: 'Share picks' }).click()
+  await expect(page.locator('.vadli-sel .vadli-note')).toHaveText('Link copied')
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+  expect(link).toContain('#s=')
+
+  // A different person: separate browser storage.
+  const friend = await (await browser.newContext()).newPage()
+  await friend.goto(link)
+  await friend.locator(tile).first().waitFor()
+  await expect(friend.locator(tile)).toHaveCount(3)
+  expect(await friend.locator(tile).evaluateAll((e) => e.map((x) => (x as HTMLElement).dataset.id).sort())).toEqual([...ids].sort())
+  await expect(friend.locator('.vadli-sel-label')).toHaveText('Shared selection (3)')
+  // Friend's own picks are untouched until they choose to save.
+  expect(await friend.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('vadli:sel:')) ?? 'x'))).toBeNull()
+  await friend.getByRole('button', { name: 'Save to my picks' }).click()
+  expect(await friend.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('vadli:sel:'))!)!).length)).toBe(3)
+  await friend.getByRole('button', { name: 'Show all' }).click()
+  await expect(friend.locator(tile)).toHaveCount(48)
+  await expect(friend).not.toHaveURL(/#s=/)
+})
+
+test('Download .zip produces a valid archive of the picks', async ({ page }, info) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await tick(page, 3)
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download .zip' }).click()])
+  expect(dl.suggestedFilename()).toBe('vadli-picks.zip')
+  const path = info.outputPath('picks.zip')
+  await dl.saveAs(path)
+  const out = execFileSync('unzip', ['-t', path]).toString()
+  expect(out).toContain('No errors detected')
+  expect(out.match(/testing:/g)).toHaveLength(3)
+  await expect(page.locator('.vadli-sel .vadli-note')).toContainText('Zipped 3')
 })

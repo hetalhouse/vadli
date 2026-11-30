@@ -71,3 +71,25 @@
 @media (prefers-reduced-motion: reduce) {
   .vadli-tile.is-open { transition: none; }
 }
+
+/* selection */
+.vadli-check {
+  position: absolute; top: 6px; left: 6px; z-index: 2;
+  width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; font: 700 13px/1 system-ui, sans-serif;
+  color: transparent; background: rgb(0 0 0 / 0.45);
+  border: 2px solid rgb(255 255 255 / 0.85); cursor: pointer;
+  opacity: 0; transition: opacity 0.15s;
+}
+.vadli-tile:hover .vadli-check, .vadli-check:focus-visible { opacity: 1; }
+@media (hover: none) { .vadli-check { opacity: 0.8; } }
+.vadli-tile.is-selected { outline: 3px solid var(--vadli-accent); outline-offset: -3px; opacity: 1 !important; z-index: 500 !important; }
+.vadli-tile.is-selected .vadli-check { opacity: 1; color: #0b0d12; background: var(--vadli-accent); border-color: var(--vadli-accent); }
+.vadli-btn.is-on { background: var(--vadli-accent); color: #0b0d12; border-color: var(--vadli-accent); }
+.vadli-sel {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 1100;
+  display: none; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
+}
+.vadli-sel.is-on { display: flex; }
+.vadli-sel-label { margin-right: auto; font-weight: 600; }

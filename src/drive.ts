@@ -43,6 +43,7 @@ export function toItem(f: DriveFile, apiKey: string): VadliItem | null {
     video: video ? `${API}/${f.id}?alt=media&key=${encodeURIComponent(apiKey)}` : undefined,
     embed: video ? `https://drive.google.com/file/d/${f.id}/preview` : undefined,
     page: `https://drive.google.com/file/d/${f.id}/view`,
+    original: `${API}/${f.id}?alt=media&key=${encodeURIComponent(apiKey)}`,
   }
 }
 

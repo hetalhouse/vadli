@@ -18,6 +18,8 @@ export interface VadliItem {
   embed?: string
   /** Where to open the original. */
   page?: string
+  /** Full-resolution file (Drive API media URL). */
+  original?: string
 }
 
 export interface VadliOptions {
@@ -43,6 +45,10 @@ export interface VadliOptions {
   background?: string
   /** 0–1 darkening laid over the background image so tiles stay readable. Default 0.55. */
   backgroundDim?: number
+  /** Let visitors tick photos and view/share/download just their picks. Default true. */
+  selectable?: boolean
+  /** Zip downloads use full-resolution originals instead of the 1600px rendition. Default false. */
+  zipOriginals?: boolean
   /** Base URL for share links. Default: current origin + path. */
   shareBase?: string
   /** Read/write `#m=<id>` so the browser URL deep-links to the open item. Default true. */
@@ -50,6 +56,8 @@ export interface VadliOptions {
   onReady?: (items: VadliItem[]) => void
   onExpand?: (item: VadliItem) => void
   onCollapse?: () => void
+  /** Called with the current picks (file ids) whenever they change. */
+  onSelectionChange?: (ids: string[]) => void
   onError?: (error: Error) => void
 }
 
@@ -59,6 +67,13 @@ export interface Vadli {
   collapse(): void
   /** Share link that reopens this item directly. */
   shareUrl(id: string): string
+  /** Ids of the visitor's picks. */
+  selection(): string[]
+  select(id: string): void
+  deselect(id: string): void
+  clearSelection(): void
+  /** Show only the picks (true) or everything (false). */
+  showSelection(on: boolean): void
   readonly items: readonly VadliItem[]
   destroy(): void
 }

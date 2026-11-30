@@ -47,11 +47,13 @@ Private folders are not supported yet (see Roadmap).
 | `minSize` / `maxSize` | `90` / `240` | Long-edge size range in px. Bigger tiles are nearer: faster and in front. |
 | `background` | | Image behind the cloud: a Drive file id or an image URL. A file from your folders is removed from the cloud so it isn't shown twice. |
 | `backgroundDim` | `0.55` | 0–1 darkening over the background so tiles stay readable. |
+| `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |
+| `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
 | `syncUrl` | `true` | Keep `#m=<id>` in the address bar; back button collapses. |
-| `onReady` `onExpand` `onCollapse` `onError` | | Callbacks. |
+| `onReady` `onExpand` `onCollapse` `onError` `onSelectionChange` | | Callbacks. |
 
-`createVadli` returns `{ expand(id), collapse(), shareUrl(id), items, destroy() }`.
+`createVadli` returns `{ expand(id), collapse(), shareUrl(id), selection(), select(id), deselect(id), clearSelection(), showSelection(on), items, destroy() }`.
 
 Theme with CSS variables on the container: `--vadli-bg` (colour, also used for the background dim), `--vadli-fg`, `--vadli-accent`. The demo takes `?bg=<driveFileId or url>`.
 
@@ -63,6 +65,19 @@ Opening it loads the same folders and expands that item. If the file isn't in
 those folders, it is fetched directly by id. The **Share** button uses the
 native share sheet where available, otherwise copies the link. Every id is
 validated (`[A-Za-z0-9_-]{10,}`) before it is placed in a Drive query.
+
+## Picks (selection)
+
+Tick the ✓ badge on any tile, or press **Select** while one is open. A bar at the bottom then offers:
+
+- **View picks** / **Show all**: shrink the cloud to just your picks.
+- **Share picks**: copies `…?f=<folder>#s=<id>,<id>,…`. Whoever opens it sees only those photos as a
+  *Shared selection*, kept separate from their own picks; **Save to my picks** adds them. Links carry up to 100 ids.
+- **Download .zip**: the picked photos, built in the browser (1600 px renditions by default, `zipOriginals` for full
+  size). Videos are skipped (too big to hold in memory); download them one at a time from the open view.
+- **Clear**.
+
+Picks are remembered in the browser (`localStorage`, per folder set), on that device only.
 
 ## Videos
 
