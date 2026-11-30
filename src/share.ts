@@ -8,22 +8,33 @@ export function isDriveId(s: unknown): s is string {
 export interface ShareState {
   folders: string[]
   file?: string
+  /** A shared subset of the album, as file ids. */
+  selection?: string[]
 }
 
-/** Share link = `?f=<folder>,<folder>#m=<file>`. */
+/** Longest selection a link may carry; keeps the URL under common length limits. */
+export const MAX_SHARED_SELECTION = 100
+
+/** Share link = `?f=<folder>,<folder>#s=<file>,<file>&m=<file>` (`s` = shared selection, `m` = open item). */
 export function buildShare(base: string, state: ShareState): string {
   const url = new URL(base)
   url.search = ''
   url.hash = ''
   const folders = state.folders.filter(isDriveId)
   if (folders.length) url.searchParams.set('f', folders.join(','))
-  if (state.file && isDriveId(state.file)) url.hash = `m=${state.file}`
+  const parts: string[] = []
+  const sel = (state.selection ?? []).filter(isDriveId).slice(0, MAX_SHARED_SELECTION)
+  if (sel.length) parts.push(`s=${sel.join(',')}`)
+  if (state.file && isDriveId(state.file)) parts.push(`m=${state.file}`)
+  url.hash = parts.join('&')
   return url.toString()
 }
 
 export function parseShare(loc: { search: string; hash: string }): ShareState {
   const q = new URLSearchParams(loc.search)
   const folders = (q.get('f') ?? '').split(',').map((s) => s.trim()).filter(isDriveId)
-  const m = new URLSearchParams(loc.hash.replace(/^#/, '')).get('m')
-  return { folders, file: m && isDriveId(m) ? m : undefined }
+  const h = new URLSearchParams(loc.hash.replace(/^#/, ''))
+  const m = h.get('m')
+  const selection = (h.get('s') ?? '').split(',').filter(isDriveId).slice(0, MAX_SHARED_SELECTION)
+  return { folders, file: m && isDriveId(m) ? m : undefined, selection }
 }

@@ -10,16 +10,29 @@ describe('share links', () => {
     const url = buildShare('https://hetalhouse.github.io/vadli/', { folders: [A, B], file: F })
     expect(url).toBe(`https://hetalhouse.github.io/vadli/?f=${A}%2C${B}#m=${F}`)
     const u = new URL(url)
-    expect(parseShare({ search: u.search, hash: u.hash })).toEqual({ folders: [A, B], file: F })
+    expect(parseShare({ search: u.search, hash: u.hash })).toEqual({ folders: [A, B], file: F, selection: [] })
   })
 
   it('drops anything that is not a Drive id', () => {
     expect(buildShare('https://x.test/', { folders: ["a'b", A], file: '../x' })).toBe(`https://x.test/?f=${A}`)
-    expect(parseShare({ search: `?f=${A},bad id,'--`, hash: '#m=%27%20or' })).toEqual({ folders: [A], file: undefined })
+    expect(parseShare({ search: `?f=${A},bad id,'--`, hash: '#m=%27%20or' })).toEqual({ folders: [A], file: undefined, selection: [] })
   })
 
   it('replaces any existing query/hash on the base', () => {
     expect(buildShare('https://x.test/p?z=1#old', { folders: [], file: F })).toBe(`https://x.test/p#m=${F}`)
+  })
+
+  it('round-trips a shared selection alongside an open item', () => {
+    const url = buildShare('https://x.test/p', { folders: [A], file: F, selection: [A, B] })
+    expect(url).toBe(`https://x.test/p?f=${A}#s=${A},${B}&m=${F}`)
+    const u = new URL(url)
+    expect(parseShare({ search: u.search, hash: u.hash })).toEqual({ folders: [A], file: F, selection: [A, B] })
+  })
+
+  it('drops bad selection ids and caps the length', () => {
+    const many = Array.from({ length: 150 }, (_, i) => `1id${String(i).padStart(10, '0')}`)
+    const url = new URL(buildShare('https://x.test/', { folders: [], selection: ["x'y", ...many] }))
+    expect(parseShare({ search: url.search, hash: url.hash }).selection).toHaveLength(100)
   })
 
   it('validates ids', () => {

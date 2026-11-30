@@ -1,10 +1,12 @@
 import type { Vadli, VadliItem, VadliOptions } from './types'
-import { buildShare, isDriveId, parseShare } from './share'
+import { MAX_SHARED_SELECTION, buildShare, isDriveId, parseShare } from './share'
 import { getFile, loadFolders, thumbUrl } from './drive'
+import { makeZip } from './zip'
 
 interface Tile {
   el: HTMLElement
   img: HTMLImageElement
+  chk?: HTMLButtonElement
   item: VadliItem
   /** Long-edge size class; kept when the tile is recycled to a new item. */
   size: number
@@ -35,7 +37,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
 }
 
 export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadli {
-  const opts = { maxTiles: 48, speed: 1, minSize: 90, maxSize: 240, syncUrl: true, ...options }
+  const opts = { maxTiles: 48, speed: 1, minSize: 90, maxSize: 240, syncUrl: true, selectable: true, ...options }
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   const speed = reduced ? 0 : opts.speed
 
@@ -46,14 +48,29 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const bar = el('div', 'vadli-bar')
   const title = el('span', 'vadli-title')
   const note = el('span', 'vadli-note')
+  const pickBtn = el('button', 'vadli-btn', 'Select')
   const shareBtn = el('button', 'vadli-btn', 'Share')
+  const dlLink = el('a', 'vadli-btn', 'Download')
   const openLink = el('a', 'vadli-btn', 'Open in Drive')
   const closeBtn = el('button', 'vadli-btn', 'Close')
-  openLink.target = '_blank'
-  openLink.rel = 'noopener'
-  shareBtn.type = closeBtn.type = 'button'
-  bar.append(title, note, shareBtn, openLink, closeBtn)
-  root.append(bg, field, bar, status)
+  openLink.target = dlLink.target = '_blank'
+  openLink.rel = dlLink.rel = 'noopener'
+  pickBtn.type = shareBtn.type = closeBtn.type = 'button'
+  pickBtn.hidden = !opts.selectable
+  bar.append(title, note, pickBtn, shareBtn, dlLink, openLink, closeBtn)
+
+  // Docked selection bar: view / share / download the picks.
+  const selBar = el('div', 'vadli-sel')
+  const selLabel = el('span', 'vadli-sel-label')
+  const selNote = el('span', 'vadli-note')
+  const viewBtn = el('button', 'vadli-btn')
+  const saveBtn = el('button', 'vadli-btn', 'Save to my picks')
+  const shareSelBtn = el('button', 'vadli-btn', 'Share picks')
+  const zipBtn = el('button', 'vadli-btn', 'Download .zip')
+  const clearBtn = el('button', 'vadli-btn', 'Clear')
+  for (const b of [viewBtn, saveBtn, shareSelBtn, zipBtn, clearBtn]) b.type = 'button'
+  selBar.append(selLabel, selNote, viewBtn, saveBtn, shareSelBtn, zipBtn, clearBtn)
+  root.append(bg, field, bar, selBar, status)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -66,7 +83,15 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   let items: VadliItem[] = []
   const byId = new Map<string, VadliItem>()
+  let view: VadliItem[] = []
   let queue: VadliItem[] = []
+  // 'picks' shows the visitor's selection; 'shared' shows a subset from a link (kept apart from their picks).
+  let mode: 'all' | 'picks' | 'shared' = 'all'
+  let sharedIds: string[] = []
+  const selected = new Set<string>()
+  const storeKey = `vadli:sel:${[...(opts.folders ?? [])].sort().join(',') || 'items'}`
+  let busy = false
+  let selTimer = 0
   const tiles: Tile[] = []
   let W = root.clientWidth
   let H = root.clientHeight
@@ -85,7 +110,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   const nextItem = (): VadliItem => {
-    if (!queue.length) queue = shuffle([...items])
+    if (!queue.length) queue = shuffle([...view])
     return queue.pop()!
   }
 
@@ -107,11 +132,18 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     t.img.alt = item.name
     t.el.dataset.id = item.id
     t.el.classList.toggle('is-video', item.kind === 'video')
+    markTile(t)
     dims(t)
   }
 
+  function markTile(t: Tile) {
+    const on = selected.has(t.item.id)
+    t.el.classList.toggle('is-selected', on)
+    t.chk?.setAttribute('aria-pressed', String(on))
+  }
+
   function spawn() {
-    const n = Math.min(opts.maxTiles, items.length)
+    const n = Math.min(opts.maxTiles, view.length)
     for (let i = 0; i < n; i++) {
       const depth = Math.random()
       const e = el('div', 'vadli-tile')
@@ -119,12 +151,20 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       img.draggable = false
       img.decoding = 'async'
       e.append(img, el('span', 'vadli-play', '▶'))
+      let chk: HTMLButtonElement | undefined
+      if (opts.selectable) {
+        chk = el('button', 'vadli-check', '✓')
+        chk.type = 'button'
+        chk.setAttribute('aria-label', 'Select')
+        e.append(chk)
+      }
       e.style.zIndex = String(Math.round(depth * 100))
       e.style.opacity = String(0.55 + 0.45 * depth)
       const dir = Math.random() < 0.5 ? -1 : 1
       const t: Tile = {
         el: e,
         img,
+        chk,
         item: nextItem(),
         size: opts.minSize + depth * (opts.maxSize - opts.minSize),
         depth,
@@ -140,13 +180,17 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       t.y = rand(-t.h / 2, Math.max(H - t.h / 2, 1))
       place(t)
       e.addEventListener('click', () => void expand(t.item.id))
+      chk?.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        toggle(t.item.id)
+      })
       field.append(e)
       tiles.push(t)
     }
   }
 
   function recycle(t: Tile) {
-    if (items.length > tiles.length) setItem(t, nextItem())
+    if (view.length > tiles.length) setItem(t, nextItem())
   }
 
   function frame(now: number) {
@@ -176,11 +220,23 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     return buildShare(base, { folders: opts.folders ?? [], file: id })
   }
 
+  const hashParts = () => location.hash.replace(/^#/, '').split('&').filter(Boolean)
+
+  /** Set or clear the open item (`m=`), leaving a shared selection (`s=`) in place. */
   function setHash(id: string | null) {
     if (!opts.syncUrl || applying) return
+    const parts = hashParts().filter((p) => !p.startsWith('m='))
+    if (id) parts.push(`m=${id}`)
     const url = new URL(location.href)
-    url.hash = id ? `m=${id}` : ''
+    url.hash = parts.join('&')
     history.pushState(null, '', url)
+  }
+
+  function dropSharedFromUrl() {
+    if (!opts.syncUrl) return
+    const url = new URL(location.href)
+    url.hash = hashParts().filter((p) => !p.startsWith('s=')).join('&')
+    history.replaceState(null, '', url)
   }
 
   async function expand(id: string) {
@@ -214,7 +270,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
     const ar = item.width / item.height
     const boxW = W * 0.92
-    const boxH = H * 0.82
+    const boxH = H * 0.76
     const w = Math.min(boxW, boxH * ar)
     const h = w / ar
     t.el.style.width = `${w}px`
@@ -224,6 +280,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     title.textContent = item.name
     openLink.href = item.page ?? '#'
     openLink.hidden = !item.page
+    dlLink.href = `https://drive.google.com/uc?export=download&id=${item.id}`
+    dlLink.hidden = !item.page
+    syncPickBtn()
     bar.classList.add('is-on')
 
     const big = new Image()
@@ -276,6 +335,142 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     opts.onCollapse?.()
   }
 
+  // ---- selection
+
+  function loadPicks() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(storeKey) ?? '[]')
+      if (Array.isArray(raw)) for (const id of raw) if (isDriveId(id) && byId.has(id)) selected.add(id)
+    } catch {
+      /* storage blocked or corrupt: start empty */
+    }
+  }
+
+  function changed() {
+    try {
+      localStorage.setItem(storeKey, JSON.stringify([...selected]))
+    } catch {
+      /* storage blocked: picks last for this visit only */
+    }
+    for (const t of tiles) markTile(t)
+    syncPickBtn()
+    syncSelBar()
+    opts.onSelectionChange?.([...selected])
+  }
+
+  function toggle(id: string) {
+    if (!opts.selectable || !byId.has(id)) return
+    if (!selected.delete(id)) selected.add(id)
+    changed()
+  }
+
+  function syncPickBtn() {
+    const on = !!open && selected.has(open.item.id)
+    pickBtn.textContent = on ? 'Selected ✓' : 'Select'
+    pickBtn.classList.toggle('is-on', on)
+  }
+
+  function computeView(): VadliItem[] {
+    const ids = mode === 'shared' ? sharedIds : mode === 'picks' ? [...selected] : null
+    return ids ? ids.map((id) => byId.get(id)).filter((i): i is VadliItem => !!i) : items
+  }
+
+  function syncSelBar() {
+    const show = opts.selectable && (selected.size > 0 || mode !== 'all')
+    selBar.classList.toggle('is-on', !!show)
+    selLabel.textContent =
+      mode === 'shared' ? `Shared selection (${view.length})` : mode === 'picks' ? `Your picks (${selected.size})` : `Selected (${selected.size})`
+    viewBtn.textContent = mode === 'all' ? 'View picks' : 'Show all'
+    saveBtn.hidden = mode !== 'shared'
+    shareSelBtn.hidden = zipBtn.hidden = clearBtn.hidden = mode === 'shared' || selected.size === 0
+    viewBtn.hidden = mode === 'all' && selected.size === 0
+  }
+
+  /** Rebuild the cloud from the current mode (resets drift positions). */
+  function rebuild() {
+    if (open) collapse(false)
+    for (const t of tiles.splice(0)) t.el.remove()
+    view = computeView()
+    queue = shuffle([...view])
+    if (view.length) spawn()
+    syncSelBar()
+  }
+
+  function setMode(m: typeof mode) {
+    if (m === 'picks' && !selected.size) m = 'all'
+    if (mode === 'shared' && m !== 'shared') dropSharedFromUrl()
+    mode = m
+    rebuild()
+  }
+
+  function saySel(msg: string, ms = 2400) {
+    selNote.textContent = msg
+    clearTimeout(selTimer)
+    if (ms) selTimer = window.setTimeout(() => (selNote.textContent = ''), ms)
+  }
+
+  async function send(title: string, url: string, say_: (m: string) => void) {
+    try {
+      if (navigator.share) await navigator.share({ title, url })
+      else {
+        await navigator.clipboard.writeText(url)
+        say_('Link copied')
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') say_(url) // clipboard blocked: show it for manual copy
+    }
+  }
+
+  async function shareSelection() {
+    if (!selected.size) return
+    const ids = [...selected]
+    const base = opts.shareBase ?? location.origin + location.pathname
+    const url = buildShare(base, { folders: opts.folders ?? [], selection: ids })
+    await send('Picks', url, saySel)
+    if (ids.length > MAX_SHARED_SELECTION) saySel(`Link carries the first ${MAX_SHARED_SELECTION} of ${ids.length}`, 5000)
+  }
+
+  /** Zip the picked photos (videos are skipped: too big to hold in memory; download them one by one). */
+  async function downloadZip() {
+    if (busy || !selected.size) return
+    const picks = [...selected].map((id) => byId.get(id)).filter((i): i is VadliItem => !!i)
+    const photos = picks.filter((i) => i.kind === 'image')
+    const skippedVideos = picks.length - photos.length
+    if (!photos.length) return saySel('Videos are downloaded one at a time from the open view')
+    busy = true
+    zipBtn.disabled = true
+    const files: { name: string; data: Uint8Array }[] = []
+    let next = 0
+    let failed = 0
+    const worker = async () => {
+      while (next < photos.length) {
+        const item = photos[next++]
+        try {
+          const res = await fetch(opts.zipOriginals ? (item.original ?? item.full) : item.full)
+          if (!res.ok) throw new Error(String(res.status))
+          files.push({ name: item.name, data: new Uint8Array(await res.arrayBuffer()) })
+        } catch {
+          failed++
+        }
+        saySel(`Preparing ${files.length + failed}/${photos.length}…`, 0)
+      }
+    }
+    await Promise.all([worker(), worker(), worker()])
+    if (files.length) {
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(makeZip(files))
+      a.download = 'vadli-picks.zip'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+    }
+    const bits = [`Zipped ${files.length}`]
+    if (failed) bits.push(`${failed} failed`)
+    if (skippedVideos) bits.push(`${skippedVideos} video${skippedVideos > 1 ? 's' : ''} skipped`)
+    saySel(bits.join(', '), 6000)
+    busy = false
+    zipBtn.disabled = false
+  }
+
   async function share() {
     if (!open) return
     const url = shareUrl(open.item.id)
@@ -317,6 +512,20 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   closeBtn.addEventListener('click', () => collapse())
   shareBtn.addEventListener('click', () => void share())
+  pickBtn.addEventListener('click', () => open && toggle(open.item.id))
+  viewBtn.addEventListener('click', () => setMode(mode === 'all' ? 'picks' : 'all'))
+  saveBtn.addEventListener('click', () => {
+    for (const id of sharedIds) selected.add(id)
+    changed()
+    saySel(`Saved ${sharedIds.length} to your picks`)
+  })
+  shareSelBtn.addEventListener('click', () => void shareSelection())
+  zipBtn.addEventListener('click', () => void downloadZip())
+  clearBtn.addEventListener('click', () => {
+    selected.clear()
+    changed()
+    if (mode === 'picks') setMode('all')
+  })
   field.addEventListener('click', (e) => {
     if (open && e.target === field) collapse()
   })
@@ -334,9 +543,29 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       if (bgId) items = items.filter((i) => i.id !== bgId)
       if (!items.length) throw new Error('No photos or videos found in those folders')
       items.forEach((i) => byId.set(i.id, i))
-      queue = shuffle([...items])
+      loadPicks()
+      // A link carrying a selection (`#s=`): show just that subset, apart from the visitor's own picks.
+      const wanted = parseShare(location).selection ?? []
+      if (wanted.length) {
+        const missing = wanted.filter((id) => !byId.has(id))
+        if (missing.length && opts.apiKey) {
+          await Promise.all(
+            missing.map((id) =>
+              getFile(id, { apiKey: opts.apiKey! })
+                .then((f) => f && byId.set(f.id, f))
+                .catch(() => undefined),
+            ),
+          )
+        }
+        sharedIds = wanted.filter((id) => byId.has(id))
+        if (sharedIds.length) mode = 'shared'
+      }
+      if (destroyed) return
+      view = computeView()
+      queue = shuffle([...view])
       status.hidden = true
       spawn()
+      syncSelBar()
       opts.onReady?.(items)
       raf = requestAnimationFrame((n) => ((last = n), frame(n)))
       if (opts.syncUrl && parseShare(location).file) applyHash()
@@ -350,6 +579,21 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     expand,
     collapse: () => collapse(),
     shareUrl,
+    selection: () => [...selected],
+    select(id) {
+      if (opts.selectable && byId.has(id) && !selected.has(id)) toggle(id)
+    },
+    deselect(id) {
+      if (selected.has(id)) toggle(id)
+    },
+    clearSelection() {
+      selected.clear()
+      changed()
+      if (mode === 'picks') setMode('all')
+    },
+    showSelection(on) {
+      setMode(on ? 'picks' : 'all')
+    },
     get items() {
       return items
     },
@@ -364,6 +608,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       bg.remove()
       field.remove()
       bar.remove()
+      selBar.remove()
+      clearTimeout(selTimer)
       status.remove()
     },
   }
