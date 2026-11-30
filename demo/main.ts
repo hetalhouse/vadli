@@ -1,4 +1,4 @@
-import { createVadli, parseShare, type VadliItem } from '../src'
+import { buildSharePage, createVadli, parseShare, type VadliItem } from '../src'
 
 const key = import.meta.env.VITE_DRIVE_API_KEY as string | undefined
 const defaults = ((import.meta.env.VITE_DRIVE_FOLDERS as string | undefined) ?? '').split(',').filter(Boolean)
@@ -9,6 +9,9 @@ const background = new URLSearchParams(location.search).get('bg') || (import.met
 
 /** No Drive key/folders configured: generated tiles so the cloud still runs. */
 const flaky = location.search.includes('flaky')
+// Deployed builds link to a generated share page per photo, so pasted links show the picture.
+// `?sharepages` turns that on locally (the e2e tests use it).
+const sharePages = import.meta.env.VITE_SHARE_PAGES === '1' || location.search.includes('sharepages')
 
 function sample(n: number): VadliItem[] {
   return Array.from({ length: n }, (_, i) => {
@@ -35,6 +38,9 @@ function sample(n: number): VadliItem[] {
 
 createVadli(document.getElementById('app')!, {
   background,
+  ...(sharePages
+    ? { shareLink: (item: VadliItem) => buildSharePage(location.origin + location.pathname.replace(/[^/]*$/, ''), { file: item.id, folders }) }
+    : {}),
   ...(flaky ? { imageRetryDelay: 60 } : {}),
   // `?speed=N` speeds up the drift (the e2e tests use it to force tiles to recycle quickly).
   ...(Number(new URLSearchParams(location.search).get('speed')) ? { speed: Number(new URLSearchParams(location.search).get('speed')) } : {}),

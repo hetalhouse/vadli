@@ -344,6 +344,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   function shareUrl(id: string) {
+    const item = byId.get(id)
+    if (item && opts.shareLink) return opts.shareLink(item)
     const base = opts.shareBase ?? location.origin + location.pathname
     return buildShare(base, { folders: opts.folders ?? [], file: id })
   }

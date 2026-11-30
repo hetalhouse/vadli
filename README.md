@@ -51,6 +51,7 @@ Private folders are not supported yet (see Roadmap).
 | `backgroundDim` | `0.55` | 0–1 darkening over the background so tiles stay readable. |
 | `view` | `'cloud'` | `'cloud'` (drifting) or `'sheet'` (the contact sheet). Visitors switch with the buttons top-right; `?…#v=sheet` opens a link straight into the sheet. |
 | `imageConcurrency` / `imageRetries` / `imageRetryDelay` | `6` / `3` / `1500` | Thumbnail loading: most at once, extra tries per image, first retry delay in ms (doubles). See below. |
+| `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
 | `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
@@ -105,6 +106,41 @@ Tick the ✓ badge on any tile, or press **Select** while one is open. A bar at 
 - **Clear**.
 
 Picks are remembered in the browser (`localStorage`, per folder set), on that device only.
+
+## Share links that show the photo
+
+A link like `…/vadli/#m=<id>` opens the photo, but pasted into iMessage, Slack or WhatsApp it can't show a preview:
+the app that fetches previews doesn't run JavaScript and ignores everything after `#`. To get a preview, the link must
+be a real page whose HTML names the image. Vadli generates one tiny page per photo:
+
+```
+https://you.github.io/vadli/s/<fileId>/?f=<folderId>
+```
+
+It carries Open Graph / Twitter tags (`og:image` is the photo, 1200 px wide, true aspect ratio) so the link unfurls
+with the picture, and sends people straight into the app with that photo open (meta refresh + script).
+The title is generic ("A photo shared with you"): file names are never put in a preview. Pages are `noindex`.
+
+```bash
+npm run build && npm run build:demo       # the script reuses the built library's Drive code
+node scripts/build-share-pages.mjs --out demo-dist \
+     --site https://you.github.io/vadli/ --folders <id>,<id> --key <driveApiKey>
+```
+
+(`--title`, `--description` and `--referer` are optional; every option also reads an env var: see the script header.
+A referrer-restricted key needs a Referer, which Node doesn't send: the script sends your `--site`.)
+Then point the Share button at them with the `shareLink` option:
+
+```ts
+import { buildSharePage, createVadli } from '@hetalhouse/vadli'
+createVadli(el, { apiKey, folders, shareLink: (item) => buildSharePage('https://you.github.io/vadli/', { file: item.id, folders }) })
+```
+
+The demo's deploy workflow does all of this on every push **and once a day**, so photos added to Drive get their
+pages. Until a new photo has its page, its link (`404.html` handles it) still opens the photo, just without a preview.
+Need to know: previews fetch the photo from Google's servers, so it must stay shared "Anyone with the link", and
+chat apps cache previews (they won't update if you swap the photo). Picks links (`#s=…`) and the contact-sheet view
+link don't carry a preview image.
 
 ## Videos
 

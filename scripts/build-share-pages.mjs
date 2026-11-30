@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// Generate one small HTML page per photo/video, so a pasted share link unfurls with the picture
+// (iMessage, Slack, WhatsApp... don't run JavaScript or read #fragments). People who open a page are
+// redirected straight into the app with that item open.
+//
+//   npm run build && npm run build:demo
+//   node scripts/build-share-pages.mjs --out demo-dist --site https://you.github.io/vadli/ \
+//        --folders <folderId>,<folderId> --key <driveApiKey>
+//
+// Each option also reads an env var: --out SHARE_OUT, --site SITE_URL, --folders VITE_DRIVE_FOLDERS,
+// --key VITE_DRIVE_API_KEY, --title SHARE_TITLE, --description SHARE_DESCRIPTION, --referer SHARE_REFERER.
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { buildSharePages, loadFolders } from '../dist/vadli.js'
+
+const arg = (name, env) => {
+  const i = process.argv.indexOf(`--${name}`)
+  return i > 0 ? process.argv[i + 1] : process.env[env]
+}
+
+const out = arg('out', 'SHARE_OUT') ?? 'demo-dist'
+const site = arg('site', 'SITE_URL')
+const key = arg('key', 'VITE_DRIVE_API_KEY')
+const folders = (arg('folders', 'VITE_DRIVE_FOLDERS') ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+
+if (!site || !key || !folders.length) {
+  console.error('Need --site, --key and --folders (or SITE_URL, VITE_DRIVE_API_KEY, VITE_DRIVE_FOLDERS). See the header of this file.')
+  process.exit(2)
+}
+
+// A Drive key restricted to HTTP referrers rejects requests that carry none, and Node sends none.
+const referer = arg('referer', 'SHARE_REFERER') ?? site
+const fetchWithReferer = (url, init = {}) => fetch(url, { ...init, headers: { ...init.headers, Referer: referer } })
+
+const items = await loadFolders(folders, { apiKey: key, recursive: true, fetch: fetchWithReferer })
+const pages = buildSharePages(items, {
+  site,
+  folders,
+  title: arg('title', 'SHARE_TITLE'),
+  description: arg('description', 'SHARE_DESCRIPTION'),
+})
+
+for (const { path, html } of pages) {
+  const file = join(out, path)
+  await mkdir(dirname(file), { recursive: true })
+  await writeFile(file, html)
+}
+console.log(`Wrote ${pages.length} share pages to ${join(out, 's')}/`)
