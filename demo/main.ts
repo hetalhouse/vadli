@@ -12,6 +12,7 @@ const flaky = location.search.includes('flaky')
 // Deployed builds link to a generated share page per photo, so pasted links show the picture.
 // `?sharepages` turns that on locally (the e2e tests use it).
 const sharePages = import.meta.env.VITE_SHARE_PAGES === '1' || location.search.includes('sharepages')
+const speedParam = new URLSearchParams(location.search).get('speed')
 
 function sample(n: number): VadliItem[] {
   return Array.from({ length: n }, (_, i) => {
@@ -43,6 +44,6 @@ createVadli(document.getElementById('app')!, {
     : {}),
   ...(flaky ? { imageRetryDelay: 60 } : {}),
   // `?speed=N` speeds up the drift (the e2e tests use it to force tiles to recycle quickly).
-  ...(Number(new URLSearchParams(location.search).get('speed')) ? { speed: Number(new URLSearchParams(location.search).get('speed')) } : {}),
+  ...(speedParam !== null && speedParam !== '' && !Number.isNaN(Number(speedParam)) ? { speed: Number(speedParam) } : {}),
   ...(key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),
 })
