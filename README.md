@@ -51,6 +51,7 @@ Private folders are not supported yet (see Roadmap).
 | `backgroundDim` | `0.55` | 0–1 darkening over the background so tiles stay readable. |
 | `view` | `'cloud'` | `'cloud'` (drifting) or `'sheet'` (the contact sheet). Visitors switch with the buttons top-right; `?…#v=sheet` opens a link straight into the sheet. |
 | `imageConcurrency` / `imageRetries` / `imageRetryDelay` | `6` / `3` / `1500` | Thumbnail loading: most at once, extra tries per image, first retry delay in ms (doubles). See below. |
+| `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
 | `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |

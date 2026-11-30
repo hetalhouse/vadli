@@ -60,6 +60,8 @@ export interface VadliOptions {
   imageRetryDelay?: number
   /** Start in the drifting 'cloud' (default) or the still 'sheet' of every photo. */
   view?: 'cloud' | 'sheet'
+  /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
+  showCount?: boolean
   /** Let visitors tick photos and view/share/download just their picks. Default true. */
   selectable?: boolean
   /** Zip downloads use full-resolution originals instead of the 1600px rendition. Default false. */

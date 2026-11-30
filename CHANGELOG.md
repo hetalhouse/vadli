@@ -5,6 +5,7 @@
 - Drifting cloud of photos and videos from one or more public Google Drive folders
 - Click to expand in place; videos play (Drive embed fallback)
 - Share link + `#m=<id>` deep links; back button collapses
+- Total count always visible top-left ("449 photos", "8 of 449" in picks/shared views; `showCount` option)
 - Throttle-proof image loading for the cloud too: 6 at a time, retry with backoff, adaptive concurrency (one failure halves it for everyone, clean streaks restore it), "retrying…" note, tiles that can't load swap to another photo; options `imageConcurrency` / `imageRetries` / `imageRetryDelay`
 - Fix: a recycled drifting tile could pick a photo already on screen
 - Contact sheet view: every photo, still, uncropped, scrolling; thumbnails load as they scroll into view, 6 at a time, with retry/backoff (Google 429s bursts); `view` option, `setView()`, `#v=sheet` links

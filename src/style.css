@@ -116,9 +116,17 @@
 .vadli-img:not([src]), .vadli-tile.is-failed .vadli-img { visibility: hidden; }
 
 .vadli-hint {
-  position: absolute; top: 8px; left: 8px; z-index: 1050; max-width: calc(100% - 200px);
+  position: absolute; top: 40px; left: 8px; z-index: 1050; max-width: calc(100% - 200px);
   padding: 4px 10px; border-radius: 6px; font-size: 12px;
   background: rgb(0 0 0 / 0.65); color: var(--vadli-fg); pointer-events: none;
 }
 .vadli-hint[hidden] { display: none; }
 .vadli--open .vadli-hint { display: none; }
+
+.vadli-count {
+  position: absolute; top: 8px; left: 8px; z-index: 1050;
+  padding: 4px 10px; border-radius: 6px; font-size: 13px; font-variant-numeric: tabular-nums;
+  background: rgb(0 0 0 / 0.55); color: var(--vadli-fg); pointer-events: none;
+}
+.vadli-count[hidden] { display: none; }
+.vadli--open .vadli-count { display: none; }
