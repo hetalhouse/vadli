@@ -44,7 +44,9 @@ Private folders are not supported yet (see Roadmap).
 | `recursive` | `false` | Include subfolders, up to 5 levels. |
 | `maxTiles` | `48` | Most tiles in the DOM at once; the rest cycle in as tiles drift off. |
 | `speed` | `1` | Drift multiplier; `0` freezes. `prefers-reduced-motion` forces `0`. |
-| `minSize` / `maxSize` | `90` / `240` | Long-edge size range in px. Bigger tiles are nearer: faster and in front. |
+| `minSize` / `maxSize` | `90` / `240` | Long-edge size range in px **at scale 1 (these are the minimums)**. Bigger tiles are nearer: faster and in front. |
+| `scale` | `'auto'` | Preview size multiplier. `'auto'` keeps the sizes above up to a ~1280×720 window, then grows previews with the window's area (about 1.5× at 1920×1080, 2× at 2560×1440) and re-adjusts if the window is resized. A number fixes it. Drift speed and the picks grid scale with it, and bigger tiles fetch sharper thumbnails. |
+| `maxScale` | `3` | Ceiling for `'auto'`. |
 | `background` | | Image behind the cloud: a Drive file id or an image URL. A file from your folders is removed from the cloud so it isn't shown twice. |
 | `backgroundDim` | `0.55` | 0–1 darkening over the background so tiles stay readable. |
 | `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |

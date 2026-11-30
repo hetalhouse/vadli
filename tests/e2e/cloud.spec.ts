@@ -265,3 +265,64 @@ test('grid fits the screen at phone width (2+ columns, no horizontal scroll)', a
   expect(r.every((x) => x.x >= 0 && x.x + x.w <= 360)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+// ---- responsive preview size
+
+const scaleOf = (page: import('@playwright/test').Page) =>
+  page.locator('.vadli').evaluate((e) => (e as HTMLElement).dataset.vadliScale)
+const widest = (page: import('@playwright/test').Page) =>
+  page.locator('.vadli-tile').evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().width)))
+
+test('previews keep their base size on small/laptop screens and grow on big ones', async ({ page }) => {
+  const seen: Record<string, number> = {}
+  for (const [w, h] of [[390, 780], [1280, 720], [1920, 1080], [2560, 1440]]) {
+    await page.setViewportSize({ width: w, height: h })
+    await page.goto('/')
+    await page.locator(tile).first().waitFor()
+    seen[`${w}x${h}`] = Number(await scaleOf(page))
+    // tile long edge = (90..240) * scale; the widest tile is a depth~1, landscape sample
+    expect(await widest(page)).toBeLessThanOrEqual(240 * seen[`${w}x${h}`] + 1)
+  }
+  expect(seen['390x780']).toBe(1) // never below the current size
+  expect(seen['1280x720']).toBe(1)
+  expect(seen['1920x1080']).toBeCloseTo(1.5, 1)
+  expect(seen['2560x1440']).toBeCloseTo(2, 1)
+  // and the tiles really are bigger there
+  expect(await widest(page)).toBeGreaterThan(240 * 1.5)
+})
+
+test('scale is capped at 3', async ({ page }) => {
+  await page.setViewportSize({ width: 5120, height: 2880 })
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  expect(await scaleOf(page)).toBe('3.00')
+})
+
+test('resizing the window rescales the previews live', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  expect(await scaleOf(page)).toBe('1.00')
+  const small = await widest(page)
+  await page.setViewportSize({ width: 2560, height: 1440 })
+  await expect.poll(() => scaleOf(page)).toBe('2.00')
+  expect(await widest(page)).toBeGreaterThan(small * 1.6)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expect.poll(() => scaleOf(page)).toBe('1.00')
+  expect(await widest(page)).toBeLessThanOrEqual(240 + 1)
+})
+
+test('picks grid cells grow on big screens too, and stay at 150+ on small ones', async ({ page }) => {
+  const cellAt = async (w: number, h: number) => {
+    await page.setViewportSize({ width: w, height: h })
+    await page.goto('/')
+    await page.locator(tile).first().waitFor()
+    await tick(page, 6)
+    await page.getByRole('button', { name: 'View picks' }).click()
+    return Math.round((await rects(page))[0].w)
+  }
+  expect(await cellAt(1280, 720)).toBeGreaterThanOrEqual(150)
+  const big = await cellAt(2560, 1440)
+  expect(big).toBeGreaterThanOrEqual(150 * 1.9)
+  expect(await cellAt(360, 700)).toBeGreaterThanOrEqual(150 * 0.9) // phone: 2 columns, near the base size
+})

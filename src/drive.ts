@@ -28,6 +28,20 @@ export interface DriveOptions {
  */
 export const thumbUrl = (id: string, w: number) => `https://lh3.googleusercontent.com/d/${id}=w${w}`
 
+const SIZES = [400, 800, 1200, 1600]
+
+/**
+ * Pick a Google-hosted rendition big enough for a tile `px` CSS pixels across. A little slack
+ * (20%) keeps small tiles on the 400px file instead of quadrupling their bytes for a hair of sharpness.
+ * Non-Google URLs come back unchanged.
+ */
+export function sizedThumb(url: string, px: number, dpr = 1): string {
+  const m = /^(https:\/\/lh3\.googleusercontent\.com\/d\/[^=]+)=w\d+$/.exec(url)
+  if (!m) return url
+  const need = px * dpr * 0.8
+  return `${m[1]}=w${SIZES.find((w) => w >= need) ?? SIZES[SIZES.length - 1]}`
+}
+
 /** Map a Drive file to a cloud item; null if it isn't an image or video. */
 export function toItem(f: DriveFile, apiKey: string): VadliItem | null {
   const video = f.mimeType.startsWith('video/')

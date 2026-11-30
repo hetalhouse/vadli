@@ -1,6 +1,6 @@
 import type { Vadli, VadliItem, VadliOptions } from './types'
 import { MAX_SHARED_SELECTION, buildShare, isDriveId, parseShare } from './share'
-import { getFile, loadFolders, thumbUrl } from './drive'
+import { getFile, loadFolders, sizedThumb, thumbUrl } from './drive'
 import { makeZip } from './zip'
 
 interface Tile {
@@ -37,7 +37,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
 }
 
 export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadli {
-  const opts = { maxTiles: 48, speed: 1, minSize: 90, maxSize: 240, syncUrl: true, selectable: true, ...options }
+  const opts = { maxTiles: 48, speed: 1, minSize: 90, maxSize: 240, syncUrl: true, selectable: true, scale: 'auto' as 'auto' | number, maxScale: 3, ...options }
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   const speed = reduced ? 0 : opts.speed
 
@@ -96,6 +96,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // Picks and shared selections show as a still, scrollable grid; the drifting cloud is for browsing everything.
   let grid = false
   let cell = 0
+  let k = 1 // current size multiplier
   let selTimer = 0
   const tiles: Tile[] = []
   let W = root.clientWidth
@@ -119,6 +120,18 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     return queue.pop()!
   }
 
+  /** Previews never go below their base size; on big windows they grow with the window's area. */
+  function computeScale(): number {
+    if (typeof opts.scale === 'number') return Math.max(0.25, opts.scale)
+    const raw = Math.sqrt((W * H) / (1280 * 720))
+    return Math.min(Math.max(opts.maxScale, 1), Math.max(1, raw))
+  }
+
+  function applyScale() {
+    k = computeScale()
+    root.dataset.vadliScale = k.toFixed(2)
+  }
+
   function dims(t: Tile) {
     if (grid) {
       t.w = t.h = cell
@@ -138,12 +151,17 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   function setItem(t: Tile, item: VadliItem) {
     t.item = item
-    t.img.src = item.thumb
     t.img.alt = item.name
     t.el.dataset.id = item.id
     t.el.classList.toggle('is-video', item.kind === 'video')
     markTile(t)
     dims(t)
+    t.img.src = thumbSrc(t)
+  }
+
+  /** Thumbnail sized for how big this tile is right now (bigger screens fetch sharper files). */
+  function thumbSrc(t: Tile): string {
+    return sizedThumb(t.item.thumb, Math.max(t.w, t.h), window.devicePixelRatio || 1)
   }
 
   function markTile(t: Tile) {
@@ -153,6 +171,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   function spawn() {
+    applyScale()
     const n = grid ? view.length : Math.min(opts.maxTiles, view.length)
     for (let i = 0; i < n; i++) {
       const depth = Math.random()
@@ -179,14 +198,14 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         img,
         chk,
         item: nextItem(),
-        size: opts.minSize + depth * (opts.maxSize - opts.minSize),
+        size: (opts.minSize + depth * (opts.maxSize - opts.minSize)) * k,
         depth,
         x: 0,
         y: 0,
         w: 0,
         h: 0,
-        vx: dir * (6 + depth * 24) * speed,
-        vy: rand(-4, 4) * speed,
+        vx: dir * (6 + depth * 24) * speed * k,
+        vy: rand(-4, 4) * speed * k,
       }
       setItem(t, t.item)
       t.x = rand(-t.w / 2, Math.max(W - t.w / 2, 1))
@@ -206,7 +225,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   function layoutGrid() {
     const gap = 10
     const pad = 12
-    const cols = Math.max(2, Math.floor((W - pad * 2 + gap) / (150 + gap)))
+    const cols = Math.max(2, Math.floor((W - pad * 2 + gap) / (150 * k + gap)))
     cell = Math.floor((W - pad * 2 - gap * (cols - 1)) / cols)
     tiles.forEach((t, i) => {
       t.x = pad + (i % cols) * (cell + gap)
@@ -356,7 +375,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       v.remove()
     })
     t.el.querySelector('.vadli-play')?.removeAttribute('hidden')
-    t.img.src = t.item.thumb
+    t.img.src = thumbSrc(t)
     t.el.classList.remove('is-open')
     root.classList.remove('vadli--open')
     bar.classList.remove('is-on')
@@ -540,7 +559,22 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     H = root.clientHeight
     const reopen = open?.item.id
     if (open) collapse(false)
+    const before = k
+    applyScale()
+    if (k !== before) {
+      // Resized (or moved to another display): keep tile sizes and drift speed in proportion.
+      for (const t of tiles) {
+        t.size *= k / before
+        t.vx *= k / before
+        t.vy *= k / before
+        if (!grid) dims(t)
+      }
+    }
     if (grid) layoutGrid()
+    for (const t of tiles) {
+      const src = thumbSrc(t)
+      if (t.img.src !== src && !t.el.classList.contains('is-open')) t.img.src = src
+    }
     if (reopen) void expand(reopen)
   })
 

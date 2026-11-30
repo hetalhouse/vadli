@@ -35,7 +35,14 @@ export interface VadliOptions {
   maxTiles?: number
   /** Drift speed multiplier; 0 freezes the cloud. Default 1. */
   speed?: number
-  /** Long-edge size range of a tile in px. Default 90–240. */
+  /**
+   * Preview size multiplier. 'auto' (default) grows previews with the screen: 1 (the sizes below)
+   * up to a ~1280×720 window, then in proportion to the window's size. A number fixes it.
+   */
+  scale?: 'auto' | number
+  /** Ceiling for 'auto' scaling. Default 3. */
+  maxScale?: number
+  /** Long-edge size range of a tile in px at scale 1 (these are the minimums). Default 90–240. */
   minSize?: number
   maxSize?: number
   /**
