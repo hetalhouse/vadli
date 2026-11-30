@@ -52,6 +52,7 @@ Private folders are not supported yet (see Roadmap).
 | `background` | | Image behind the cloud: a Drive file id or an image URL. A file from your folders is removed from the cloud so it isn't shown twice. |
 | `backgroundDim` | `0.55` | 0–1 darkening over the background so tiles stay readable. |
 | `view` | `'cloud'` | `'cloud'` (drifting) or `'sheet'` (the contact sheet). Visitors switch with the buttons top-right; `?…#v=sheet` opens a link straight into the sheet. |
+| `imageConcurrency` / `imageRetries` / `imageRetryDelay` | `6` / `3` / `1500` | Thumbnail loading: most at once, extra tries per image, first retry delay in ms (doubles). See below. |
 | `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
@@ -77,9 +78,22 @@ validated (`[A-Za-z0-9_-]{10,}`) before it is placed in a Drive query.
 photo is shown whole (not cropped) in a uniform cell, and it scrolls. Click one to expand it in place, tick with
 the ✓ badge to build picks, switch back with **Cloud**. The cloud caps how many tiles it draws; the sheet doesn't.
 
-Thumbnails load only as they scroll into view, six at a time, and a failed one is retried a few times with a
-growing delay. (Google answers bursts of image requests with `429 Too Many Requests`, an HTML page the browser
-refuses to draw as an image, so a 100+ photo grid can't ask for everything at once.)
+Thumbnails in the sheet load only as they scroll into view.
+
+## When Google throttles images
+
+Google answers bursts of image requests with `429 Too Many Requests`: an HTML error page that the browser refuses
+to draw as an image, so tiles silently stay empty. Vadli is built not to cause it, and to recover when it happens
+anyway (cloud, contact sheet and picks all share this):
+
+- Thumbnails load **six at a time**, never all at once.
+- A failed one is **retried** up to three times with a doubling delay (plus jitter).
+- One failure **halves the number allowed at once for everything**, and every three clean loads win a slot back, so
+  a throttled server isn't kept hammered by neighbouring tiles retrying in parallel.
+- While retries are pending a small note says **"Google is limiting image requests, retrying…"**.
+- A drifting tile whose photo really won't load **swaps to another photo**; a grid cell shows "unavailable".
+
+Tune with `imageConcurrency`, `imageRetries`, `imageRetryDelay`.
 
 ## Picks (selection)
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createQueue, type LoadJob } from '../src/queue'
+import { createQueue, type LoadJob, type LoadResult } from '../src/queue'
 
 const tick = () => new Promise((r) => setTimeout(r, 0))
 
-function job(results: boolean[], alive = () => true) {
+function job(results: LoadResult[], alive = () => true) {
   let calls = 0
   const j: LoadJob & { calls: () => number } = {
     run: async () => results[Math.min(calls++, results.length - 1)],
@@ -70,5 +70,49 @@ describe('createQueue', () => {
     expect(await p2).toBe(true) // ran while flaky was waiting out its delay
     release()
     expect(await p1).toBe(true)
+  })
+
+  it('a failure halves the allowed concurrency for everyone; clean streaks win it back', async () => {
+    const states: { limit: number; backingOff: number }[] = []
+    const q = createQueue({ concurrency: 6, sleep: async () => {}, onChange: (s) => states.push({ ...s }) })
+    expect(q.limit).toBe(6)
+    await q.push(job([false, true])) // one failure then success
+    expect(Math.min(...states.map((s) => s.limit))).toBe(3) // 6 -> 3
+    await q.push(job([false, true]))
+    expect(Math.min(...states.map((s) => s.limit))).toBe(1) // 3 -> 1 (floor(3/2))
+    expect(q.limit).toBeLessThan(6)
+    // recovers: 3 clean loads per slot back
+    for (let i = 0; i < 30; i++) await q.push(job([true]))
+    expect(q.limit).toBe(6)
+  })
+
+  it('never drops below 1, so a fully throttled queue still makes progress', async () => {
+    const q = createQueue({ concurrency: 4, retries: 5, sleep: async () => {} })
+    for (let i = 0; i < 4; i++) await q.push(job([false, false, true]))
+    expect(q.limit).toBeGreaterThanOrEqual(1)
+  })
+
+  it('reports loads waiting to retry, so the UI can say what is happening', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const seen: number[] = []
+    const q = createQueue({ sleep: () => gate, onChange: (s) => seen.push(s.backingOff) })
+    const p = q.push(job([false, true]))
+    await tick()
+    expect(q.backingOff).toBe(1)
+    release()
+    expect(await p).toBe(true)
+    expect(q.backingOff).toBe(0)
+    expect(Math.max(...seen)).toBe(1)
+    expect(seen[seen.length - 1]).toBe(0)
+  })
+
+  it('a cancelled load frees its slot without counting as a failure or being retried', async () => {
+    const q = createQueue({ concurrency: 4, sleep: async () => {} })
+    const j = job(['cancelled'])
+    expect(await q.push(j)).toBe(false)
+    expect(j.calls()).toBe(1) // not retried
+    expect(q.limit).toBe(4) // no penalty
+    expect(q.running).toBe(0)
   })
 })

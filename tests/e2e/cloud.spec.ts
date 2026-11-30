@@ -444,3 +444,109 @@ test('page declares the icon set and every file loads', async ({ page, request }
   expect(manifest.name).toBe('Vadli')
   for (const icon of manifest.icons) expect((await request.get(new URL(icon.src, hrefs[0]).href)).status(), icon.src).toBe(200)
 })
+
+// ---- throttle-proof cloud (simulated Google 429s)
+
+const SVG = (n: number) =>
+  `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'><rect width='100%' height='100%' fill='hsl(${(n * 47) % 360} 60% 45%)'/></svg>`
+
+/** Answer /__thumb/<n>.svg like Google under load: `failFirst(n)` attempts get a 429 HTML page, then the image. */
+async function throttle(page: import('@playwright/test').Page, failFirst: (n: number) => number) {
+  const attempts = new Map<number, number>()
+  const stats = { active: 0, peak: 0, rejected: 0, served: 0 }
+  await page.route('**/__thumb/*.svg', async (route) => {
+    const n = Number(/(\d+)\.svg/.exec(route.request().url())![1])
+    stats.peak = Math.max(stats.peak, ++stats.active)
+    await new Promise((r) => setTimeout(r, 30)) // a request takes time, so concurrency is observable
+    stats.active--
+    const a = (attempts.get(n) ?? 0) + 1
+    attempts.set(n, a)
+    if (a <= failFirst(n)) {
+      stats.rejected++
+      await route.fulfill({ status: 429, contentType: 'text/html; charset=UTF-8', body: '<html><title>Error 429 (Too Many Requests)!!1</title></html>' })
+    } else {
+      stats.served++
+      await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: SVG(n) })
+    }
+  })
+  return stats
+}
+
+const loadedImgs = (page: import('@playwright/test').Page) =>
+  page.locator('.vadli-img').evaluateAll((imgs) => imgs.filter((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0).length)
+
+test('cloud rides out a throttled Google: never more than 6 at once, retries, says so, then every tile loads', async ({ page }) => {
+  test.setTimeout(60_000)
+  const stats = await throttle(page, () => 2) // every thumbnail fails twice before it works
+  // The note is only up while retries are pending (briefly, in this fast demo), so record it from page start.
+  await page.addInitScript(() => {
+    ;(window as unknown as { __hintSeen: string }).__hintSeen = ''
+    new MutationObserver(() => {
+      const h = document.querySelector<HTMLElement>('.vadli-hint')
+      if (h && !h.hidden) (window as unknown as { __hintSeen: string }).__hintSeen = h.textContent ?? ''
+    }).observe(document, { subtree: true, attributes: true, childList: true })
+  })
+  await page.goto('/?flaky')
+  await expect.poll(() => loadedImgs(page), { timeout: 45_000 }).toBe(48) // ...and everything arrives
+  expect(await page.evaluate(() => (window as unknown as { __hintSeen: string }).__hintSeen)).toContain('retrying') // the user was told why
+  await expect(page.locator('.vadli-hint')).toBeHidden() // ...and it cleared once things recovered
+  await expect(page.locator('.is-failed')).toHaveCount(0)
+  expect(stats.peak).toBeLessThanOrEqual(6)
+  expect(stats.rejected).toBeGreaterThanOrEqual(48 * 2)
+})
+
+test('a tile whose photo will not load swaps to another instead of staying blank', async ({ page }) => {
+  test.setTimeout(60_000)
+  await throttle(page, (n) => (n < 5 ? 99 : 0)) // photos 0-4 never load
+  await page.goto('/?flaky')
+  await expect.poll(() => loadedImgs(page), { timeout: 50_000 }).toBe(48)
+  await expect(page.locator('.is-failed')).toHaveCount(0)
+  const ids = await page.locator(tile).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.id))
+  expect(ids.some((id) => /^sample00000[0-4]$/.test(id!))).toBe(false) // none of the broken ones is still showing
+})
+
+test('a load-time hiccup does not leak the previous photo into a recycled tile', async ({ page }) => {
+  await throttle(page, () => 0)
+  await page.goto('/?flaky')
+  await expect.poll(() => loadedImgs(page), { timeout: 20_000 }).toBe(48)
+  // every tile's picture matches its item: the image src is that tile's own thumbnail
+  const bad = await page.locator(tile).evaluateAll((els) =>
+    els.filter((e) => {
+      const n = Number((e as HTMLElement).dataset.id!.replace('sample', ''))
+      return !(e.querySelector('img') as HTMLImageElement).src.endsWith(`/__thumb/${n}.svg`)
+    }).length,
+  )
+  expect(bad).toBe(0)
+})
+
+test('recycled tiles never duplicate a photo that is already on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 })
+  await page.goto('/?speed=25') // fast drift: tiles leave and are recycled constantly
+  await page.locator(tile).first().waitFor()
+  for (let i = 0; i < 6; i++) {
+    await page.waitForTimeout(700)
+    const ids = await page.locator(tile).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.id))
+    expect(new Set(ids).size, `after ${(i + 1) * 0.7}s`).toBe(ids.length)
+  }
+})
+
+test('opening straight onto an item link shows THAT item, every time (no startup photo-swapping)', async ({ page, browser }) => {
+  for (let i = 0; i < 8; i++) {
+    const p = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage()
+    await p.goto('/#m=sample000047')
+    await expect(p.locator('.vadli-tile.is-open')).toHaveAttribute('data-id', 'sample000047')
+    await p.waitForTimeout(250) // long enough for any late swap to land
+    await expect(p.locator('.vadli-tile.is-open')).toHaveAttribute('data-id', 'sample000047')
+    await p.close()
+  }
+  expect(page).toBeTruthy()
+})
+
+test('startup requests each thumbnail once (the queue does not skip-and-swap fresh tiles)', async ({ page }) => {
+  const stats = await throttle(page, () => 0)
+  await page.goto('/?flaky')
+  await expect.poll(() => loadedImgs(page), { timeout: 20_000 }).toBe(48)
+  await page.waitForTimeout(500)
+  expect(stats.served).toBeLessThanOrEqual(50) // 48 tiles, a recycle or two at most; was ~2x before the fix
+  expect(stats.rejected).toBe(0)
+})
