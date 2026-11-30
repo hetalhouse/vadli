@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { renderSharePage } from '../../src/share-pages'
 
 const tile = '.vadli-tile'
 
@@ -558,6 +560,80 @@ test('startup requests each thumbnail once (the queue does not skip-and-swap fre
   await page.waitForTimeout(500)
   expect(stats.served).toBeLessThanOrEqual(50) // 48 tiles, a recycle or two at most; was ~2x before the fix
   expect(stats.rejected).toBe(0)
+})
+
+// ---- share links with a preview image
+
+/** Expand a drifting tile by id (a tile hidden behind another needs a second click once click-to-front is in). */
+async function openTile(page: import('@playwright/test').Page, id: string) {
+  const click = () => page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
+  await click()
+  if (!(await page.locator('.vadli-tile.is-open').count())) await click()
+}
+
+const FOLDER = '1PoxP3BEzQvYrAg5suIIwMhW7VQxOQW1u'
+const ORIGIN = 'http://localhost:5199'
+const sampleItem = { id: 'sample000047', kind: 'image' as const, name: 'x.jpg', width: 400, height: 300, thumb: '', full: '' }
+
+test('with share pages on, the Share button copies a link to that photo\'s page (not a #fragment)', async ({ page }) => {
+  await page.goto('/?sharepages')
+  await page.locator(tile).first().waitFor()
+  const id = await page.locator(tile).first().evaluate((e) => (e as HTMLElement).dataset.id!)
+  await openTile(page, id)
+  await page.getByRole('button', { name: 'Share' }).click()
+  await expect(page.locator('.vadli-bar .vadli-note')).toHaveText('Link copied')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}/s/${id}/`)
+})
+
+test('without share pages the link is still the #m= fragment (unchanged default)', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  const id = await page.locator(tile).first().evaluate((e) => (e as HTMLElement).dataset.id!)
+  await openTile(page, id)
+  await page.getByRole('button', { name: 'Share' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`#m=${id}`)
+})
+
+test('a share link whose page was not generated yet falls back (GitHub Pages 404.html) into the app, item open', async ({ page }) => {
+  // GitHub Pages answers an unknown path with 404.html; simulate that here.
+  await page.route('**/s/sample000047/**', (route) =>
+    route.fulfill({ status: 404, contentType: 'text/html', body: readFileSync('demo/public/404.html') }),
+  )
+  await page.goto(`/s/sample000047/?f=${FOLDER}`)
+  await expect(page).toHaveURL(`${ORIGIN}/?f=${FOLDER}#m=sample000047`)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveAttribute('data-id', 'sample000047')
+})
+
+test('404 fallback ignores a hostile f= and unrelated 404s just offer a way back', async ({ page }) => {
+  await page.route('**/s/sample000047/**', (route) =>
+    route.fulfill({ status: 404, contentType: 'text/html', body: readFileSync('demo/public/404.html') }),
+  )
+  await page.goto(`/s/sample000047/?f=${encodeURIComponent('"><img src=x onerror=alert(1)>')}`)
+  await expect(page).toHaveURL(`${ORIGIN}/#m=sample000047`) // bad f dropped, item still opens
+  await page.route('**/nothing/here', (route) =>
+    route.fulfill({ status: 404, contentType: 'text/html', body: readFileSync('demo/public/404.html') }),
+  )
+  await page.goto('/nothing/here')
+  await expect(page.locator('#msg')).toContainText('doesn’t exist')
+  await expect(page.locator('#msg a')).toHaveAttribute('href', './')
+})
+
+test('a generated share page: people land in the app with the photo open', async ({ page }) => {
+  const html = renderSharePage(sampleItem, { site: `${ORIGIN}/`, folders: [FOLDER] })
+  await page.route('**/s/sample000047/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }))
+  await page.goto(`/s/sample000047/?f=${FOLDER}`)
+  await expect(page).toHaveURL(`${ORIGIN}/?f=${FOLDER}#m=sample000047`)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveAttribute('data-id', 'sample000047')
+})
+
+test('with JavaScript off the share page still redirects (meta refresh), so nobody is stranded', async ({ browser }) => {
+  const html = renderSharePage(sampleItem, { site: `${ORIGIN}/`, folders: [FOLDER] })
+  const ctx = await browser.newContext({ javaScriptEnabled: false })
+  const p = await ctx.newPage()
+  await p.route('**/s/sample000047/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: html }))
+  await p.goto(`${ORIGIN}/s/sample000047/?f=${FOLDER}`)
+  await expect(p).toHaveURL(`${ORIGIN}/?f=${FOLDER}#m=sample000047`)
+  await ctx.close()
 })
 
 // ---- click to front

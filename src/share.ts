@@ -41,3 +41,25 @@ export function parseShare(loc: { search: string; hash: string }): ShareState {
   const selection = (h.get('s') ?? '').split(',').filter(isDriveId).slice(0, MAX_SHARED_SELECTION)
   return { folders, file: m && isDriveId(m) ? m : undefined, selection, view: h.get('v') === 'sheet' ? ('sheet' as const) : undefined }
 }
+
+/**
+ * Link to a photo's *share page*: `<base>s/<file>/?f=<folders>`. Link-preview crawlers (iMessage, Slack,
+ * WhatsApp...) don't run JavaScript and ignore `#...`, so a link that should show the photo has to be a real
+ * page. The `f` copy is for the 404 fallback when that page hasn't been generated yet.
+ */
+export function buildSharePage(base: string, state: { file: string; folders: string[] }): string {
+  const url = new URL(base)
+  if (!url.pathname.endsWith('/')) url.pathname += '/'
+  url.pathname += `s/${isDriveId(state.file) ? state.file : ''}/`
+  url.search = ''
+  url.hash = ''
+  const folders = state.folders.filter(isDriveId)
+  if (folders.length) url.searchParams.set('f', folders.join(','))
+  return url.toString()
+}
+
+/** Pull `{ base, file }` out of a `.../s/<file>/` path, or null. */
+export function parseSharePagePath(pathname: string): { base: string; file: string } | null {
+  const m = /^(.*\/)s\/([A-Za-z0-9_-]{10,})\/?$/.exec(pathname)
+  return m ? { base: m[1], file: m[2] } : null
+}
