@@ -9,6 +9,7 @@ const background = new URLSearchParams(location.search).get('bg') || (import.met
 
 /** No Drive key/folders configured: generated tiles so the cloud still runs. */
 const flaky = location.search.includes('flaky')
+const speedParam = new URLSearchParams(location.search).get('speed')
 
 function sample(n: number): VadliItem[] {
   return Array.from({ length: n }, (_, i) => {
@@ -37,6 +38,6 @@ createVadli(document.getElementById('app')!, {
   background,
   ...(flaky ? { imageRetryDelay: 60 } : {}),
   // `?speed=N` speeds up the drift (the e2e tests use it to force tiles to recycle quickly).
-  ...(Number(new URLSearchParams(location.search).get('speed')) ? { speed: Number(new URLSearchParams(location.search).get('speed')) } : {}),
+  ...(speedParam !== null && speedParam !== '' && !Number.isNaN(Number(speedParam)) ? { speed: Number(speedParam) } : {}),
   ...(key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),
 })

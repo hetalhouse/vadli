@@ -72,6 +72,12 @@ those folders, it is fetched directly by id. The **Share** button uses the
 native share sheet where available, otherwise copies the link. Every id is
 validated (`[A-Za-z0-9_-]{10,}`) before it is placed in a Drive query.
 
+## Clicking in the cloud
+
+Click a drifting preview to expand it in place. If it is partly hidden behind another preview, the **first click
+lifts it to the front** (outlined, fully visible) and the **second click expands** it. Previews that aren't
+covered expand on the first click, and in the grids (contact sheet, picks) there is no overlap, so one click expands.
+
 ## Contact sheet
 
 **Contact sheet** (top-right) shows *every* photo and video in the album as a still grid: nothing moves, each
