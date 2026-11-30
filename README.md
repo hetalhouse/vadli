@@ -49,13 +49,14 @@ Private folders are not supported yet (see Roadmap).
 | `maxScale` | `3` | Ceiling for `'auto'`. |
 | `background` | | Image behind the cloud: a Drive file id or an image URL. A file from your folders is removed from the cloud so it isn't shown twice. |
 | `backgroundDim` | `0.55` | 0–1 darkening over the background so tiles stay readable. |
+| `view` | `'cloud'` | `'cloud'` (drifting) or `'sheet'` (the contact sheet). Visitors switch with the buttons top-right; `?…#v=sheet` opens a link straight into the sheet. |
 | `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
 | `syncUrl` | `true` | Keep `#m=<id>` in the address bar; back button collapses. |
 | `onReady` `onExpand` `onCollapse` `onError` `onSelectionChange` | | Callbacks. |
 
-`createVadli` returns `{ expand(id), collapse(), shareUrl(id), selection(), select(id), deselect(id), clearSelection(), showSelection(on), items, destroy() }`.
+`createVadli` returns `{ expand(id), collapse(), shareUrl(id), selection(), select(id), deselect(id), clearSelection(), showSelection(on), setView(view), view, items, destroy() }`.
 
 Theme with CSS variables on the container: `--vadli-bg` (colour, also used for the background dim), `--vadli-fg`, `--vadli-accent`. The demo takes `?bg=<driveFileId or url>`.
 
@@ -67,6 +68,16 @@ Opening it loads the same folders and expands that item. If the file isn't in
 those folders, it is fetched directly by id. The **Share** button uses the
 native share sheet where available, otherwise copies the link. Every id is
 validated (`[A-Za-z0-9_-]{10,}`) before it is placed in a Drive query.
+
+## Contact sheet
+
+**Contact sheet** (top-right) shows *every* photo and video in the album as a still grid: nothing moves, each
+photo is shown whole (not cropped) in a uniform cell, and it scrolls. Click one to expand it in place, tick with
+the ✓ badge to build picks, switch back with **Cloud**. The cloud caps how many tiles it draws; the sheet doesn't.
+
+Thumbnails load only as they scroll into view, six at a time, and a failed one is retried a few times with a
+growing delay. (Google answers bursts of image requests with `429 Too Many Requests`, an HTML page the browser
+refuses to draw as an image, so a 100+ photo grid can't ask for everything at once.)
 
 ## Picks (selection)
 

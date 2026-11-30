@@ -103,3 +103,14 @@
 .vadli--grid .vadli-tile.is-selected .vadli-check { opacity: 1; }
 .vadli--grid .vadli-tile:hover .vadli-check { opacity: 1; }
 .vadli--grid .vadli-tile.is-open { z-index: 1000 !important; }
+
+/* contact sheet + mode switch */
+.vadli-modes { position: absolute; top: 8px; right: 8px; z-index: 1050; display: flex; gap: 6px; }
+.vadli--open .vadli-modes { display: none; }
+.vadli--sheet .vadli-img { object-fit: contain; background: #000; }
+.vadli--sheet .vadli-tile { border-radius: 3px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.6); }
+.vadli-tile.is-failed::after {
+  content: 'unavailable'; position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 11px; color: rgb(255 255 255 / 0.55); background: #2a2230; pointer-events: none;
+}
+.vadli-img:not([src]), .vadli-tile.is-failed .vadli-img { visibility: hidden; }

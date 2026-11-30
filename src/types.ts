@@ -52,6 +52,8 @@ export interface VadliOptions {
   background?: string
   /** 0–1 darkening laid over the background image so tiles stay readable. Default 0.55. */
   backgroundDim?: number
+  /** Start in the drifting 'cloud' (default) or the still 'sheet' of every photo. */
+  view?: 'cloud' | 'sheet'
   /** Let visitors tick photos and view/share/download just their picks. Default true. */
   selectable?: boolean
   /** Zip downloads use full-resolution originals instead of the 1600px rendition. Default false. */
@@ -81,6 +83,9 @@ export interface Vadli {
   clearSelection(): void
   /** Show only the picks (true) or everything (false). */
   showSelection(on: boolean): void
+  /** Switch between the drifting cloud and the contact sheet (every photo, still). */
+  setView(view: 'cloud' | 'sheet'): void
+  readonly view: 'cloud' | 'sheet'
   readonly items: readonly VadliItem[]
   destroy(): void
 }
