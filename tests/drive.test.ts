@@ -37,6 +37,11 @@ describe('toItem', () => {
     expect(v.video).toBe('https://www.googleapis.com/drive/v3/files/v1?alt=media&key=k%26y')
     expect(v.embed).toBe('https://drive.google.com/file/d/v1/preview')
   })
+  it('points images straight at googleusercontent (no CORS-less redirect hop)', () => {
+    const i = toItem(img('abc1234567'), KEY)!
+    expect(i.thumb).toBe('https://lh3.googleusercontent.com/d/abc1234567=w400')
+    expect(i.full).toBe('https://lh3.googleusercontent.com/d/abc1234567=w1600')
+  })
   it('ignores other file types and defaults to 4:3 without metadata', () => {
     expect(toItem({ id: 'd', name: 'd', mimeType: 'application/pdf' }, KEY)).toBeNull()
     expect(toItem({ id: 'i', name: 'i', mimeType: 'image/png' }, KEY)).toMatchObject({ width: 4, height: 3 })
