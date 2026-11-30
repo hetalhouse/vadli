@@ -326,3 +326,104 @@ test('picks grid cells grow on big screens too, and stay at 150+ on small ones',
   expect(big).toBeGreaterThanOrEqual(150 * 1.9)
   expect(await cellAt(360, 700)).toBeGreaterThanOrEqual(150 * 0.9) // phone: 2 columns, near the base size
 })
+
+// ---- contact sheet
+
+const sheetBtn = (page: import('@playwright/test').Page) => page.getByRole('button', { name: 'Contact sheet' })
+
+test('Contact sheet shows EVERY photo, whole, still, without overlap; Cloud switches back', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await expect(page.locator(tile)).toHaveCount(48) // the cloud caps what it shows
+  await sheetBtn(page).click()
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--sheet/)
+  await expect(page.locator(tile)).toHaveCount(60) // ...the sheet shows all 60
+  expect(await page.locator('.vadli-img').first().evaluate((e) => getComputedStyle(e).objectFit)).toBe('contain') // whole photo, not cropped
+  const a = await rects(page)
+  await page.waitForTimeout(900)
+  expect(await rects(page)).toEqual(a) // nothing moves
+  expect(new Set(a.map((r) => Math.round(r.w))).size).toBe(1)
+  for (let i = 0; i < a.length; i++)
+    for (let j = i + 1; j < a.length; j++) {
+      const x = Math.min(a[i].x + a[i].w, a[j].x + a[j].w) - Math.max(a[i].x, a[j].x)
+      const y = Math.min(a[i].y + a[i].h, a[j].y + a[j].h) - Math.max(a[i].y, a[j].y)
+      expect(x > 0 && y > 0, `cells ${i}/${j} overlap`).toBe(false)
+    }
+  expect(Math.round(a[0].w)).toBeGreaterThanOrEqual(110)
+  await page.getByRole('button', { name: 'Cloud', exact: true }).click()
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--grid/)
+  await expect(page.locator(tile)).toHaveCount(48)
+})
+
+test('sheet loads thumbnails only as they scroll into view', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 300 }) // narrow: the 60-cell sheet is many screens tall
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await sheetBtn(page).click()
+  await expect(page.locator(tile)).toHaveCount(60)
+  const loaded = () => page.locator('.vadli-img[src]').count()
+  await expect.poll(loaded).toBeGreaterThan(0)
+  const first = await loaded()
+  expect(first).toBeLessThan(40) // only what's near the 300px viewport (+600px look-ahead), not all 60
+  // Jumping straight to the bottom loads just the top and bottom regions; the middle loads as you pass it.
+  await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
+  await expect.poll(loaded).toBeLessThan(60)
+  for (let y = 0; y < 4000; y += 250) {
+    await page.locator('.vadli-field').evaluate((e, y) => (e.scrollTop = y), y)
+    await page.waitForTimeout(40)
+  }
+  await expect.poll(loaded).toBe(60) // scrolled all the way through: everything has been requested
+})
+
+test('sheet: click expands in place from a scrolled position, ticking works, link carries the view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 400 })
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await sheetBtn(page).click()
+  await expect(page).toHaveURL(/#v=sheet/)
+  await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
+  await page.locator('.vadli-tile').last().evaluate((e) => (e.querySelector('.vadli-check') as HTMLElement).click())
+  await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (1)')
+  await page.locator('.vadli-tile').last().evaluate((e) => (e as HTMLElement).click())
+  const open = page.locator('.vadli-tile.is-open')
+  await expect(open).toHaveCount(1)
+  await page.waitForTimeout(450)
+  const box = (await open.boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(400)
+  await page.keyboard.press('Escape')
+  await expect(open).toHaveCount(0)
+  await expect(page).toHaveURL(/#v=sheet/) // closing an item keeps the view
+  // a fresh visit to that link opens straight into the sheet
+  const url = page.url()
+  const fresh = await (await page.context().browser()!.newContext({ viewport: { width: 1280, height: 400 } })).newPage()
+  await fresh.goto(url)
+  await expect(fresh.locator('.vadli')).toHaveClass(/vadli--sheet/)
+  await expect(fresh.locator(tile)).toHaveCount(60)
+})
+
+test('picks "Show all" returns to the contact sheet when that is the chosen view', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await sheetBtn(page).click()
+  await expect(page.locator(tile)).toHaveCount(60)
+  await page.locator('.vadli-tile').nth(0).evaluate((e) => (e.querySelector('.vadli-check') as HTMLElement).click())
+  await page.locator('.vadli-tile').nth(1).evaluate((e) => (e.querySelector('.vadli-check') as HTMLElement).click())
+  await page.getByRole('button', { name: 'View picks' }).click()
+  await expect(page.locator(tile)).toHaveCount(2)
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--sheet/) // picks are roomier cells
+  await page.getByRole('button', { name: 'Show all' }).click()
+  await expect(page.locator(tile)).toHaveCount(60)
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--sheet/)
+})
+
+test('phone: the sheet fits, no horizontal scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 })
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await sheetBtn(page).click()
+  const r = await rects(page)
+  expect(r.every((x) => x.x >= 0 && x.x + x.w <= 360)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})

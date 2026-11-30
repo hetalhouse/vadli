@@ -2,6 +2,7 @@ import type { Vadli, VadliItem, VadliOptions } from './types'
 import { MAX_SHARED_SELECTION, buildShare, isDriveId, parseShare } from './share'
 import { getFile, loadFolders, sizedThumb, thumbUrl } from './drive'
 import { makeZip } from './zip'
+import { createQueue } from './queue'
 
 interface Tile {
   el: HTMLElement
@@ -37,7 +38,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
 }
 
 export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadli {
-  const opts = { maxTiles: 48, speed: 1, minSize: 90, maxSize: 240, syncUrl: true, selectable: true, scale: 'auto' as 'auto' | number, maxScale: 3, ...options }
+  const opts = { maxTiles: 48, speed: 1, minSize: 90, maxSize: 240, syncUrl: true, selectable: true, scale: 'auto' as 'auto' | number, maxScale: 3, view: 'cloud' as 'cloud' | 'sheet', ...options }
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   const speed = reduced ? 0 : opts.speed
 
@@ -72,7 +73,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const clearBtn = el('button', 'vadli-btn', 'Clear')
   for (const b of [viewBtn, saveBtn, shareSelBtn, zipBtn, clearBtn]) b.type = 'button'
   selBar.append(selLabel, selNote, viewBtn, saveBtn, shareSelBtn, zipBtn, clearBtn)
-  root.append(bg, field, bar, selBar, status)
+  // Top-right switch between the drifting cloud and the contact sheet.
+  const modes = el('div', 'vadli-modes')
+  const cloudBtn = el('button', 'vadli-btn', 'Cloud')
+  const sheetBtn = el('button', 'vadli-btn', 'Contact sheet')
+  cloudBtn.type = sheetBtn.type = 'button'
+  modes.append(cloudBtn, sheetBtn)
+  root.append(bg, field, modes, bar, selBar, status)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -97,6 +104,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let grid = false
   let cell = 0
   let k = 1 // current size multiplier
+  let layout: 'cloud' | 'sheet' = opts.view
+  // Big grids load thumbnails only as they scroll into view, a few at a time (Google 429s bursts).
+  const loadQ = createQueue({ concurrency: 6 })
+  const tileOf = new WeakMap<HTMLImageElement, Tile>()
+  let io: IntersectionObserver | undefined
   let selTimer = 0
   const tiles: Tile[] = []
   let W = root.clientWidth
@@ -156,7 +168,39 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     t.el.classList.toggle('is-video', item.kind === 'video')
     markTile(t)
     dims(t)
-    t.img.src = thumbSrc(t)
+    loadThumb(t)
+  }
+
+  function loadThumb(t: Tile) {
+    if (!grid || !io) {
+      t.img.src = thumbSrc(t)
+      return
+    }
+    // Grid: remember what to load, and let the observer queue it once it nears the viewport.
+    t.img.removeAttribute('src')
+    t.img.dataset.src = thumbSrc(t)
+    t.el.classList.remove('is-failed')
+    tileOf.set(t.img, t)
+    io.observe(t.img)
+  }
+
+  function queueLoad(img: HTMLImageElement) {
+    const t = tileOf.get(img)
+    const src = img.dataset.src
+    if (!t || !src) return
+    void loadQ
+      .push({
+        alive: () => img.isConnected && img.dataset.src === src,
+        run: () =>
+          new Promise<boolean>((resolve) => {
+            img.onload = () => resolve(true)
+            img.onerror = () => resolve(false)
+            img.src = src
+          }),
+      })
+      .then((ok) => {
+        if (img.isConnected) t.el.classList.toggle('is-failed', !ok)
+      })
   }
 
   /** Thumbnail sized for how big this tile is right now (bigger screens fetch sharper files). */
@@ -179,7 +223,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       const img = el('img', 'vadli-img')
       img.draggable = false
       img.decoding = 'async'
-      if (grid) img.loading = 'lazy'
       e.append(img, el('span', 'vadli-play', '▶'))
       let chk: HTMLButtonElement | undefined
       if (opts.selectable) {
@@ -225,7 +268,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   function layoutGrid() {
     const gap = 10
     const pad = 12
-    const cols = Math.max(2, Math.floor((W - pad * 2 + gap) / (150 * k + gap)))
+    // The contact sheet packs more in (110px cells); picks get roomier 150px ones.
+    const base = layout === 'sheet' && mode === 'all' ? 110 : 150
+    const cols = Math.max(2, Math.floor((W - pad * 2 + gap) / (base * k + gap)))
     cell = Math.floor((W - pad * 2 - gap * (cols - 1)) / cols)
     tiles.forEach((t, i) => {
       t.x = pad + (i % cols) * (cell + gap)
@@ -436,18 +481,57 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     viewBtn.hidden = mode === 'all' && selected.size === 0
   }
 
+  /** Picks, shared selections and the contact sheet are still grids; only the plain cloud drifts. */
+  function setupGrid() {
+    io?.disconnect()
+    grid = mode !== 'all' || layout === 'sheet'
+    root.classList.toggle('vadli--grid', grid)
+    root.classList.toggle('vadli--sheet', layout === 'sheet' && mode === 'all')
+    cloudBtn.setAttribute('aria-pressed', String(layout === 'cloud'))
+    sheetBtn.setAttribute('aria-pressed', String(layout === 'sheet'))
+    cloudBtn.classList.toggle('is-on', layout === 'cloud')
+    sheetBtn.classList.toggle('is-on', layout === 'sheet')
+    io = grid
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const e of entries) {
+              if (!e.isIntersecting) continue
+              io?.unobserve(e.target)
+              queueLoad(e.target as HTMLImageElement)
+            }
+          },
+          { root: field, rootMargin: '600px 0px' },
+        )
+      : undefined
+  }
+
   /** Rebuild the cloud from the current mode (resets drift positions). */
   function rebuild() {
     if (open) collapse(false)
     for (const t of tiles.splice(0)) t.el.remove()
-    grid = mode !== 'all'
-    root.classList.toggle('vadli--grid', grid)
+    setupGrid()
     field.scrollTop = 0
     view = computeView()
     queue = shuffle([...view])
     if (view.length) spawn()
     if (grid) layoutGrid()
     syncSelBar()
+  }
+
+  function writeViewHash() {
+    if (!opts.syncUrl) return
+    const url = new URL(location.href)
+    const parts = hashParts().filter((p) => !p.startsWith('v='))
+    if (layout === 'sheet') parts.push('v=sheet')
+    url.hash = parts.join('&')
+    history.replaceState(null, '', url)
+  }
+
+  function setLayout(v: 'cloud' | 'sheet') {
+    if (layout === v && mode === 'all') return
+    layout = v
+    writeViewHash()
+    setMode('all')
   }
 
   function setMode(m: typeof mode) {
@@ -573,11 +657,15 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (grid) layoutGrid()
     for (const t of tiles) {
       const src = thumbSrc(t)
-      if (t.img.src !== src && !t.el.classList.contains('is-open')) t.img.src = src
+      if (grid) t.img.dataset.src = src
+      // Only upgrade images that have already started loading; the rest pick up the new size when queued.
+      if (t.img.getAttribute('src') && t.img.src !== src && !t.el.classList.contains('is-open')) t.img.src = src
     }
     if (reopen) void expand(reopen)
   })
 
+  cloudBtn.addEventListener('click', () => setLayout('cloud'))
+  sheetBtn.addEventListener('click', () => setLayout('sheet'))
   closeBtn.addEventListener('click', () => collapse())
   shareBtn.addEventListener('click', () => void share())
   pickBtn.addEventListener('click', () => open && toggle(open.item.id))
@@ -629,8 +717,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         if (sharedIds.length) mode = 'shared'
       }
       if (destroyed) return
-      grid = mode !== 'all'
-      root.classList.toggle('vadli--grid', grid)
+      const asked = parseShare(location).view
+      if (opts.syncUrl && asked === 'sheet') layout = 'sheet'
+      setupGrid()
       view = computeView()
       queue = shuffle([...view])
       status.hidden = true
@@ -665,6 +754,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     showSelection(on) {
       setMode(on ? 'picks' : 'all')
     },
+    setView: (v) => setLayout(v),
+    get view() {
+      return layout
+    },
     get items() {
       return items
     },
@@ -679,6 +772,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       bg.remove()
       field.remove()
       bar.remove()
+      modes.remove()
+      io?.disconnect()
       selBar.remove()
       clearTimeout(selTimer)
       status.remove()

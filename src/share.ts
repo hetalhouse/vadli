@@ -10,12 +10,14 @@ export interface ShareState {
   file?: string
   /** A shared subset of the album, as file ids. */
   selection?: string[]
+  /** Open in the contact sheet instead of the drifting cloud. */
+  view?: 'sheet'
 }
 
 /** Longest selection a link may carry; keeps the URL under common length limits. */
 export const MAX_SHARED_SELECTION = 100
 
-/** Share link = `?f=<folder>,<folder>#s=<file>,<file>&m=<file>` (`s` = shared selection, `m` = open item). */
+/** Share link = `?f=<folder>,<folder>#s=<file>,<file>&v=sheet&m=<file>` (`s` = shared selection, `v` = view, `m` = open item). */
 export function buildShare(base: string, state: ShareState): string {
   const url = new URL(base)
   url.search = ''
@@ -25,6 +27,7 @@ export function buildShare(base: string, state: ShareState): string {
   const parts: string[] = []
   const sel = (state.selection ?? []).filter(isDriveId).slice(0, MAX_SHARED_SELECTION)
   if (sel.length) parts.push(`s=${sel.join(',')}`)
+  if (state.view === 'sheet') parts.push('v=sheet')
   if (state.file && isDriveId(state.file)) parts.push(`m=${state.file}`)
   url.hash = parts.join('&')
   return url.toString()
@@ -36,5 +39,5 @@ export function parseShare(loc: { search: string; hash: string }): ShareState {
   const h = new URLSearchParams(loc.hash.replace(/^#/, ''))
   const m = h.get('m')
   const selection = (h.get('s') ?? '').split(',').filter(isDriveId).slice(0, MAX_SHARED_SELECTION)
-  return { folders, file: m && isDriveId(m) ? m : undefined, selection }
+  return { folders, file: m && isDriveId(m) ? m : undefined, selection, view: h.get('v') === 'sheet' ? ('sheet' as const) : undefined }
 }
