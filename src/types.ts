@@ -66,6 +66,12 @@ export interface VadliOptions {
   selectable?: boolean
   /** Zip downloads use full-resolution originals instead of the 1600px rendition. Default false. */
   zipOriginals?: boolean
+  /**
+   * Build the link the Share button copies for a photo. Default: `<page>#m=<id>`, which opens the photo
+   * but can't show a preview image when pasted into a chat. Supply a URL of a generated share page
+   * (see `buildSharePage` and `scripts/build-share-pages.mjs`) to get one.
+   */
+  shareLink?: (item: VadliItem) => string
   /** Base URL for share links. Default: current origin + path. */
   shareBase?: string
   /** Read/write `#m=<id>` so the browser URL deep-links to the open item. Default true. */

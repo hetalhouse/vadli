@@ -12,6 +12,9 @@ interface Tile {
   /** Long-edge size class; kept when the tile is recycled to a new item. */
   size: number
   depth: number
+  /** Stacking order while drifting (depth-based, or lifted by a click). */
+  z: number
+  raised?: boolean
   x: number
   y: number
   w: number
@@ -112,6 +115,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let grid = false
   let cell = 0
   let k = 1 // current size multiplier
+  let raiseSeq = 0 // each click-to-front goes one step above the last
   let layout: 'cloud' | 'sheet' = opts.view
   // Big grids load thumbnails only as they scroll into view, a few at a time (Google 429s bursts).
   const loadQ = createQueue({
@@ -185,6 +189,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   function setItem(t: Tile, item: VadliItem) {
     t.item = item
+    if (t.raised) lower(t)
     t.img.alt = item.name
     t.el.dataset.id = item.id
     t.el.classList.toggle('is-video', item.kind === 'video')
@@ -252,6 +257,50 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     t.chk?.setAttribute('aria-pressed', String(on))
   }
 
+  /** Stacking order the tile really has: the CSS lifts picked tiles to 500. */
+  const zOf = (t: Tile) => (t.el.classList.contains('is-selected') ? 500 : t.z)
+
+  /** Is a meaningful part of this tile hidden behind a tile in front of it? */
+  function isCovered(t: Tile): boolean {
+    const area = t.w * t.h
+    const mine = tiles.indexOf(t)
+    for (let i = 0; i < tiles.length; i++) {
+      const o = tiles[i]
+      if (o === t) continue
+      // In front = higher z-index, or the same z-index but later in the DOM.
+      if (zOf(o) < zOf(t) || (zOf(o) === zOf(t) && i < mine)) continue
+      const w = Math.min(t.x + t.w, o.x + o.w) - Math.max(t.x, o.x)
+      const h = Math.min(t.y + t.h, o.y + o.h) - Math.max(t.y, o.y)
+      if (w > 0 && h > 0 && (w * h) / area > 0.05) return true
+    }
+    return false
+  }
+
+  /** First click on a tile that's partly hidden: lift it above its neighbours (the next click expands it). */
+  function bringToFront(t: Tile) {
+    if (raiseSeq >= 390) {
+      // Out of room below the picked-tile layer: drop everything back to its depth order.
+      for (const o of tiles) if (o.raised) lower(o)
+      raiseSeq = 0
+    }
+    t.raised = true
+    t.z = 100 + ++raiseSeq
+    t.el.classList.add('is-raised')
+    t.el.style.zIndex = String(t.z)
+    t.el.style.opacity = '1'
+  }
+
+  /** Put a lifted tile back at its depth-based place in the stack. */
+  function lower(t: Tile) {
+    t.raised = false
+    t.z = Math.round(t.depth * 100)
+    t.el.classList.remove('is-raised')
+    if (!grid) {
+      t.el.style.zIndex = String(t.z)
+      t.el.style.opacity = String(0.55 + 0.45 * t.depth)
+    }
+  }
+
   function spawn() {
     applyScale()
     const n = grid ? view.length : Math.min(opts.maxTiles, view.length)
@@ -269,8 +318,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         chk.setAttribute('aria-label', 'Select')
         e.append(chk)
       }
+      const z = Math.round(depth * 100)
       if (!grid) {
-        e.style.zIndex = String(Math.round(depth * 100))
+        e.style.zIndex = String(z)
         e.style.opacity = String(0.55 + 0.45 * depth)
       }
       const dir = Math.random() < 0.5 ? -1 : 1
@@ -281,6 +331,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         item: nextItem(),
         size: (opts.minSize + depth * (opts.maxSize - opts.minSize)) * k,
         depth,
+        z,
         x: 0,
         y: 0,
         w: 0,
@@ -293,7 +344,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       t.x = rand(-t.w / 2, Math.max(W - t.w / 2, 1))
       t.y = rand(-t.h / 2, Math.max(H - t.h / 2, 1))
       place(t)
-      e.addEventListener('click', () => void expand(t.item.id))
+      e.addEventListener('click', () => {
+        // Drifting cloud: a tile partly hidden behind another comes to the front first; click again to expand.
+        if (!grid && !open && isCovered(t)) bringToFront(t)
+        else void expand(t.item.id)
+      })
       chk?.addEventListener('click', (ev) => {
         ev.stopPropagation()
         toggle(t.item.id)
@@ -348,6 +403,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   function shareUrl(id: string) {
+    const item = byId.get(id)
+    if (item && opts.shareLink) return opts.shareLink(item)
     const base = opts.shareBase ?? location.origin + location.pathname
     return buildShare(base, { folders: opts.folders ?? [], file: id })
   }

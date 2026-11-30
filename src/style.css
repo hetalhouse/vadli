@@ -130,3 +130,6 @@
 }
 .vadli-count[hidden] { display: none; }
 .vadli--open .vadli-count { display: none; }
+/* a drifting tile lifted by a click, waiting for a second click to expand */
+.vadli-tile.is-raised { outline: 2px solid var(--vadli-accent); outline-offset: -2px; box-shadow: 0 8px 26px rgb(0 0 0 / 0.65); }
+.vadli--grid .vadli-tile.is-raised { outline: none; }
