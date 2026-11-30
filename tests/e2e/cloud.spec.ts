@@ -2,6 +2,15 @@ import { expect, test } from '@playwright/test'
 
 const tile = '.vadli-tile'
 
+/** Expand a tile in the drifting cloud. A tile partly hidden behind another needs a second click: the first lifts it. */
+async function expandTile(page: import('@playwright/test').Page, id: string) {
+  const click = () => page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
+  await click()
+  if (!(await page.locator('.vadli-tile.is-open').count())) await click()
+}
+const expandFirst = async (page: import('@playwright/test').Page) =>
+  expandTile(page, await page.locator('.vadli-tile').first().evaluate((e) => (e as HTMLElement).dataset.id!))
+
 test('tiles drift', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator(tile).first()).toBeVisible()
@@ -16,7 +25,7 @@ test('click expands in place, freezes the cloud, Esc collapses', async ({ page }
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   const id = await page.locator(tile).last().evaluate((e) => (e as HTMLElement).dataset.id!)
-  await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
+  await expandTile(page, id)
   const open = page.locator('.vadli-tile.is-open')
   await expect(open).toHaveCount(1)
   await expect(page).toHaveURL(new RegExp(`#m=${id}$`))
@@ -39,7 +48,7 @@ test('click expands in place, freezes the cloud, Esc collapses', async ({ page }
 test('share copies a link that reopens the same item directly', async ({ page, context }) => {
   await page.goto('/')
   const id = await page.locator(tile).first().evaluate((e) => (e as HTMLElement).dataset.id!)
-  await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
+  await expandTile(page, id)
   await page.getByRole('button', { name: 'Share' }).click()
   await expect(page.locator('.vadli-bar .vadli-note')).toHaveText('Link copied')
   const link = await page.evaluate(() => navigator.clipboard.readText())
@@ -54,7 +63,7 @@ test('share copies a link that reopens the same item directly', async ({ page, c
 test('browser back collapses an open item', async ({ page }) => {
   await page.goto('/')
   await page.locator(tile).first().waitFor()
-  await page.evaluate(() => (document.querySelector('.vadli-tile') as HTMLElement).click())
+  await expandFirst(page)
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
   await page.goBack()
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
@@ -66,7 +75,7 @@ test('videos get a play badge, a controllable player, and stop on close', async 
   await expect(video).toBeVisible()
   await expect(video.locator('.vadli-play')).toBeVisible()
   const id = await video.evaluate((e) => (e as HTMLElement).dataset.id!)
-  await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
+  await expandTile(page, id)
   const open = page.locator('.vadli-tile.is-open')
   await expect(open.locator('video[controls]')).toHaveCount(1)
   // source 404s -> falls back to Drive's embedded player
@@ -94,7 +103,7 @@ test('background image sits behind the cloud and dims', async ({ page }) => {
   expect(await bg.evaluate((e) => getComputedStyle(e, '::after').opacity)).toBe('0.55')
   // behind the field, and clicks still reach the tiles
   await page.locator(tile).first().waitFor()
-  await page.evaluate(() => (document.querySelector('.vadli-tile') as HTMLElement).click())
+  await expandFirst(page)
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
 })
 
@@ -131,7 +140,7 @@ test('tick badge selects without expanding; bar counts; picks persist across rel
 test('Select button in the expanded bar toggles the open item', async ({ page }) => {
   await page.goto('/')
   await page.locator(tile).first().waitFor()
-  await page.evaluate(() => (document.querySelector('.vadli-tile') as HTMLElement).click())
+  await expandFirst(page)
   const btn = page.locator('.vadli-bar .vadli-btn').first()
   await expect(btn).toHaveText('Select')
   await btn.click()
@@ -461,11 +470,18 @@ const loadedImgs = (page: import('@playwright/test').Page) =>
 test('cloud rides out a throttled Google: never more than 6 at once, retries, says so, then every tile loads', async ({ page }) => {
   test.setTimeout(60_000)
   const stats = await throttle(page, () => 2) // every thumbnail fails twice before it works
+  // The note is only up while retries are pending (briefly, in this fast demo), so record it from page start.
+  await page.addInitScript(() => {
+    ;(window as unknown as { __hintSeen: string }).__hintSeen = ''
+    new MutationObserver(() => {
+      const h = document.querySelector<HTMLElement>('.vadli-hint')
+      if (h && !h.hidden) (window as unknown as { __hintSeen: string }).__hintSeen = h.textContent ?? ''
+    }).observe(document, { subtree: true, attributes: true, childList: true })
+  })
   await page.goto('/?flaky')
-  await expect(page.locator('.vadli-hint')).toBeVisible({ timeout: 10_000 }) // the user is told why
-  await expect(page.locator('.vadli-hint')).toContainText('retrying')
   await expect.poll(() => loadedImgs(page), { timeout: 45_000 }).toBe(48) // ...and everything arrives
-  await expect(page.locator('.vadli-hint')).toBeHidden()
+  expect(await page.evaluate(() => (window as unknown as { __hintSeen: string }).__hintSeen)).toContain('retrying') // the user was told why
+  await expect(page.locator('.vadli-hint')).toBeHidden() // ...and it cleared once things recovered
   await expect(page.locator('.is-failed')).toHaveCount(0)
   expect(stats.peak).toBeLessThanOrEqual(6)
   expect(stats.rejected).toBeGreaterThanOrEqual(48 * 2)
@@ -525,4 +541,89 @@ test('startup requests each thumbnail once (the queue does not skip-and-swap fre
   await page.waitForTimeout(500)
   expect(stats.served).toBeLessThanOrEqual(50) // 48 tiles, a recycle or two at most; was ~2x before the fix
   expect(stats.rejected).toBe(0)
+})
+
+// ---- click to front
+
+/** In a frozen cloud: a tile partly hidden behind another, plus a point where it is the topmost thing. */
+const findCovered = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => {
+    const tiles = [...document.querySelectorAll<HTMLElement>('.vadli-tile')]
+    const z = (e: HTMLElement) => Number(getComputedStyle(e).zIndex)
+    for (const a of tiles) {
+      const ra = a.getBoundingClientRect()
+      for (const b of tiles) {
+        if (a === b || z(b) <= z(a)) continue
+        const rb = b.getBoundingClientRect()
+        const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left)
+        const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top)
+        if (w <= 0 || h <= 0 || (w * h) / (ra.width * ra.height) < 0.15) continue
+        // a point on `a` that is actually visible (not under b or anything else), clear of its corner badge
+        for (let fy = 0.2; fy <= 0.9; fy += 0.1)
+          for (let fx = 0.2; fx <= 0.9; fx += 0.1) {
+            const x = ra.left + ra.width * fx
+            const y = ra.top + ra.height * fy
+            if (x < 0 || y < 0 || x > innerWidth || y > innerHeight - 60) continue
+            if (x - ra.left < 44 && y - ra.top < 44) continue // the corner holds the select badge
+            if (document.elementFromPoint(x, y)?.closest('.vadli-tile') === a)
+              return { id: a.dataset.id!, x, y, coverId: b.dataset.id!, zBefore: z(a), zCover: z(b) }
+          }
+      }
+    }
+    return null
+  })
+
+test('first click on a tile hidden behind another brings it to the front; the second click expands it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  const hit = await findCovered(page)
+  expect(hit, 'no partly-covered tile found in the demo cloud').not.toBeNull()
+  const me = page.locator(`[data-id="${hit!.id}"]`)
+  const cover = page.locator(`[data-id="${hit!.coverId}"]`)
+  const z = (l: import('@playwright/test').Locator) => l.evaluate((e) => Number(getComputedStyle(e).zIndex))
+
+  await page.mouse.click(hit!.x, hit!.y)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0) // not expanded yet
+  await expect(me).toHaveClass(/is-raised/)
+  expect(await z(me)).toBeGreaterThan(await z(cover)) // now in front of what covered it
+  expect(await me.evaluate((e) => getComputedStyle(e).opacity)).toBe('1')
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.vadli-tile')?.getAttribute('data-id'), [hit!.x, hit!.y])).toBe(hit!.id)
+
+  await page.mouse.click(hit!.x, hit!.y) // second click
+  await expect(page.locator('.vadli-tile.is-open')).toHaveAttribute('data-id', hit!.id)
+})
+
+test('a tile that is not covered expands on the first click', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  // the front-most tile can't be covered by anything
+  const id = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll<HTMLElement>('.vadli-tile')]
+    return tiles.reduce((a, b) => (Number(getComputedStyle(b).zIndex) >= Number(getComputedStyle(a).zIndex) ? b : a)).dataset.id!
+  })
+  await expandTile(page, id)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveAttribute('data-id', id)
+})
+
+test('a lifted tile sits above every depth-ordered tile but under picked tiles, the bars and the open tile', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  const hit = await findCovered(page)
+  await page.mouse.click(hit!.x, hit!.y)
+  const me = page.locator(`[data-id="${hit!.id}"]`)
+  await expect(me).toHaveClass(/is-raised/)
+  const raisedZ = await me.evaluate((e) => Number(getComputedStyle(e).zIndex))
+  expect(raisedZ).toBeGreaterThan(100) // above every depth-ordered tile (0-100)
+  expect(raisedZ).toBeLessThan(500) // but under picked tiles, the bars and the open tile
+})
+
+test('in the contact sheet a single click expands (no overlap, nothing to lift)', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await page.getByRole('button', { name: 'Contact sheet' }).click()
+  await page.locator(tile).first().evaluate((e) => (e as HTMLElement).click())
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
 })
