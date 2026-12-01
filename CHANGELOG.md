@@ -6,7 +6,7 @@
 - Click to expand in place; videos play (Drive embed fallback)
 - Share link + `#m=<id>` deep links; back button collapses
 - Soundtrack: an Apple Music link (`soundtrack` option, `VITE_SOUNDTRACK` in the demo) adds a docked "♪ Music" control with Apple's player: loaded only when first opened, keeps playing when collapsed, tucks away while a photo is expanded; `appleMusicEmbed()` validates links
-- Selection badge: scales with the preview (16-24px) instead of a fixed 24px; on touch screens it stays off drifting previews until one is lifted or picked (the still grids keep a small 14-20px one); hidden on the expanded photo (Select is in the bar)
+- Selection badge: scales with the preview (16-24px) instead of a fixed 24px; on touch screens it is always visible but small (14-20px) so selection is never hidden; hidden on the expanded photo (Select is in the bar)
 - Removed the "Open in Drive" button from the expanded view (Select, Share, Download and Close remain)
 - Total count always visible top-left ("449 photos", "8 of 449" in picks/shared views; `showCount` option)
 - Share links with a preview image: `scripts/build-share-pages.mjs` writes one tiny page per photo (Open Graph/Twitter tags + redirect into the app), `shareLink` option, `buildSharePage()`, 404.html fallback, daily rebuild in the demo workflow
