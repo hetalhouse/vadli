@@ -6,6 +6,7 @@
 - Click to expand in place; videos play (Drive embed fallback)
 - Share link + `#m=<id>` deep links; back button collapses
 - Soundtrack: an Apple Music link (`soundtrack` option, `VITE_SOUNDTRACK` in the demo) adds a docked "♪ Music" control with Apple's player: loaded only when first opened, keeps playing when collapsed, tucks away while a photo is expanded; `appleMusicEmbed()` validates links
+- Expanded photo: a big (44px) selection circle on the photo itself, tap to select/unselect (the top bar's Select button still works)
 - Selection badge: scales with the preview (16-24px) instead of a fixed 24px; on touch screens it is always visible but small (14-20px) so selection is never hidden; hidden on the expanded photo (Select is in the bar)
 - Removed the "Open in Drive" button from the expanded view (Select, Share, Download and Close remain)
 - Total count always visible top-left ("449 photos", "8 of 449" in picks/shared views; `showCount` option)

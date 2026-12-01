@@ -87,8 +87,13 @@
 .vadli-check:focus-visible { opacity: 1; }
 /* Only where there is a real hover: touch browsers leave a tapped tile "hovered", which would pin the badge on. */
 @media (hover: hover) { .vadli-tile:hover .vadli-check { opacity: 1; } }
-/* The expanded photo has Select in the top bar; the badge isn't needed on top of it. */
-.vadli-tile.is-open .vadli-check { display: none; }
+/* The photo in focus (expanded): a big, finger-sized circle right on it. Tap to select, tap again to unselect.
+   (The top bar's Select button does the same.) */
+.vadli-tile.is-open .vadli-check {
+  top: 12px; left: 12px; width: 44px; height: 44px; aspect-ratio: auto; border-width: 3px; font-size: 24px;
+  opacity: 1; pointer-events: auto; background: rgb(0 0 0 / 0.5);
+}
+.vadli-tile.is-open .vadli-check::after { inset: -6px; }
 /* Touch screens have no hover, so the badge is always there, just small: you must always be able to see how to select.
    (Hiding it until a preview was lifted left nothing on screen saying selection existed.) */
 @media (hover: none) {

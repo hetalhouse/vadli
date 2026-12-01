@@ -72,6 +72,14 @@ test('browser back collapses an open item', async ({ page }) => {
 })
 
 test('videos get a play badge, a controllable player, and stop on close', async ({ page }) => {
+  // The demo's video file doesn't exist, so the <video controls> is swapped for Drive's embed almost at once;
+  // record that it was mounted (from page start) instead of racing to catch it.
+  await page.addInitScript(() => {
+    ;(window as unknown as { __videoSeen: boolean }).__videoSeen = false
+    new MutationObserver(() => {
+      if (document.querySelector('video[controls]')) (window as unknown as { __videoSeen: boolean }).__videoSeen = true
+    }).observe(document, { subtree: true, childList: true })
+  })
   await page.goto('/?videos')
   const video = page.locator('.vadli-tile.is-video').first()
   await expect(video).toBeVisible()
@@ -79,9 +87,9 @@ test('videos get a play badge, a controllable player, and stop on close', async 
   const id = await video.evaluate((e) => (e as HTMLElement).dataset.id!)
   await expandTile(page, id)
   const open = page.locator('.vadli-tile.is-open')
-  await expect(open.locator('video[controls]')).toHaveCount(1)
   // source 404s -> falls back to Drive's embedded player
   await expect(open.locator('iframe.vadli-video')).toHaveCount(1)
+  expect(await page.evaluate(() => (window as unknown as { __videoSeen: boolean }).__videoSeen)).toBe(true) // it did mount a controllable <video>
   await page.keyboard.press('Escape')
   await expect(open.locator('.vadli-video')).toHaveCount(0)
   await expect(video.locator('.vadli-play')).toBeVisible()
@@ -838,7 +846,7 @@ test.describe('touch screens', () => {
     await expect(page.locator('.vadli-tile.is-selected .vadli-check').first()).toHaveCSS('opacity', '1')
   })
 
-  test('the expanded photo shows no badge (Select lives in the top bar)', async ({ page }) => {
+  test('the expanded photo has a big selection circle on it: a finger tap selects, another unselects', async ({ page }) => {
     await page.goto('/?speed=0')
     await page.locator(tile).first().waitFor()
     const id = await page.evaluate(() => {
@@ -847,7 +855,20 @@ test.describe('touch screens', () => {
     })
     await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
     await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
-    await expect(page.locator('.vadli-tile.is-open .vadli-check')).toBeHidden()
+    await page.waitForTimeout(450) // let it finish growing
+    const circle = page.locator('.vadli-tile.is-open .vadli-check')
+    await expect(circle).toBeVisible()
+    const box = (await circle.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(40) // finger-sized (the small drifting-preview badge is 14-20px)
+    expect(box.height).toBeGreaterThanOrEqual(40)
+    await expect(circle).toHaveAttribute('aria-pressed', 'false')
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(circle).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1) // tapping it selected; it did not close or re-open anything
+    await expect(page.locator('.vadli-bar .vadli-btn', { hasText: /^Selected/ })).toBeVisible() // the top-bar button agrees
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(circle).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('.vadli-bar .vadli-btn', { hasText: /^Select$/ })).toBeVisible()
   })
 
   test('in the contact sheet the badge is small (20px or less) but visible and tappable', async ({ page }) => {
@@ -1012,4 +1033,21 @@ test('with the music player open the cloud is still clickable around it', async 
   const pe = await page.locator('.vadli-corner').evaluate((e) => getComputedStyle(e).pointerEvents)
   expect(pe).toBe('none')
   expect(await musicPanel(page).evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('auto')
+})
+
+test('on a desktop the expanded photo also has the selection circle, and clicking it selects', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  const id = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll<HTMLElement>('.vadli-tile')]
+    return tiles.reduce((a, b) => (Number(getComputedStyle(b).zIndex) >= Number(getComputedStyle(a).zIndex) ? b : a)).dataset.id!
+  })
+  await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
+  const circle = page.locator('.vadli-tile.is-open .vadli-check')
+  await expect(circle).toBeVisible()
+  await page.waitForTimeout(450)
+  await circle.click()
+  await expect(page.locator('.vadli-tile.is-open')).toHaveAttribute('class', /is-selected/)
+  await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (1)')
 })
