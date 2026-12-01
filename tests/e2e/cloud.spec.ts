@@ -158,13 +158,15 @@ test('Select button in the expanded bar toggles the open item', async ({ page })
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   await expandFirst(page)
-  const btn = page.locator('.vadli-bar .vadli-btn').first()
-  await expect(btn).toHaveText('Select')
+  const btn = page.locator('.vadli-bar .vadli-icon-select')
+  await expect(btn).toHaveAttribute('aria-label', 'Select')
+  await expect(btn).toHaveAttribute('aria-pressed', 'false')
   await btn.click()
-  await expect(btn).toHaveText('Selected ✓')
+  await expect(btn).toHaveAttribute('aria-label', 'Selected')
+  await expect(btn).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (1)')
   await btn.click()
-  await expect(btn).toHaveText('Select')
+  await expect(btn).toHaveAttribute('aria-label', 'Select')
 })
 
 test('View picks shows only the picks; Show all restores; Clear empties', async ({ page }) => {
@@ -804,7 +806,7 @@ test('the expanded bar has no "Open in Drive" button (Select, Share and Close re
   await click()
   if (!(await page.locator('.vadli-tile.is-open').count())) await click() // a covered tile needs a second click
   await expect(page.locator('.vadli-bar')).toBeVisible()
-  const labels = await page.locator('.vadli-bar .vadli-btn:visible').allTextContents()
+  const labels = await page.locator('.vadli-bar .vadli-btn:visible').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label')))
   // The demo's sample photos aren't Drive files, so Download (a Drive link) is hidden for them.
   expect(labels).toEqual(['Select', 'Share', 'Close'])
   await expect(page.getByText('Open in Drive')).toHaveCount(0)
@@ -871,10 +873,10 @@ test.describe('touch screens', () => {
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
     await expect(circle).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1) // tapping it selected; it did not close or re-open anything
-    await expect(page.locator('.vadli-bar .vadli-btn', { hasText: /^Selected/ })).toBeVisible() // the top-bar button agrees
+    await expect(page.locator('.vadli-bar').getByRole('button', { name: 'Selected', exact: true })).toBeVisible() // the top-bar button agrees
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
     await expect(circle).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.locator('.vadli-bar .vadli-btn', { hasText: /^Select$/ })).toBeVisible()
+    await expect(page.locator('.vadli-bar').getByRole('button', { name: 'Select', exact: true })).toBeVisible()
   })
 
   test('in the contact sheet the badge is small (20px or less) but visible and tappable', async ({ page }) => {
@@ -1292,4 +1294,98 @@ test('the menu links to the full playlist in Apple Music (and refuses a link tha
   await p2.locator('.vadli-menu-btn').click()
   await expect(p2.getByRole('link', { name: /full playlist/ })).toHaveCount(0)
   await expect.poll(() => warnings.some((w) => w.includes('Apple Music link'))).toBe(true)
+})
+
+
+// ---- the expanded photo's buttons are icons
+
+/** Make the sample photos look like Drive files (so Download shows) and give one a very long name. */
+async function asDriveFiles(page: import('@playwright/test').Page) {
+  await page.evaluate(() => {
+    const items = (window as unknown as { vadli: { items: { page?: string; name: string }[] } }).vadli.items
+    for (const i of items) i.page = 'https://drive.google.com/file/d/x/view'
+    items[0].name = 'IMG_20240615_123456_a_really_quite_long_file_name_from_a_camera_roll_0042.jpg'
+  })
+}
+
+test('the expanded bar is a standard set of icons, each with a name for screen readers and a tooltip', async ({ page }) => {
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await asDriveFiles(page)
+  await expandFirst(page)
+  const buttons = page.locator('.vadli-bar .vadli-icon-btn')
+  await expect(buttons).toHaveCount(4)
+  const info = await buttons.evaluateAll((bs) =>
+    bs.map((b) => ({ label: b.getAttribute('aria-label'), title: (b as HTMLElement).title, text: (b.textContent ?? '').trim(), svg: !!b.querySelector('svg'), tag: b.tagName })),
+  )
+  expect(info.map((i) => i.label)).toEqual(['Select', 'Share', 'Download', 'Close'])
+  for (const i of info) {
+    expect(i.text).toBe('') // icons, not words
+    expect(i.svg).toBe(true)
+    expect(i.title).toBe(i.label === 'Select' ? 'Select' : i.label)
+  }
+  expect(info[2].tag).toBe('A') // Download is a real link
+  await expect(page.locator('.vadli-bar .vadli-icon-download')).toHaveAttribute('href', /drive\.google\.com\/uc\?export=download&id=/)
+  await expect(page.locator('.vadli-bar .vadli-icon-download')).toHaveAttribute('target', '_blank')
+  // accessible by name
+  for (const name of ['Select', 'Share', 'Download', 'Close']) await expect(page.locator('.vadli-bar').getByRole(name === 'Download' ? 'link' : 'button', { name, exact: true })).toBeVisible()
+})
+
+test('the selected icon fills in (and says so), and unselecting puts it back', async ({ page }) => {
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await expandFirst(page)
+  const btn = page.locator('.vadli-bar .vadli-icon-select')
+  const fill = () => btn.locator('circle').evaluate((c) => getComputedStyle(c).fill)
+  const empty = await fill()
+  await btn.click()
+  expect(await fill()).not.toBe(empty) // the circle is filled
+  await expect(btn).toHaveClass(/is-on/)
+  await btn.click()
+  expect(await fill()).toBe(empty)
+})
+
+for (const width of [320, 375, 390, 430]) {
+  test(`all four icons fit a ${width}px-wide phone, in one row, even with a long file name`, async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width, height: 700 } })
+    const page = await ctx.newPage()
+    await page.goto('/?speed=0')
+    await page.locator(tile).first().waitFor()
+    await asDriveFiles(page)
+    const id = await page.evaluate(() => (window as unknown as { vadli: { items: { id: string }[] } }).vadli.items[0].id)
+    await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement | null)?.click(), id)
+    await page.evaluate(async (id) => (window as unknown as { vadli: { expand(id: string): Promise<void> } }).vadli.expand(id), id)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await expect(page.locator('.vadli-icon-btn:visible')).toHaveCount(4)
+    const boxes = await page.locator('.vadli-bar .vadli-icon-btn').evaluateAll((bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, w: r.width, h: r.height } }))
+    for (const b of boxes) {
+      expect(b.w).toBeGreaterThanOrEqual(44) // finger-sized
+      expect(b.h).toBeGreaterThanOrEqual(44)
+      expect(b.l).toBeGreaterThanOrEqual(0)
+      expect(b.r).toBeLessThanOrEqual(width) // on the screen: Download no longer falls off the edge
+    }
+    expect(new Set(boxes.map((b) => Math.round(b.t))).size).toBe(1) // one row
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i].l).toBeGreaterThanOrEqual(boxes[i - 1].r) // none overlap
+    // the long name gives way (ellipsis) instead of pushing the icons off
+    const title = await page.locator('.vadli-title').evaluate((e) => ({ r: e.getBoundingClientRect().right, over: e.scrollWidth > e.clientWidth }))
+    expect(title.r).toBeLessThanOrEqual(boxes[0].l + 1)
+    expect(title.over).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await ctx.close()
+  })
+}
+
+test('"Link copied" still shows beside the icons without pushing them off a 320px phone', async ({ browser }) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 640 }, permissions: ['clipboard-read', 'clipboard-write'] })
+  const page = await ctx.newPage()
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await asDriveFiles(page)
+  const id = await page.evaluate(() => (window as unknown as { vadli: { items: { id: string }[] } }).vadli.items[0].id)
+  await page.evaluate(async (id) => (window as unknown as { vadli: { expand(id: string): Promise<void> } }).vadli.expand(id), id)
+  await page.locator('.vadli-bar .vadli-icon-share').tap()
+  await expect(page.locator('.vadli-bar .vadli-note')).toHaveText('Link copied')
+  const last = await page.locator('.vadli-bar .vadli-icon-close').boundingBox()
+  expect(last!.x + last!.width).toBeLessThanOrEqual(320)
+  await ctx.close()
 })

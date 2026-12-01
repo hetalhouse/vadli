@@ -204,7 +204,13 @@
 /* phone fit: the bar clears the notch and its buttons are compact */
 .vadli-bar { padding-top: max(8px, env(safe-area-inset-top)); padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
 @media (max-width: 480px) {
-  .vadli-bar { gap: 6px; }
-  .vadli-bar .vadli-btn { padding: 6px 10px; font-size: 13px; min-height: 36px; }
+  .vadli-bar { gap: 4px; }
   .vadli-title { font-size: 13px; }
 }
+/* the expanded photo's buttons are icons: four 44px targets fit even a 320px-wide iPhone */
+.vadli-icon-btn { box-sizing: border-box; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; flex: none; text-decoration: none; }
+.vadli-icon-btn svg { display: block; }
+.vadli-bar .vadli-note { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* selected: the circle fills in */
+.vadli-icon-select.is-on circle { fill: currentColor; }
+.vadli-icon-select.is-on path { stroke: var(--vadli-accent); }
