@@ -87,14 +87,18 @@
 .vadli-check:focus-visible { opacity: 1; }
 /* Only where there is a real hover: touch browsers leave a tapped tile "hovered", which would pin the badge on. */
 @media (hover: hover) { .vadli-tile:hover .vadli-check { opacity: 1; } }
-/* The expanded photo has Select in the top bar; the badge isn't needed on top of it. */
-.vadli-tile.is-open .vadli-check { display: none; }
-/* Touch screens: no badge cluttering every drifting preview. It appears once a preview is in focus (lifted by a
-   tap) or picked. The still grids, where ticking many is the point, keep a small one. */
+/* The photo in focus (expanded): a big, finger-sized circle right on it. Tap to select, tap again to unselect.
+   (The top bar's Select button does the same.) */
+.vadli-tile.is-open .vadli-check {
+  top: 12px; left: 12px; width: 44px; height: 44px; aspect-ratio: auto; border-width: 3px; font-size: 24px;
+  opacity: 1; pointer-events: auto; background: rgb(0 0 0 / 0.5);
+}
+.vadli-tile.is-open .vadli-check::after { inset: -6px; }
+/* Touch screens have no hover, so the badge is always there, just small: you must always be able to see how to select.
+   (Hiding it until a preview was lifted left nothing on screen saying selection existed.) */
 @media (hover: none) {
-  .vadli-check { opacity: 0; pointer-events: none; }
-  .vadli-tile.is-raised .vadli-check { opacity: 1; pointer-events: auto; }
-  .vadli--grid .vadli-check { opacity: 0.85; pointer-events: auto; width: clamp(14px, 16%, 20px); border-width: 1.5px; font-size: 10px; }
+  .vadli-check { opacity: 0.8; pointer-events: auto; width: clamp(14px, 16%, 20px); border-width: 1.5px; font-size: 10px; }
+  .vadli-tile.is-raised .vadli-check { opacity: 1; }
 }
 .vadli-tile.is-selected { outline: 3px solid var(--vadli-accent); outline-offset: -3px; opacity: 1 !important; z-index: 500 !important; }
 .vadli-tile.is-selected .vadli-check { opacity: 1; pointer-events: auto; color: #0b0d12; background: var(--vadli-accent); border-color: var(--vadli-accent); }
