@@ -43,7 +43,8 @@ function sample(n: number): VadliItem[] {
   })
 }
 
-createVadli(document.getElementById('app')!, {
+// `window.vadli` is for the tests and for poking at it in the console.
+;(window as unknown as { vadli: unknown }).vadli = createVadli(document.getElementById('app')!, {
   background,
   ...(soundtrack ? { soundtrack } : {}),
   ...(soundtrackLink ? { soundtrackLink } : {}),

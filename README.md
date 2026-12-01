@@ -167,6 +167,13 @@ start the music, on Escape, or when you tap anywhere outside it (that tap only c
 while a photo is expanded (the music keeps playing). The layout fills exactly the visible screen on a phone and keeps
 clear of the notch and home bar (`viewport-fit=cover` + `env(safe-area-inset-*)`; the demo page shows how).
 
+## The expanded photo's buttons
+
+An expanded photo has a bar of four standard icons (44px touch targets, so they fit even a 320px-wide iPhone):
+**select** (a circle that fills in when the photo is selected), **share** (copies a link), **download** (Drive
+photos only) and **close**. They have no words on them; each has an accessible name and a tooltip. A long file name
+shortens with "…" rather than pushing the icons off the screen.
+
 ## Soundtrack
 
 ```ts
