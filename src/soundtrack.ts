@@ -1,3 +1,5 @@
+import type { SoundtrackTrack } from './player'
+
 export type AppleMusicKind = 'playlist' | 'album' | 'station' | 'song' | 'music-video'
 
 export interface AppleMusicEmbed {
@@ -31,4 +33,57 @@ export function appleMusicEmbed(input: string): AppleMusicEmbed | null {
   const song = u.searchParams.get('i')
   if (song && /^\d+$/.test(song)) out.searchParams.set('i', song)
   return { url: out.toString(), kind, tall: kind === 'playlist' || kind === 'album' }
+}
+
+/** The ids of the songs in an Apple Music playlist page, in playlist order (they sit in the page's server data). */
+export function extractPlaylistSongIds(html: string): string[] {
+  const m = /<script type="application\/json" id="serialized-server-data">([\s\S]*?)<\/script>/.exec(html)
+  if (!m) return []
+  let data: unknown
+  try {
+    data = JSON.parse(m[1])
+  } catch {
+    return []
+  }
+  const ids: string[] = []
+  const walk = (o: unknown): void => {
+    if (Array.isArray(o)) o.forEach(walk)
+    else if (o && typeof o === 'object') {
+      const rec = o as Record<string, unknown>
+      const cd = rec.contentDescriptor as { kind?: string; identifiers?: { storeAdamID?: string } } | undefined
+      // a track row: has a title + artist and points at a song
+      if ('artistName' in rec && 'title' in rec && cd?.kind === 'song' && cd.identifiers?.storeAdamID) {
+        ids.push(String(cd.identifiers.storeAdamID))
+        return
+      }
+      Object.values(rec).forEach(walk)
+    }
+  }
+  walk(data)
+  return [...new Set(ids)]
+}
+
+export interface ItunesLookupResult {
+  trackId?: number
+  trackName?: string
+  artistName?: string
+  previewUrl?: string
+  artworkUrl100?: string
+}
+
+/** Turn iTunes Lookup results into playable tracks, in `ids` order, dropping songs that have no preview. */
+export function tracksFromLookup(results: ItunesLookupResult[], ids: string[]): SoundtrackTrack[] {
+  const byId = new Map(results.filter((r) => r.trackId).map((r) => [String(r.trackId), r]))
+  const out: SoundtrackTrack[] = []
+  for (const id of ids) {
+    const r = byId.get(id)
+    if (!r?.previewUrl || !/^https:\/\//.test(r.previewUrl)) continue
+    out.push({
+      title: r.trackName ?? 'Untitled',
+      artist: r.artistName ?? '',
+      preview: r.previewUrl,
+      artwork: r.artworkUrl100?.replace(/\/\d+x\d+(bb)?\.(jpg|png)$/, '/300x300bb.$2'),
+    })
+  }
+  return out
 }

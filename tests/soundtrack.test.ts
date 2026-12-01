@@ -39,3 +39,33 @@ describe('appleMusicEmbed', () => {
     expect(appleMusicEmbed('https://music.apple.com/us/playlist/x y/pl.u-1')?.url).not.toContain(' ')
   })
 })
+
+import { readFileSync } from 'node:fs'
+import { extractPlaylistSongIds, tracksFromLookup } from '../src/soundtrack'
+
+const page = readFileSync('tests/fixtures/apple-playlist.html', 'utf8')
+const lookup = JSON.parse(readFileSync('tests/fixtures/itunes-lookup.json', 'utf8'))
+
+describe('playlist -> tracks (real, trimmed Apple responses)', () => {
+  it('reads the song ids out of the playlist page, in order', () => {
+    expect(extractPlaylistSongIds(page)).toEqual(['1522281408', '1499527415', '268027373'])
+  })
+  it('returns nothing for a page without the data, or with broken data', () => {
+    expect(extractPlaylistSongIds('<html></html>')).toEqual([])
+    expect(extractPlaylistSongIds('<script type="application/json" id="serialized-server-data">{nope</script>')).toEqual([])
+  })
+  it('builds tracks in playlist order with a 300px artwork and an https preview', () => {
+    const tracks = tracksFromLookup(lookup.results, ['268027373', '1522281408'])
+    expect(tracks.map((t) => t.title)).toEqual([lookup.results.find((r: { trackId: number }) => r.trackId === 268027373).trackName, 'I Found You (feat. Kwesi)'])
+    expect(tracks[1]).toMatchObject({ artist: 'King Topher' })
+    expect(tracks[1].preview).toMatch(/^https:\/\/audio-ssl\.itunes\.apple\.com\//)
+    expect(tracks[1].artwork).toMatch(/\/300x300bb\.jpg$/)
+  })
+  it('drops songs with no preview or an insecure one, and ids Apple did not return', () => {
+    const t = tracksFromLookup(
+      [{ trackId: 1, trackName: 'a', previewUrl: 'http://x/y.m4a' }, { trackId: 2, trackName: 'b' }, { trackId: 3, trackName: 'c', previewUrl: 'https://x/y.m4a' }],
+      ['1', '2', '3', '99'],
+    )
+    expect(t.map((x) => x.title)).toEqual(['c'])
+  })
+})
