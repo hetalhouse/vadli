@@ -1,3 +1,5 @@
+import type { SoundtrackTrack } from './player'
+
 export type VadliKind = 'image' | 'video'
 
 /** One photo or video in the cloud. */
@@ -61,12 +63,15 @@ export interface VadliOptions {
   /** Start in the drifting 'cloud' (default) or the still 'sheet' of every photo. */
   view?: 'cloud' | 'sheet'
   /**
-   * An Apple Music link (playlist, album, station or song) to use as the site's soundtrack. Adds a docked
-   * "♪ Music" control that opens Apple's own player; the visitor presses play (browsers don't allow music to
-   * start by itself). Anyone signed in to Apple Music hears full tracks, everyone else a 30-second preview.
+   * Music for the site: a list of tracks (`{ title, artist, artwork?, preview }`, `preview` = an audio file), or the
+   * URL of a JSON file holding that list. Adds "Play music" to the menu: one tap starts it (no player on screen), it
+   * moves through the tracks by itself and shuffles. `scripts/build-soundtrack.mjs` makes the list from a public
+   * Apple Music playlist (Apple's 30-second previews).
    */
-  soundtrack?: string
-  /** Label on the music control. Default "Music". */
+  soundtrack?: string | SoundtrackTrack[]
+  /** An Apple Music link (https://music.apple.com/…) shown in the menu as "Open the full playlist in Apple Music". */
+  soundtrackLink?: string
+  /** Word used in the menu for the music: "Play music". Default "music". */
   soundtrackLabel?: string
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
   showCount?: boolean
