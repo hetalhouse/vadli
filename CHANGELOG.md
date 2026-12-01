@@ -5,7 +5,9 @@
 - Drifting cloud of photos and videos from one or more public Google Drive folders
 - Click to expand in place; videos play (Drive embed fallback)
 - Share link + `#m=<id>` deep links; back button collapses
-- Soundtrack: an Apple Music link (`soundtrack` option, `VITE_SOUNDTRACK` in the demo) adds a docked "♪ Music" control with Apple's player: loaded only when first opened, keeps playing when collapsed, tucks away while a photo is expanded; `appleMusicEmbed()` validates links
+- One ☰ menu replaces the loose buttons (View, Select photos, Music, Picks); button badge = picks, ♪ while playing; docked, closes on outside tap/Escape; steps aside for an expanded photo; phone-fit layout (fixed to the visible screen, safe-area insets, 44px targets)
+- Select mode: tap photos to toggle them instead of opening them ("Tap photos to select · Done")
+- Soundtrack: `soundtrack` (tracks or a JSON url), `soundtrackLink`, tap-to-play (no player on screen), shuffle, auto-advance, skip failures, Media Session; `scripts/build-soundtrack.mjs` turns an Apple Music playlist into 30-second previews; replaces the Apple embed player
 - Expanded photo: a big (44px) selection circle on the photo itself, tap to select/unselect (the top bar's Select button still works)
 - Selection badge: scales with the preview (16-24px) instead of a fixed 24px; on touch screens it is always visible but small (14-20px) so selection is never hidden; hidden on the expanded photo (Select is in the bar)
 - Removed the "Open in Drive" button from the expanded view (Select, Share, Download and Close remain)

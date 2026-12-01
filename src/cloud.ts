@@ -4,6 +4,7 @@ import { getFile, loadFolders, sizedThumb, thumbUrl } from './drive'
 import { makeZip } from './zip'
 import { createQueue, type LoadResult } from './queue'
 import { appleMusicEmbed } from './soundtrack'
+import { createPlayer, type PlayerState, type SoundtrackTrack } from './player'
 
 interface Tile {
   el: HTMLElement
@@ -65,7 +66,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   pickBtn.hidden = !opts.selectable
   bar.append(title, note, pickBtn, shareBtn, dlLink, closeBtn)
 
-  // Docked selection bar: view / share / download the picks.
+  // Picks actions (view / share / download / clear): a section of the menu.
   const selBar = el('div', 'vadli-sel')
   const selLabel = el('span', 'vadli-sel-label')
   const selNote = el('span', 'vadli-note')
@@ -76,12 +77,47 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const clearBtn = el('button', 'vadli-btn', 'Clear')
   for (const b of [viewBtn, saveBtn, shareSelBtn, zipBtn, clearBtn]) b.type = 'button'
   selBar.append(selLabel, selNote, viewBtn, saveBtn, shareSelBtn, zipBtn, clearBtn)
-  // Top-right switch between the drifting cloud and the contact sheet.
-  const modes = el('div', 'vadli-modes')
+
+  // View switch: the drifting cloud or the contact sheet.
   const cloudBtn = el('button', 'vadli-btn', 'Cloud')
   const sheetBtn = el('button', 'vadli-btn', 'Contact sheet')
   cloudBtn.type = sheetBtn.type = 'button'
-  modes.append(cloudBtn, sheetBtn)
+
+  // Select mode: taps on photos toggle them instead of expanding (the obvious way to pick on a phone).
+  const selectModeBtn = el('button', 'vadli-btn', 'Select photos')
+  selectModeBtn.type = 'button'
+  selectModeBtn.hidden = !opts.selectable
+
+  // Music: one tap plays, nothing else appears on screen.
+  const musicRow = el('div', 'vadli-menu-music')
+  const musicBtn = el('button', 'vadli-btn', `♪ Play ${opts.soundtrackLabel ?? 'music'}`)
+  const musicNext = el('button', 'vadli-btn', 'Next track ›')
+  const musicNow = el('div', 'vadli-music-now')
+  const musicLink = el('a', 'vadli-btn', 'Open the full playlist in Apple Music ↗')
+  musicBtn.type = musicNext.type = 'button'
+  musicLink.target = '_blank'
+  musicLink.rel = 'noopener'
+  musicRow.hidden = true
+  musicNext.hidden = true
+  musicLink.hidden = true
+  musicRow.append(musicBtn, musicNow, musicNext, musicLink)
+
+  // The one menu, top-right. Docked (no pop-up); a transparent scrim catches an outside tap to close it.
+  const menuBtn = el('button', 'vadli-btn vadli-menu-btn', '☰')
+  const menuBadge = el('span', 'vadli-menu-badge')
+  menuBadge.hidden = true
+  menuBtn.append(menuBadge)
+  menuBtn.type = 'button'
+  menuBtn.setAttribute('aria-label', 'Menu')
+  menuBtn.setAttribute('aria-haspopup', 'true')
+  menuBtn.setAttribute('aria-expanded', 'false')
+  const menu = el('div', 'vadli-menu')
+  menu.setAttribute('role', 'group')
+  menu.setAttribute('aria-label', 'Vadli menu')
+  const scrim = el('div', 'vadli-scrim')
+  const label = (t: string) => el('div', 'vadli-menu-label', t)
+  menu.append(label('View'), cloudBtn, sheetBtn, selectModeBtn, musicRow, selBar)
+
   // Shown while thumbnails are being retried (Google throttling): say so instead of leaving blanks unexplained.
   const hint = el('div', 'vadli-hint', 'Google is limiting image requests, retrying…')
   hint.hidden = true
@@ -90,45 +126,17 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const countEl = el('div', 'vadli-count')
   countEl.hidden = true
   countEl.setAttribute('role', 'status')
-  // Soundtrack: a docked "♪ Music" button + Apple's player. The player is only loaded when first opened (the embed
-  // sets cookies and costs a few hundred KB), and stays loaded when collapsed so the music keeps playing.
-  const music = opts.soundtrack ? appleMusicEmbed(opts.soundtrack) : null
-  const musicBtn = el('button', 'vadli-btn vadli-music-btn', `♪ ${opts.soundtrackLabel ?? 'Music'}`)
-  const musicPanel = el('div', 'vadli-music is-collapsed')
-  let musicFrame: HTMLIFrameElement | undefined
-  musicBtn.type = 'button'
-  musicBtn.setAttribute('aria-expanded', 'false')
-  musicPanel.id = `vadli-music-${Math.random().toString(36).slice(2, 8)}`
-  musicBtn.setAttribute('aria-controls', musicPanel.id)
-  musicPanel.style.height = music?.tall ? 'min(450px, 60vh)' : '175px'
-  if (opts.soundtrack && !music) {
-    queueMicrotask(() => opts.onError?.(new Error('soundtrack must be an Apple Music link (https://music.apple.com/…)')))
-  }
+  // Shown while Select mode is on.
+  const selectPill = el('div', 'vadli-selectpill')
+  const doneBtn = el('button', 'vadli-btn', 'Done')
+  doneBtn.type = 'button'
+  selectPill.append(el('span', '', 'Tap photos to select'), doneBtn)
+  selectPill.hidden = true
 
-  function toggleMusic() {
-    if (!music) return
-    const opening = musicPanel.classList.contains('is-collapsed')
-    if (opening && !musicFrame) {
-      musicFrame = document.createElement('iframe')
-      musicFrame.className = 'vadli-music-frame'
-      musicFrame.title = 'Apple Music player'
-      musicFrame.allow = 'autoplay *; encrypted-media *; fullscreen *; clipboard-write'
-      musicFrame.setAttribute('sandbox', 'allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation')
-      musicFrame.src = music.url
-      musicPanel.append(musicFrame)
-    }
-    musicPanel.classList.toggle('is-collapsed', !opening)
-    musicBtn.classList.toggle('is-on', opening)
-    musicBtn.setAttribute('aria-expanded', String(opening))
-  }
-  musicBtn.addEventListener('click', toggleMusic)
-
-  // Top-left stack: total count, music, and the retry note, one under the other so they never overlap.
+  // Top-left stack: total count, Select-mode pill, and the retry note, one under the other so they never overlap.
   const corner = el('div', 'vadli-corner')
-  corner.append(countEl)
-  if (music) corner.append(musicBtn, musicPanel)
-  corner.append(hint)
-  root.append(bg, field, modes, corner, bar, selBar, status)
+  corner.append(countEl, selectPill, hint)
+  root.append(bg, field, corner, scrim, menu, menuBtn, bar, status)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -149,6 +157,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const selected = new Set<string>()
   const storeKey = `vadli:sel:${[...(opts.folders ?? [])].sort().join(',') || 'items'}`
   let busy = false
+  let menuOpen = false
+  let selectMode = false
+  let player: ReturnType<typeof createPlayer> | null = null
   // Picks and shared selections show as a still, scrollable grid; the drifting cloud is for browsing everything.
   let grid = false
   let cell = 0
@@ -383,6 +394,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       t.y = rand(-t.h / 2, Math.max(H - t.h / 2, 1))
       place(t)
       e.addEventListener('click', () => {
+        // Select mode: a tap toggles the photo instead of opening it.
+        if (selectMode) return toggle(t.item.id)
         // Drifting cloud: a tile partly hidden behind another comes to the front first; click again to expand.
         if (!grid && !open && isCovered(t)) bringToFront(t)
         else void expand(t.item.id)
@@ -468,6 +481,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   async function expand(id: string) {
     if (destroyed) return
+    setMenu(false)
     let item = byId.get(id)
     if (!item && opts.apiKey) {
       try {
@@ -623,6 +637,94 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     saveBtn.hidden = mode !== 'shared'
     shareSelBtn.hidden = zipBtn.hidden = clearBtn.hidden = mode === 'shared' || selected.size === 0
     viewBtn.hidden = mode === 'all' && selected.size === 0
+    menuBadge.textContent = String(selected.size)
+    menuBadge.hidden = selected.size === 0
+    menuBtn.setAttribute('aria-label', selected.size ? `Menu, ${selected.size} selected` : 'Menu')
+  }
+
+  // ---- menu, select mode, music
+
+  function setMenu(on: boolean) {
+    if (on && open) return // the expanded photo has its own bar
+    menuOpen = on
+    menu.classList.toggle('is-open', on)
+    scrim.classList.toggle('is-open', on)
+    menuBtn.classList.toggle('is-on', on)
+    menuBtn.setAttribute('aria-expanded', String(on))
+  }
+
+  function setSelectMode(on: boolean) {
+    if (!opts.selectable) return
+    selectMode = on
+    root.classList.toggle('vadli--selecting', on)
+    selectPill.hidden = !on
+    selectModeBtn.textContent = on ? 'Done selecting' : 'Select photos'
+    selectModeBtn.classList.toggle('is-on', on)
+    if (on) setMenu(false)
+  }
+
+  const playable = (u: unknown): u is string => {
+    if (typeof u !== 'string') return false
+    try {
+      const x = new URL(u, location.href)
+      return x.protocol === 'https:' || x.hostname === 'localhost' || x.hostname === '127.0.0.1'
+    } catch {
+      return false
+    }
+  }
+
+  function onPlayerChange(st: PlayerState) {
+    menuBtn.classList.toggle('is-playing', st.playing)
+    const word = opts.soundtrackLabel ?? 'music'
+    musicBtn.textContent = st.failed ? '♪ Couldn’t play: tap to retry' : st.playing ? `♪ Pause ${word}` : `♪ Play ${word}`
+    musicNow.textContent = st.track ? `${st.track.title} — ${st.track.artist}` : ''
+    musicNext.hidden = !st.track
+    if ('mediaSession' in navigator) {
+      // Lock-screen / headset controls and "now playing" on phones.
+      if (st.track) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: st.track.title,
+          artist: st.track.artist,
+          artwork: st.track.artwork ? [{ src: st.track.artwork, sizes: '300x300', type: 'image/jpeg' }] : [],
+        })
+      }
+      navigator.mediaSession.playbackState = st.playing ? 'playing' : 'paused'
+    }
+  }
+
+  function setupMusic(list: SoundtrackTrack[]) {
+    if (destroyed || !list.length) return
+    player = createPlayer(list, { onChange: onPlayerChange })
+    musicRow.hidden = false
+    if ('mediaSession' in navigator) {
+      const ms = navigator.mediaSession
+      ms.setActionHandler('play', () => player?.toggle())
+      ms.setActionHandler('pause', () => player?.pause())
+      ms.setActionHandler('nexttrack', () => player?.next())
+    }
+  }
+
+  async function loadSoundtrack() {
+    const src = opts.soundtrack
+    if (!src) return
+    try {
+      const raw = Array.isArray(src) ? src : await (await fetch(src)).json()
+      const list = (Array.isArray(raw) ? raw : []).filter(
+        (t): t is SoundtrackTrack => !!t && typeof t.title === 'string' && playable(t.preview),
+      )
+      if (!list.length) throw new Error('no playable tracks')
+      setupMusic(list)
+    } catch (e) {
+      opts.onError?.(new Error(`soundtrack could not be loaded (${(e as Error).message})`))
+    }
+  }
+
+  if (opts.soundtrackLink) {
+    const embed = appleMusicEmbed(opts.soundtrackLink)
+    if (embed) {
+      musicLink.href = embed.url.replace('https://embed.music.apple.com', 'https://music.apple.com')
+      musicLink.hidden = false
+    } else queueMicrotask(() => opts.onError?.(new Error('soundtrackLink must be an Apple Music link (https://music.apple.com/…)')))
   }
 
   /** Picks, shared selections and the contact sheet are still grids; only the plain cloud drifts. */
@@ -779,7 +881,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && open) collapse()
+    if (e.key !== 'Escape') return
+    if (menuOpen) setMenu(false)
+    else if (open) collapse()
+    else if (selectMode) setSelectMode(false)
   }
   const onPop = () => opts.syncUrl && applyHash()
   const ro = new ResizeObserver(() => {
@@ -808,12 +913,30 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (reopen) void expand(reopen)
   })
 
-  cloudBtn.addEventListener('click', () => setLayout('cloud'))
-  sheetBtn.addEventListener('click', () => setLayout('sheet'))
+  menuBtn.addEventListener('click', () => setMenu(!menuOpen))
+  scrim.addEventListener('click', () => setMenu(false))
+  selectModeBtn.addEventListener('click', () => setSelectMode(!selectMode))
+  doneBtn.addEventListener('click', () => setSelectMode(false))
+  musicBtn.addEventListener('click', () => {
+    player?.toggle() // synchronous, inside the tap: browsers only start sound from a user gesture
+    setMenu(false)
+  })
+  musicNext.addEventListener('click', () => player?.next())
+  cloudBtn.addEventListener('click', () => {
+    setLayout('cloud')
+    setMenu(false)
+  })
+  sheetBtn.addEventListener('click', () => {
+    setLayout('sheet')
+    setMenu(false)
+  })
   closeBtn.addEventListener('click', () => collapse())
   shareBtn.addEventListener('click', () => void share())
   pickBtn.addEventListener('click', () => open && toggle(open.item.id))
-  viewBtn.addEventListener('click', () => setMode(mode === 'all' ? 'picks' : 'all'))
+  viewBtn.addEventListener('click', () => {
+    setMode(mode === 'all' ? 'picks' : 'all')
+    setMenu(false)
+  })
   saveBtn.addEventListener('click', () => {
     for (const id of sharedIds) selected.add(id)
     changed()
@@ -878,6 +1001,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     }
   }
   void boot()
+  void loadSoundtrack()
 
   return {
     expand,
@@ -916,10 +1040,12 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       bg.remove()
       field.remove()
       bar.remove()
-      modes.remove()
-      corner.remove() // removes the player too, which stops the music
+      player?.destroy() // stops the music
+      menu.remove()
+      menuBtn.remove()
+      scrim.remove()
+      corner.remove()
       io?.disconnect()
-      selBar.remove()
       clearTimeout(selTimer)
       status.remove()
     },
