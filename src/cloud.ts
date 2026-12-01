@@ -57,13 +57,12 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const pickBtn = el('button', 'vadli-btn', 'Select')
   const shareBtn = el('button', 'vadli-btn', 'Share')
   const dlLink = el('a', 'vadli-btn', 'Download')
-  const openLink = el('a', 'vadli-btn', 'Open in Drive')
   const closeBtn = el('button', 'vadli-btn', 'Close')
-  openLink.target = dlLink.target = '_blank'
-  openLink.rel = dlLink.rel = 'noopener'
+  dlLink.target = '_blank'
+  dlLink.rel = 'noopener'
   pickBtn.type = shareBtn.type = closeBtn.type = 'button'
   pickBtn.hidden = !opts.selectable
-  bar.append(title, note, pickBtn, shareBtn, dlLink, openLink, closeBtn)
+  bar.append(title, note, pickBtn, shareBtn, dlLink, closeBtn)
 
   // Docked selection bar: view / share / download the picks.
   const selBar = el('div', 'vadli-sel')
@@ -469,8 +468,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     t.el.style.transform = `translate3d(${field.scrollLeft + (W - w) / 2}px,${field.scrollTop + (H - h) / 2 + 20}px,0)`
 
     title.textContent = item.name
-    openLink.href = item.page ?? '#'
-    openLink.hidden = !item.page
     dlLink.href = `https://drive.google.com/uc?export=download&id=${item.id}`
     dlLink.hidden = !item.page
     syncPickBtn()

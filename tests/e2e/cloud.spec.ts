@@ -779,3 +779,19 @@ test('in the contact sheet a single click expands (no overlap, nothing to lift)'
   await page.locator(tile).first().evaluate((e) => (e as HTMLElement).click())
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
 })
+
+// ---- expanded bar buttons
+
+test('the expanded bar has no "Open in Drive" button (Select, Share and Close remain; Download only for Drive files)', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  const id = await page.locator(tile).first().evaluate((e) => (e as HTMLElement).dataset.id!)
+  const click = () => page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
+  await click()
+  if (!(await page.locator('.vadli-tile.is-open').count())) await click() // a covered tile needs a second click
+  await expect(page.locator('.vadli-bar')).toBeVisible()
+  const labels = await page.locator('.vadli-bar .vadli-btn:visible').allTextContents()
+  // The demo's sample photos aren't Drive files, so Download (a Drive link) is hidden for them.
+  expect(labels).toEqual(['Select', 'Share', 'Close'])
+  await expect(page.getByText('Open in Drive')).toHaveCount(0)
+})

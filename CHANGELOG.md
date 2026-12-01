@@ -5,6 +5,7 @@
 - Drifting cloud of photos and videos from one or more public Google Drive folders
 - Click to expand in place; videos play (Drive embed fallback)
 - Share link + `#m=<id>` deep links; back button collapses
+- Removed the "Open in Drive" button from the expanded view (Select, Share, Download and Close remain)
 - Total count always visible top-left ("449 photos", "8 of 449" in picks/shared views; `showCount` option)
 - Share links with a preview image: `scripts/build-share-pages.mjs` writes one tiny page per photo (Open Graph/Twitter tags + redirect into the app), `shareLink` option, `buildSharePage()`, 404.html fallback, daily rebuild in the demo workflow
 - Click-to-front: a drifting preview partly hidden behind another is lifted to the front on the first click, expanded on the second
