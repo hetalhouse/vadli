@@ -94,12 +94,11 @@
   opacity: 1; pointer-events: auto; background: rgb(0 0 0 / 0.5);
 }
 .vadli-tile.is-open .vadli-check::after { inset: -6px; }
-/* Touch screens: no badge cluttering every drifting preview. It appears once a preview is in focus (lifted by a
-   tap) or picked. The still grids, where ticking many is the point, keep a small one. */
+/* Touch screens have no hover, so the badge is always there, just small: you must always be able to see how to select.
+   (Hiding it until a preview was lifted left nothing on screen saying selection existed.) */
 @media (hover: none) {
-  .vadli-check { opacity: 0; pointer-events: none; }
-  .vadli-tile.is-raised .vadli-check { opacity: 1; pointer-events: auto; }
-  .vadli--grid .vadli-check { opacity: 0.85; pointer-events: auto; width: clamp(14px, 16%, 20px); border-width: 1.5px; font-size: 10px; }
+  .vadli-check { opacity: 0.8; pointer-events: auto; width: clamp(14px, 16%, 20px); border-width: 1.5px; font-size: 10px; }
+  .vadli-tile.is-raised .vadli-check { opacity: 1; }
 }
 .vadli-tile.is-selected { outline: 3px solid var(--vadli-accent); outline-offset: -3px; opacity: 1 !important; z-index: 500 !important; }
 .vadli-tile.is-selected .vadli-check { opacity: 1; pointer-events: auto; color: #0b0d12; background: var(--vadli-accent); border-color: var(--vadli-accent); }
