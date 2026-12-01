@@ -167,8 +167,8 @@ test('Select button in the expanded bar toggles the open item', async ({ page })
   await expect(btn).toHaveText('Select')
 })
 
-test('View picks shows only the picks; Show all restores; Clear empties', async ({ page }) => {
-  await page.goto('/')
+test('View picks shows only the picks; Show all restores; Clear empties [plain grid]', async ({ page }) => {
+  await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   const ids = await tick(page, 4)
   await pick(page, 'View picks')
@@ -182,8 +182,8 @@ test('View picks shows only the picks; Show all restores; Clear empties', async 
   await expect(page.locator('.vadli-sel')).not.toHaveClass(/is-on/)
 })
 
-test('Share picks: a friend sees only that subset, apart from their own picks, and can save it', async ({ page, browser }) => {
-  await page.goto('/')
+test('Share picks: a friend sees only that subset, apart from their own picks, and can save it [plain grid]', async ({ page, browser }) => {
+  await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   const ids = await tick(page, 3)
   await pick(page, 'Share picks')
@@ -193,7 +193,7 @@ test('Share picks: a friend sees only that subset, apart from their own picks, a
 
   // A different person: separate browser storage.
   const friend = await (await browser.newContext()).newPage()
-  await friend.goto(link)
+  await friend.goto(link.replace('#', '?editor=0#')) // the plain grid, so its tiles can be counted
   await friend.locator(tile).first().waitFor()
   await expect(friend.locator(tile)).toHaveCount(3)
   expect(await friend.locator(tile).evaluateAll((e) => e.map((x) => (x as HTMLElement).dataset.id).sort())).toEqual([...ids].sort())
@@ -252,9 +252,9 @@ test('View picks is a still grid: no drift, no overlap, equal cells', async ({ p
   await expect(page.locator(tile)).toHaveCount(48)
 })
 
-test('grid scrolls when there are many picks; a scrolled tile expands in view and returns to its cell', async ({ page }) => {
+test('grid scrolls when there are many picks; a scrolled tile expands in view and returns to its cell [plain grid]', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 700 })
-  await page.goto('/')
+  await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   await tick(page, 30)
   await pick(page, 'View picks')
@@ -280,9 +280,9 @@ test('grid scrolls when there are many picks; a scrolled tile expands in view an
   expect(Math.abs(after.y - before!.y)).toBeLessThan(2) // back in its cell
 })
 
-test('grid fits the screen at phone width (2+ columns, no horizontal scroll)', async ({ page }) => {
+test('grid fits the screen at phone width (2+ columns, no horizontal scroll) [plain grid]', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 })
-  await page.goto('/')
+  await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   await tick(page, 6)
   await pick(page, 'View picks')
@@ -338,10 +338,10 @@ test('resizing the window rescales the previews live', async ({ page }) => {
   expect(await widest(page)).toBeLessThanOrEqual(240 + 1)
 })
 
-test('picks grid cells grow on big screens too, and stay at 150+ on small ones', async ({ page }) => {
+test('picks grid cells grow on big screens too, and stay at 150+ on small ones [plain grid]', async ({ page }) => {
   const cellAt = async (w: number, h: number) => {
     await page.setViewportSize({ width: w, height: h })
-    await page.goto('/')
+    await page.goto('/?editor=0')
     await page.locator(tile).first().waitFor()
     await tick(page, 6)
     await pick(page, 'View picks')
@@ -356,9 +356,9 @@ test('picks grid cells grow on big screens too, and stay at 150+ on small ones',
 // ---- contact sheet
 
 
-test('Contact sheet shows EVERY photo, whole, still, without overlap; Cloud switches back', async ({ page }) => {
+test('Contact sheet shows EVERY photo, whole, still, without overlap; Cloud switches back [plain grid]', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
-  await page.goto('/')
+  await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   await expect(page.locator(tile)).toHaveCount(48) // the cloud caps what it shows
   await pick(page, 'Contact sheet')
@@ -381,9 +381,9 @@ test('Contact sheet shows EVERY photo, whole, still, without overlap; Cloud swit
   await expect(page.locator(tile)).toHaveCount(48)
 })
 
-test('sheet loads thumbnails only as they scroll into view', async ({ page }) => {
+test('sheet loads thumbnails only as they scroll into view [plain grid]', async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 300 }) // narrow: the 60-cell sheet is many screens tall
-  await page.goto('/')
+  await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   await pick(page, 'Contact sheet')
   await expect(page.locator(tile)).toHaveCount(60)
@@ -401,9 +401,9 @@ test('sheet loads thumbnails only as they scroll into view', async ({ page }) =>
   await expect.poll(loaded).toBe(60) // scrolled all the way through: everything has been requested
 })
 
-test('sheet: click expands in place from a scrolled position, ticking works, link carries the view', async ({ page }) => {
+test('sheet: click expands in place from a scrolled position, ticking works, link carries the view [plain grid]', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 400 })
-  await page.goto('/')
+  await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   await pick(page, 'Contact sheet')
   await expect(page).toHaveURL(/#v=sheet/)
@@ -428,8 +428,8 @@ test('sheet: click expands in place from a scrolled position, ticking works, lin
   await expect(fresh.locator(tile)).toHaveCount(60)
 })
 
-test('picks "Show all" returns to the contact sheet when that is the chosen view', async ({ page }) => {
-  await page.goto('/')
+test('picks "Show all" returns to the contact sheet when that is the chosen view [plain grid]', async ({ page }) => {
+  await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   await pick(page, 'Contact sheet')
   await expect(page.locator(tile)).toHaveCount(60)
@@ -590,8 +590,8 @@ test('the total number of photos is always visible: cloud and contact sheet', as
   await expect(countEl(page)).toHaveText('60 photos')
 })
 
-test('picks and shared views show "N of total"', async ({ page, browser }) => {
-  await page.goto('/')
+test('picks and shared views show "N of total" [plain grid]', async ({ page, browser }) => {
+  await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   await tick(page, 3)
   await expect(countEl(page)).toHaveText('60 photos') // picking doesn't change the total
@@ -602,7 +602,7 @@ test('picks and shared views show "N of total"', async ({ page, browser }) => {
   await pick(page, 'Share picks')
   const link = await page.evaluate(() => navigator.clipboard.readText())
   const friend = await (await browser.newContext()).newPage()
-  await friend.goto(link)
+  await friend.goto(link.replace('#', '?editor=0#')) // plain grid: its tiles can be waited for
   await friend.locator(tile).first().waitFor()
   await expect(countEl(friend)).toHaveText('3 of 60 photos')
 })
@@ -877,8 +877,8 @@ test.describe('touch screens', () => {
     await expect(page.locator('.vadli-bar .vadli-btn', { hasText: /^Select$/ })).toBeVisible()
   })
 
-  test('in the contact sheet the badge is small (20px or less) but visible and tappable', async ({ page }) => {
-    await page.goto('/')
+  test('in the contact sheet the badge is small (20px or less) but visible and tappable [plain grid]', async ({ page }) => {
+    await page.goto('/?editor=0')
     await page.locator(tile).first().waitFor()
     await pick(page, 'Contact sheet')
     await expect(badge(page)).toBeVisible()
@@ -1080,8 +1080,8 @@ test('Select photos: taps toggle photos instead of opening them, until Done', as
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
 })
 
-test('Select mode also works in the contact sheet, and Escape leaves it', async ({ page }) => {
-  await page.goto('/')
+test('Select mode also works in the contact sheet, and Escape leaves it [plain grid]', async ({ page }) => {
+  await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   await pick(page, 'Contact sheet')
   await pick(page, 'Select photos')
@@ -1292,4 +1292,462 @@ test('the menu links to the full playlist in Apple Music (and refuses a link tha
   await p2.locator('.vadli-menu-btn').click()
   await expect(p2.getByRole('link', { name: /full playlist/ })).toHaveCount(0)
   await expect.poll(() => warnings.some((w) => w.includes('Apple Music link'))).toBe(true)
+})
+
+// ---- the fabric sheet editor (contact sheet + picks view)
+
+type SheetObj = { id: string; left: number; top: number; width: number; height: number; loaded: boolean; active: boolean }
+type P = import('@playwright/test').Page
+const sheetObjs = (page: P) => page.evaluate(() => (window as unknown as { vadli: { sheet: { info(): SheetObj[] } | null } }).vadli.sheet?.info() ?? []) as Promise<SheetObj[]>
+const sheetScroll = (page: P) => page.evaluate(() => (window as unknown as { vadli: { sheet: { scrollY: number } | null } }).vadli.sheet?.scrollY ?? -1)
+const centre = (o: SheetObj, scroll = 0) => ({ x: o.left + o.width / 2, y: o.top - scroll + o.height / 2 })
+const byId = (list: SheetObj[], id: string) => list.find((o) => o.id === id)!
+const hintOf = (page: P) => page.locator('.vadli-edit-hint')
+
+async function openSheet(page: P) {
+  await pick(page, 'Contact sheet')
+  await expect.poll(async () => (await sheetObjs(page)).length).toBeGreaterThan(0)
+}
+const dragMouse = async (page: P, from: { x: number; y: number }, to: { x: number; y: number }) => {
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 10 })
+  await page.mouse.up()
+}
+
+test('the contact sheet is a fabric canvas with every photo lined up in a grid', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  await expect(page.locator('.vadli-sheet canvas').first()).toBeVisible()
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--editor/)
+  const objs = await sheetObjs(page)
+  expect(objs).toHaveLength(60) // all of them, not just the cloud's 48
+  // lined up: photos share row tops by cell, and no two overlap
+  const cells = new Set(objs.map((o) => Math.round((o.top + o.height / 2) * 2) / 2))
+  expect(cells.size).toBeLessThan(objs.length / 3) // a handful of rows, not 60 positions
+  for (let i = 0; i < objs.length; i++)
+    for (let j = i + 1; j < objs.length; j++) {
+      const a = objs[i]
+      const b = objs[j]
+      const x = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left)
+      const y = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top)
+      expect(x > 0 && y > 0, `${a.id}/${b.id} overlap`).toBe(false)
+    }
+  // whole photos (4:3, 3:4, 5:3 samples keep their shape)
+  const first = objs[0]
+  expect(first.width / first.height).toBeCloseTo(1, 1) // sample 0 is square; the others keep their own shape (see the unit tests)
+  expect(await page.locator(tile).count()).toBeLessThanOrEqual(1) // the cloud's tiles are gone (one hidden viewer tile at most)
+  await expect(page.locator('.vadli-count')).toHaveText('60 photos')
+  await expect(page.locator('.vadli-editbar')).toBeVisible()
+  await expect(hintOf(page)).toContainText('Drag a photo to move it')
+})
+
+test('dragging a photo moves it, and the layout is remembered across a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const before = byId(await sheetObjs(page), 'sample000004')
+  const c = centre(before)
+  await dragMouse(page, c, { x: c.x + 170, y: c.y + 140 })
+  const after = byId(await sheetObjs(page), 'sample000004')
+  expect(after.left - before.left).toBeGreaterThan(150)
+  expect(after.left - before.left).toBeLessThan(190)
+  expect(after.top - before.top).toBeGreaterThan(120)
+  expect(after.active).toBe(true) // moving selects it
+  await expect(hintOf(page)).toHaveText('1 selected')
+  await page.waitForTimeout(450) // the layout is saved a moment after the last change
+  await page.reload() // the address remembers #v=sheet, so it reopens straight into the sheet
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+  const again = byId(await sheetObjs(page), 'sample000004')
+  expect(Math.abs(again.left - after.left)).toBeLessThan(1)
+  expect(Math.abs(again.top - after.top)).toBeLessThan(1)
+})
+
+test('Bigger / Smaller and the corner handles resize a photo, keeping its shape', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const id = 'sample000002' // a 3:4-ish sample
+  const start = byId(await sheetObjs(page), id)
+  await page.mouse.click(centre(start).x, centre(start).y)
+  await expect(hintOf(page)).toHaveText('1 selected')
+  await page.getByRole('button', { name: '＋ Bigger' }).click()
+  const big = byId(await sheetObjs(page), id)
+  expect(big.width / start.width).toBeCloseTo(1.2, 1)
+  expect(big.height / start.height).toBeCloseTo(1.2, 1)
+  // it grew about its centre
+  expect(centre(big).x).toBeCloseTo(centre(start).x, 0)
+  await page.getByRole('button', { name: '－ Smaller' }).click()
+  const back = byId(await sheetObjs(page), id)
+  expect(back.width).toBeCloseTo(start.width, 0)
+  // drag the bottom-right corner handle outwards
+  const corner = { x: back.left + back.width, y: back.top + back.height }
+  await dragMouse(page, corner, { x: corner.x + 60, y: corner.y + 60 })
+  const dragged = byId(await sheetObjs(page), id)
+  expect(dragged.width).toBeGreaterThan(back.width + 20)
+  expect(dragged.width / dragged.height).toBeCloseTo(back.width / back.height, 1) // aspect kept
+})
+
+test('Delete takes selected photos off the sheet (not out of Drive), and the count says so', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const a = byId(await sheetObjs(page), 'sample000000')
+  const b = byId(await sheetObjs(page), 'sample000001')
+  await page.mouse.click(centre(a).x, centre(a).y)
+  await page.keyboard.down('Shift')
+  await page.mouse.click(centre(b).x, centre(b).y)
+  await page.keyboard.up('Shift')
+  await expect(hintOf(page)).toHaveText('2 selected')
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  const left = await sheetObjs(page)
+  expect(left).toHaveLength(58)
+  expect(left.find((o) => o.id === 'sample000000')).toBeUndefined()
+  await expect(page.locator('.vadli-count')).toHaveText('58 of 60 photos')
+  await expect(page.getByRole('button', { name: /Reset \(2 removed\)/ })).toBeVisible()
+  // the keyboard works too
+  const c = byId(left, 'sample000002')
+  await page.mouse.click(centre(c).x, centre(c).y)
+  await page.keyboard.press('Delete')
+  expect(await sheetObjs(page)).toHaveLength(57)
+})
+
+test('Reset puts every photo back in the plain grid, asks twice, and forgets the saved layout', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const original = await sheetObjs(page)
+  const m = byId(original, 'sample000003')
+  await dragMouse(page, centre(m), { x: centre(m).x + 200, y: centre(m).y + 100 })
+  await page.mouse.click(centre(byId(original, 'sample000005')).x, centre(byId(original, 'sample000005')).y)
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  expect(await sheetObjs(page)).toHaveLength(59)
+
+  const reset = page.locator('.vadli-editbar .vadli-reset')
+  await reset.click() // first click only arms it
+  await expect(reset).toHaveText('Tap again to reset')
+  expect(await sheetObjs(page)).toHaveLength(59) // nothing has happened yet
+  await reset.click()
+  const restored = await sheetObjs(page)
+  expect(restored).toHaveLength(60)
+  for (const o of original) {
+    const r = byId(restored, o.id)
+    expect(Math.abs(r.left - o.left)).toBeLessThan(0.5)
+    expect(Math.abs(r.top - o.top)).toBeLessThan(0.5)
+    expect(Math.abs(r.width - o.width)).toBeLessThan(0.5)
+  }
+  await expect(page.locator('.vadli-count')).toHaveText('60 photos')
+  await page.waitForTimeout(450)
+  await page.reload() // and it stays reset
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+  expect(Math.abs(byId(await sheetObjs(page), 'sample000003').left - m.left)).toBeLessThan(0.5)
+})
+
+test('an armed Reset disarms by itself if you do not confirm', async ({ page }) => {
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const reset = page.locator('.vadli-editbar .vadli-reset')
+  await reset.click()
+  await expect(reset).toHaveText('Tap again to reset')
+  await expect(reset).toHaveText('Reset', { timeout: 6000 })
+})
+
+test('Reset is also in the menu', async ({ page }) => {
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const a = byId(await sheetObjs(page), 'sample000000')
+  await page.mouse.click(centre(a).x, centre(a).y)
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  expect(await sheetObjs(page)).toHaveLength(59)
+  await page.locator('.vadli-menu-btn').click()
+  const row = page.locator('.vadli-menu .vadli-reset') // by class: its label changes while armed
+  await row.click()
+  await expect(row).toHaveText('Tap again to reset the sheet')
+  await row.click()
+  expect(await sheetObjs(page)).toHaveLength(60)
+  await expect(page.locator('.vadli-menu')).toBeHidden() // and the menu gets out of the way
+})
+
+test('the wheel scrolls the sheet, and pictures load only near the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 300 }) // many screens tall
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  await expect.poll(async () => (await sheetObjs(page)).filter((o) => o.loaded).length).toBeGreaterThan(0)
+  const first = (await sheetObjs(page)).filter((o) => o.loaded).length
+  expect(first).toBeLessThan(60) // not everything at once
+  await page.mouse.move(200, 150)
+  await page.mouse.wheel(0, 700)
+  await expect.poll(() => sheetScroll(page)).toBeGreaterThan(600)
+  await expect.poll(async () => byId(await sheetObjs(page), 'sample000030').loaded).toBe(true) // what scrolled into view loaded
+  await page.keyboard.press('End')
+  await expect.poll(async () => byId(await sheetObjs(page), 'sample000059').loaded).toBe(true)
+  await page.keyboard.press('Home')
+  await expect.poll(() => sheetScroll(page)).toBe(0)
+})
+
+test('far-away photos are released so a big album does not fill memory', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 300 })
+  await page.goto('/?speed=0&maxloaded=12')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  for (const key of ['PageDown', 'PageDown', 'PageDown', 'PageDown', 'PageDown', 'End']) {
+    await page.keyboard.press(key)
+    await page.waitForTimeout(250)
+  }
+  await expect.poll(async () => (await sheetObjs(page)).filter((o) => o.loaded).length, { timeout: 8000 }).toBeLessThanOrEqual(24) // 12 + whatever is within a screen of the view (those are kept on purpose)
+  const objs = await sheetObjs(page)
+  expect(byId(objs, 'sample000059').loaded).toBe(true) // what is on screen is there
+  expect(byId(objs, 'sample000000').loaded).toBe(false) // what is far away has been let go
+})
+
+test('double-click (or Open) shows the photo big, in place, and the sheet is where you left it', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const a = byId(await sheetObjs(page), 'sample000007')
+  await page.mouse.dblclick(centre(a).x, centre(a).y)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveAttribute('data-id', 'sample000007')
+  await expect(page.locator('.vadli-bar')).toBeVisible()
+  await expect(page.locator('.vadli-editbar')).toBeHidden() // the edit bar steps aside
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  await expect(page.locator('.vadli-editbar')).toBeVisible()
+  expect(await sheetObjs(page)).toHaveLength(60)
+  // Open button on a selected photo
+  const b = byId(await sheetObjs(page), 'sample000009')
+  await page.mouse.click(centre(b).x, centre(b).y)
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.locator('.vadli-tile.is-open')).toHaveAttribute('data-id', 'sample000009')
+})
+
+test('Pick marks photos as picks from the sheet, and View picks opens the same editor with just those', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const objs = await sheetObjs(page)
+  await page.mouse.click(centre(byId(objs, 'sample000001')).x, centre(byId(objs, 'sample000001')).y)
+  await page.keyboard.down('Shift')
+  await page.mouse.click(centre(byId(objs, 'sample000004')).x, centre(byId(objs, 'sample000004')).y)
+  await page.keyboard.up('Shift')
+  await page.getByRole('button', { name: '✓ Pick', exact: true }).click()
+  await expect(page.locator('.vadli-menu-badge')).toHaveText('2')
+  await expect(page.getByRole('button', { name: '✓ Picked' })).toBeVisible()
+  await pick(page, 'View picks')
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(2) // the same editor, just the picks
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--editor/)
+  await expect(page.locator('.vadli-count')).toHaveText('2 of 60 photos')
+  const two = await sheetObjs(page)
+  expect(two.map((o) => o.id).sort()).toEqual(['sample000001', 'sample000004'])
+  // delete one from THIS sheet: the pick itself is untouched
+  await page.mouse.click(centre(two[0]).x, centre(two[0]).y)
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  expect(await sheetObjs(page)).toHaveLength(1)
+  await expect(page.locator('.vadli-menu-badge')).toHaveText('2')
+  // its own Reset brings it back; back to all photos keeps the full sheet
+  const reset = page.locator('.vadli-editbar .vadli-reset')
+  await reset.click()
+  await reset.click()
+  expect(await sheetObjs(page)).toHaveLength(2)
+  await pick(page, 'Show all')
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+})
+
+test('the picks sheet and the contact sheet remember their layouts separately', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const all = byId(await sheetObjs(page), 'sample000001')
+  await page.mouse.click(centre(all).x, centre(all).y)
+  await page.getByRole('button', { name: '✓ Pick', exact: true }).click()
+  await pick(page, 'View picks')
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(1)
+  const p1 = (await sheetObjs(page))[0]
+  await dragMouse(page, centre(p1), { x: centre(p1).x + 120, y: centre(p1).y + 90 })
+  await page.waitForTimeout(450)
+  await pick(page, 'Show all')
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+  const stillAll = byId(await sheetObjs(page), 'sample000001')
+  expect(Math.abs(stillAll.left - all.left)).toBeLessThan(0.5) // the full sheet was not touched by editing the picks one
+  const keys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('vadli:sheet')).sort())
+  expect(await keys()).toEqual(['vadli:sheet-picks:items']) // only the sheet that was edited has been saved
+  // now edit the full sheet too: it saves under its own key
+  const q = byId(await sheetObjs(page), 'sample000010')
+  await dragMouse(page, centre(q), { x: centre(q).x + 60, y: centre(q).y + 50 })
+  await page.waitForTimeout(450)
+  expect(await keys()).toEqual(['vadli:sheet-picks:items', 'vadli:sheet:items'])
+})
+
+test('a shared selection opens in the same editor and does not save a layout', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await tick(page, 3)
+  await pick(page, 'Share picks')
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+  const friend = await (await browser.newContext({ viewport: { width: 1100, height: 700 } })).newPage()
+  await friend.goto(link)
+  await expect.poll(async () => (await sheetObjs(friend)).length).toBe(3)
+  await expect(friend.locator('.vadli-editbar')).toBeVisible()
+  const o = (await sheetObjs(friend))[0]
+  await dragMouse(friend, centre(o), { x: centre(o).x + 80, y: centre(o).y + 60 })
+  await friend.waitForTimeout(500)
+  expect(await friend.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('vadli:sheet')))).toEqual([])
+})
+
+test('the plain still grid is still there with ?editor=0, and when fabric cannot load', async ({ page }) => {
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  await expect(page.locator(tile)).toHaveCount(60)
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--editor/)
+
+  const warnings: string[] = []
+  const p2 = await page.context().newPage()
+  p2.on('console', (m) => m.type() === 'warning' && warnings.push(m.text()))
+  await p2.route(/fabric/i, (r) => r.abort()) // the editor's library never arrives
+  await p2.goto('/?speed=0')
+  await p2.locator(tile).first().waitFor()
+  await pick(p2, 'Contact sheet')
+  await expect(p2.locator(tile)).toHaveCount(60) // fell back to the still grid
+  await expect.poll(() => warnings.some((w) => w.includes('sheet editor could not load'))).toBe(true)
+})
+
+test('the picks and sheet editor fit a phone: the edit bar stays on screen and clear of the menu button', async ({ browser }) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  const page = await ctx.newPage()
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const bar = (await page.locator('.vadli-editbar').boundingBox())!
+  expect(bar.x).toBeGreaterThanOrEqual(0)
+  expect(bar.x + bar.width).toBeLessThanOrEqual(390)
+  expect(bar.y + bar.height).toBeLessThanOrEqual(664)
+  await expect(hintOf(page)).toContainText('Tap a photo to select it')
+  const o = (await sheetObjs(page))[1]
+  await page.touchscreen.tap(centre(o).x, centre(o).y)
+  await expect(hintOf(page)).toHaveText('1 selected')
+  const bar2 = (await page.locator('.vadli-editbar').boundingBox())!
+  expect(bar2.x + bar2.width).toBeLessThanOrEqual(390) // all six buttons wrap inside the screen
+  for (const b of await page.locator('.vadli-editbar .vadli-btn:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(38)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await ctx.close()
+})
+
+// ---- the sheet editor with real touch gestures (iPhone-style)
+
+test.describe('sheet editor on a phone (touch)', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+
+  /** A finger: down at `from`, move to `to` in steps, up. Real touch events through the browser's input pipeline. */
+  async function swipe(page: P, from: { x: number; y: number }, to: { x: number; y: number }, steps = 10) {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from.x, y: from.y }] })
+    for (let i = 1; i <= steps; i++)
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }],
+      })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await cdp.detach()
+  }
+
+  async function phoneSheet(page: P) {
+    await page.goto('/?speed=0')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-menu-btn').tap()
+    await page.locator('.vadli-menu').getByRole('button', { name: 'Contact sheet', exact: true }).tap()
+    await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+    await page.waitForTimeout(300)
+  }
+
+  test('swiping over photos scrolls the sheet and does not select or move anything', async ({ page }) => {
+    await phoneSheet(page)
+    const before = await sheetObjs(page)
+    const o = before[4]
+    const c = centre(o)
+    await swipe(page, c, { x: c.x, y: c.y - 160 }) // finger moves up: the sheet scrolls down
+    await expect.poll(() => sheetScroll(page)).toBeGreaterThan(120)
+    const after = await sheetObjs(page)
+    expect(after.filter((x) => x.active)).toHaveLength(0) // a swipe is not a selection
+    for (const a of after) {
+      const b = byId(before, a.id)
+      expect(Math.abs(a.left - b.left) + Math.abs(a.top - b.top)).toBeLessThan(0.5) // and nothing was dragged
+    }
+    await expect(hintOf(page)).toContainText('Tap a photo to select it')
+  })
+
+  test('a tap selects; then that photo can be dragged, and the sheet does not scroll while you do', async ({ page }) => {
+    await phoneSheet(page)
+    const o = (await sheetObjs(page))[4]
+    const c = centre(o)
+    await page.touchscreen.tap(c.x, c.y)
+    await expect(hintOf(page)).toHaveText('1 selected')
+    const picked = byId(await sheetObjs(page), o.id)
+    expect(picked.active).toBe(true)
+    const scrollBefore = await sheetScroll(page)
+    await swipe(page, c, { x: c.x + 90, y: c.y + 120 })
+    await page.waitForTimeout(200)
+    const moved = byId(await sheetObjs(page), o.id)
+    expect(moved.left - o.left).toBeGreaterThan(70) // it moved with the finger
+    expect(moved.top - o.top).toBeGreaterThan(90)
+    expect(await sheetScroll(page)).toBe(scrollBefore) // the sheet stayed put
+    // and the move was kept
+    await expect(hintOf(page)).toHaveText('1 selected')
+  })
+
+  test('an unselected photo cannot be dragged by accident: dragging it scrolls', async ({ page }) => {
+    await phoneSheet(page)
+    const [a, b] = await sheetObjs(page)
+    await page.touchscreen.tap(centre(a).x, centre(a).y) // select a
+    const cb = centre(b)
+    await swipe(page, cb, { x: cb.x + 80, y: cb.y + 5 }) // drag b sideways (it is not selected)
+    const nowB = byId(await sheetObjs(page), b.id)
+    expect(Math.abs(nowB.left - b.left)).toBeLessThan(0.5) // b did not move
+  })
+
+  test('a quick double-tap opens the photo big; Done / Delete / Bigger work with the finger', async ({ page }) => {
+    await phoneSheet(page)
+    const o = (await sheetObjs(page))[2]
+    const c = centre(o)
+    await page.touchscreen.tap(c.x, c.y)
+    await page.touchscreen.tap(c.x, c.y) // immediately again
+    await expect(page.locator('.vadli-tile.is-open')).toHaveAttribute('data-id', o.id)
+    await page.locator('.vadli-bar .vadli-btn', { hasText: 'Close' }).tap()
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+    await expect(page.locator('.vadli-editbar')).toBeVisible()
+    // select, grow, delete, done with the edit bar
+    const p = (await sheetObjs(page))[6]
+    await page.touchscreen.tap(centre(p).x, centre(p).y)
+    await page.waitForTimeout(450) // not a double-tap
+    await page.getByRole('button', { name: '＋ Bigger' }).tap()
+    expect(byId(await sheetObjs(page), p.id).width / p.width).toBeCloseTo(1.2, 1)
+    await page.getByRole('button', { name: 'Delete', exact: true }).tap()
+    expect(await sheetObjs(page)).toHaveLength(59)
+    await expect(page.locator('.vadli-count')).toHaveText('59 of 60 photos')
+  })
+
+  test('Reset with the finger: two taps, and everything is back', async ({ page }) => {
+    await phoneSheet(page)
+    const o = (await sheetObjs(page))[3]
+    await page.touchscreen.tap(centre(o).x, centre(o).y)
+    await page.getByRole('button', { name: 'Delete', exact: true }).tap()
+    expect(await sheetObjs(page)).toHaveLength(59)
+    const reset = page.locator('.vadli-editbar .vadli-reset')
+    await reset.tap()
+    await expect(reset).toHaveText('Tap again to reset')
+    await reset.tap()
+    expect(await sheetObjs(page)).toHaveLength(60)
+  })
 })

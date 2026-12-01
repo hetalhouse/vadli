@@ -208,3 +208,22 @@
   .vadli-bar .vadli-btn { padding: 6px 10px; font-size: 13px; min-height: 36px; }
   .vadli-title { font-size: 13px; }
 }
+
+/* the fabric sheet editor (contact sheet + picks view) */
+.vadli-sheet { position: absolute; inset: 0; display: none; touch-action: none; }
+.vadli--editor .vadli-sheet { display: block; }
+.vadli--editor .vadli-field { overflow: hidden; pointer-events: none; }
+.vadli--editor.vadli--open .vadli-field, .vadli--editor .vadli-tile.is-viewer.is-open { pointer-events: auto; }
+/* the one hidden tile that opens a photo big, in place, from the editor */
+.vadli-tile.is-viewer:not(.is-open) { display: none !important; }
+.vadli-editbar {
+  position: absolute; left: 0; right: 0; margin: 0 auto; z-index: 1055; /* auto margins centre it: no sub-pixel transform */
+  bottom: max(10px, env(safe-area-inset-bottom)); box-sizing: border-box; width: max-content; max-width: calc(100% - 16px);
+  display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 8px; border-radius: 14px;
+  background: rgb(18 20 28 / 0.95); border: 1px solid rgb(255 255 255 / 0.12); box-shadow: 0 10px 30px rgb(0 0 0 / 0.55);
+}
+.vadli-editbar[hidden], .vadli-editbar .vadli-btn[hidden] { display: none; }
+.vadli-editbar .vadli-btn { min-height: 40px; padding: 6px 12px; }
+.vadli-edit-hint { width: 100%; text-align: center; font-size: 12px; opacity: 0.7; }
+.vadli-btn.is-armed { background: #c0392b; border-color: #c0392b; color: #fff; }
+.vadli--open .vadli-editbar { display: none; }

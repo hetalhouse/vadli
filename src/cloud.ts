@@ -5,6 +5,7 @@ import { makeZip } from './zip'
 import { createQueue, type LoadResult } from './queue'
 import { appleMusicEmbed } from './soundtrack'
 import { createPlayer, type PlayerState, type SoundtrackTrack } from './player'
+import { createSheetEditor, type SheetEditor } from './sheet'
 
 interface Tile {
   el: HTMLElement
@@ -49,6 +50,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   root.classList.add('vadli')
   const bg = el('div', 'vadli-bg')
+  const sheetHost = el('div', 'vadli-sheet') // the fabric canvas lives here (contact sheet / picks view)
   const field = el('div', 'vadli-field')
   const spacer = el('div', 'vadli-spacer') // gives the grid its scroll height
   field.append(spacer)
@@ -102,6 +104,22 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   musicLink.hidden = true
   musicRow.append(musicBtn, musicNow, musicNext, musicLink)
 
+  // Sheet editor controls: a docked bar (only while the sheet / picks editor is showing) and a Reset row in the menu.
+  const editBar = el('div', 'vadli-editbar')
+  editBar.hidden = true
+  const editHint = el('div', 'vadli-edit-hint')
+  const ebOpen = el('button', 'vadli-btn', 'Open')
+  const ebPick = el('button', 'vadli-btn', '✓ Pick')
+  const ebBigger = el('button', 'vadli-btn', '＋ Bigger')
+  const ebSmaller = el('button', 'vadli-btn', '－ Smaller')
+  const ebDelete = el('button', 'vadli-btn', 'Delete')
+  const ebDone = el('button', 'vadli-btn', 'Done')
+  const ebReset = el('button', 'vadli-btn vadli-reset', 'Reset')
+  const menuReset = el('button', 'vadli-btn vadli-reset', 'Reset sheet layout')
+  for (const b of [ebOpen, ebPick, ebBigger, ebSmaller, ebDelete, ebDone, ebReset, menuReset]) b.type = 'button'
+  menuReset.hidden = true
+  editBar.append(editHint, ebOpen, ebPick, ebBigger, ebSmaller, ebDelete, ebDone, ebReset)
+
   // The one menu, top-right. Docked (no pop-up); a transparent scrim catches an outside tap to close it.
   const menuBtn = el('button', 'vadli-btn vadli-menu-btn', '☰')
   const menuBadge = el('span', 'vadli-menu-badge')
@@ -116,7 +134,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   menu.setAttribute('aria-label', 'Vadli menu')
   const scrim = el('div', 'vadli-scrim')
   const label = (t: string) => el('div', 'vadli-menu-label', t)
-  menu.append(label('View'), cloudBtn, sheetBtn, selectModeBtn, musicRow, selBar)
+  menu.append(label('View'), cloudBtn, sheetBtn, selectModeBtn, menuReset, musicRow, selBar)
 
   // Shown while thumbnails are being retried (Google throttling): say so instead of leaving blanks unexplained.
   const hint = el('div', 'vadli-hint', 'Google is limiting image requests, retrying…')
@@ -136,7 +154,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // Top-left stack: total count, Select-mode pill, and the retry note, one under the other so they never overlap.
   const corner = el('div', 'vadli-corner')
   corner.append(countEl, selectPill, hint)
-  root.append(bg, field, corner, scrim, menu, menuBtn, bar, status)
+  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, menuBtn, bar, status)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -158,6 +176,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const storeKey = `vadli:sel:${[...(opts.folders ?? [])].sort().join(',') || 'items'}`
   let busy = false
   let menuOpen = false
+  let editor: SheetEditor | null = null
+  let editorGen = 0 // a newer mount supersedes one still loading fabric
+  let editorFailed = false // fabric couldn't be loaded: stay on the plain grid
+  let armedReset = 0
   let selectMode = false
   let player: ReturnType<typeof createPlayer> | null = null
   // Picks and shared selections show as a still, scrollable grid; the drifting cloud is for browsing everything.
@@ -350,9 +372,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     }
   }
 
-  function spawn() {
+  function spawn(only?: VadliItem[]) {
     applyScale()
-    const n = grid ? view.length : Math.min(opts.maxTiles, view.length)
+    const n = only ? only.length : grid ? view.length : Math.min(opts.maxTiles, view.length)
     for (let i = 0; i < n; i++) {
       const depth = Math.random()
       const e = el('div', 'vadli-tile')
@@ -377,7 +399,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         el: e,
         img,
         chk,
-        item: nextItem(),
+        item: only ? only[i] : nextItem(),
         size: (opts.minSize + depth * (opts.maxSize - opts.minSize)) * k,
         depth,
         z,
@@ -594,6 +616,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       /* storage blocked: picks last for this visit only */
     }
     for (const t of tiles) markTile(t)
+    editor?.refreshPicks()
+    syncEditUi()
     syncPickBtn()
     syncSelBar()
     opts.onSelectionChange?.([...selected])
@@ -624,7 +648,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const videos = items.filter((i) => i.kind === 'video').length
     const noun = videos === 0 ? (total === 1 ? 'photo' : 'photos') : videos === total ? (total === 1 ? 'video' : 'videos') : total === 1 ? 'item' : 'items'
     const n = total.toLocaleString()
-    countEl.textContent = mode === 'all' ? `${n} ${noun}` : `${view.length.toLocaleString()} of ${n} ${noun}`
+    const shown = editor ? editor.shown : view.length
+    countEl.textContent = mode === 'all' && shown === total ? `${n} ${noun}` : `${shown.toLocaleString()} of ${n} ${noun}`
   }
 
   function syncSelBar() {
@@ -751,6 +776,154 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       : undefined
   }
 
+  // ---- the sheet editor (fabric.js): contact sheet and picks view
+
+  const coarse = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
+
+  /** Fetch a photo's picture for the editor: through the same throttle-safe queue as every other thumbnail. */
+  function loadSheetImage(id: string, px: number, needed: () => boolean): Promise<HTMLImageElement | null> {
+    const item = byId.get(id)
+    if (!item) return Promise.resolve(null)
+    const src = sizedThumb(item.thumb, px, window.devicePixelRatio || 1)
+    return new Promise((resolve) => {
+      void loadQ
+        .push({
+          alive: needed,
+          run: () =>
+            new Promise<LoadResult>((res) => {
+              const img = new Image()
+              img.decoding = 'async'
+              img.onload = () => {
+                resolve(img)
+                res(true)
+              }
+              img.onerror = () => res(false)
+              img.src = src
+            }),
+        })
+        .then((ok) => {
+          if (!ok) resolve(null)
+        })
+    })
+  }
+
+  const sheetKey = () =>
+    mode === 'shared' ? null : `vadli:${mode === 'picks' ? 'sheet-picks' : 'sheet'}:${[...(opts.folders ?? [])].sort().join(',') || 'items'}`
+
+  function stopEditor() {
+    editorGen++
+    editor?.destroy()
+    editor = null
+    clearTimeout(armedReset)
+    root.classList.remove('vadli--editor')
+    editBar.hidden = true
+    menuReset.hidden = true
+    selectModeBtn.hidden = !opts.selectable
+  }
+
+  async function startEditor() {
+    const gen = ++editorGen
+    editor?.destroy()
+    editor = null
+    if (selectMode) setSelectMode(false)
+    root.classList.add('vadli--editor')
+    selectModeBtn.hidden = true // the edit bar has its own Pick
+    menuReset.hidden = false
+    if (view.length) spawn([view[0]]) // one hidden tile: what a double-tap / Open expands in place
+    if (tiles[0]) tiles[0].el.classList.add('is-viewer')
+    syncEditUi()
+    if (!view.length) return
+    try {
+      const ed = await createSheetEditor(sheetHost, view.map((i) => ({ id: i.id, width: i.width, height: i.height })), {
+        cell: (layout === 'sheet' && mode === 'all' ? 110 : 150) * k,
+        accent: getComputedStyle(root).getPropertyValue('--vadli-accent').trim() || '#7aa2ff',
+        touch: coarse,
+        storageKey: sheetKey(),
+        loadImage: loadSheetImage,
+        maxLoaded: opts.sheetMaxLoaded,
+        isPicked: (id) => selected.has(id),
+        onActive: () => syncEditUi(),
+        onOpen: (id) => void expand(id),
+        onChange: () => {
+          syncEditUi()
+          syncCount()
+        },
+      })
+      if (gen !== editorGen || destroyed) {
+        ed.destroy()
+        return
+      }
+      editor = ed
+      syncEditUi()
+      syncCount()
+    } catch (e) {
+      if (gen !== editorGen) return
+      // fabric isn't available: carry on with the plain still grid
+      editorFailed = true
+      opts.onError?.(new Error(`the sheet editor could not load (${(e as Error).message}); showing the plain grid`))
+      for (const t of tiles.splice(0)) t.el.remove()
+      stopEditor()
+      setupGrid()
+      if (view.length) spawn()
+      layoutGrid()
+    }
+  }
+
+  /** Spawn the tiles for the current view, or start the editor for the grid views. */
+  function populate() {
+    if (grid && opts.editor !== false && !editorFailed) {
+      void startEditor()
+      return
+    }
+    stopEditor()
+    if (view.length) spawn()
+    if (grid) layoutGrid()
+  }
+
+  /** The edit bar shows what can be done with the current selection. */
+  function syncEditUi() {
+    const on = root.classList.contains('vadli--editor')
+    const ids = editor?.activeIds() ?? []
+    editBar.hidden = !on || !editor
+    ebOpen.hidden = ids.length !== 1
+    ebPick.hidden = !ids.length || !opts.selectable
+    ebBigger.hidden = ebSmaller.hidden = ebDelete.hidden = ebDone.hidden = !ids.length
+    if (ids.length) {
+      const allPicked = ids.every((id) => selected.has(id))
+      ebPick.textContent = allPicked ? '✓ Picked' : '✓ Pick'
+      ebPick.classList.toggle('is-on', allPicked)
+    }
+    editHint.textContent = ids.length
+      ? `${ids.length} selected`
+      : coarse
+        ? 'Tap a photo to select it · swipe to scroll'
+        : 'Drag a photo to move it · corners resize · wheel scrolls'
+    const removed = editor?.removed ?? 0
+    ebReset.textContent = armedReset ? 'Tap again to reset' : removed ? `Reset (${removed} removed)` : 'Reset'
+    ebReset.classList.toggle('is-armed', !!armedReset)
+    menuReset.textContent = armedReset ? 'Tap again to reset the sheet' : 'Reset sheet layout'
+    menuReset.classList.toggle('is-armed', !!armedReset)
+  }
+
+  /** Reset puts every photo back in the plain grid, so it asks twice (inline, no pop-up). */
+  function resetClicked() {
+    if (!editor) return
+    if (!armedReset) {
+      armedReset = window.setTimeout(() => {
+        armedReset = 0
+        syncEditUi()
+      }, 3500)
+      syncEditUi()
+      return
+    }
+    clearTimeout(armedReset)
+    armedReset = 0
+    editor.reset()
+    syncEditUi()
+    syncCount()
+    setMenu(false)
+  }
+
   /** Rebuild the cloud from the current mode (resets drift positions). */
   function rebuild() {
     if (open) collapse(false)
@@ -759,8 +932,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     field.scrollTop = 0
     view = computeView()
     queue = shuffle([...view])
-    if (view.length) spawn()
-    if (grid) layoutGrid()
+    populate()
     syncSelBar()
   }
 
@@ -885,6 +1057,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (menuOpen) setMenu(false)
     else if (open) collapse()
     else if (selectMode) setSelectMode(false)
+    else if (editor?.activeIds().length) editor.clearActive()
   }
   const onPop = () => opts.syncUrl && applyHash()
   const ro = new ResizeObserver(() => {
@@ -903,7 +1076,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         if (!grid) dims(t)
       }
     }
-    if (grid) layoutGrid()
+    if (grid && !editor) layoutGrid()
+    editor?.resize()
     for (const t of tiles) {
       const src = thumbSrc(t)
       if (grid) t.img.dataset.src = src
@@ -922,6 +1096,22 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     setMenu(false)
   })
   musicNext.addEventListener('click', () => player?.next())
+  ebReset.addEventListener('click', resetClicked)
+  menuReset.addEventListener('click', resetClicked)
+  ebDone.addEventListener('click', () => editor?.clearActive())
+  ebDelete.addEventListener('click', () => editor?.deleteActive())
+  ebBigger.addEventListener('click', () => editor?.scaleActive(1.2))
+  ebSmaller.addEventListener('click', () => editor?.scaleActive(1 / 1.2))
+  ebOpen.addEventListener('click', () => {
+    const id = editor?.activeIds()[0]
+    if (id) void expand(id)
+  })
+  ebPick.addEventListener('click', () => {
+    const ids = editor?.activeIds() ?? []
+    const allPicked = ids.length > 0 && ids.every((id) => selected.has(id))
+    for (const id of ids) if (allPicked) selected.delete(id); else selected.add(id)
+    changed()
+  })
   cloudBtn.addEventListener('click', () => {
     setLayout('cloud')
     setMenu(false)
@@ -990,8 +1180,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       view = computeView()
       queue = shuffle([...view])
       status.hidden = true
-      spawn()
-      if (grid) layoutGrid()
+      populate()
       syncSelBar()
       opts.onReady?.(items)
       raf = requestAnimationFrame((n) => ((last = n), frame(n)))
@@ -1029,6 +1218,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     get items() {
       return items
     },
+    get sheet() {
+      return editor
+    },
     destroy() {
       destroyed = true
       cancelAnimationFrame(raf)
@@ -1041,6 +1233,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       field.remove()
       bar.remove()
       player?.destroy() // stops the music
+      stopEditor()
+      editBar.remove()
+      sheetHost.remove()
       menu.remove()
       menuBtn.remove()
       scrim.remove()

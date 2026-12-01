@@ -5,6 +5,7 @@
 - Drifting cloud of photos and videos from one or more public Google Drive folders
 - Click to expand in place; videos play (Drive embed fallback)
 - Share link + `#m=<id>` deep links; back button collapses
+- Contact sheet and picks view are now a fabric.js editor: photos lined up in a grid you can move, resize, delete and Reset (mouse and touch), remembered per device; fabric loaded lazily as an optional peer dependency; plain still grid with `editor: false` or if fabric can't load; `editor` / `sheetMaxLoaded` options, `sheet` on the instance
 - One ☰ menu replaces the loose buttons (View, Select photos, Music, Picks); button badge = picks, ♪ while playing; docked, closes on outside tap/Escape; steps aside for an expanded photo; phone-fit layout (fixed to the visible screen, safe-area insets, 44px targets)
 - Select mode: tap photos to toggle them instead of opening them ("Tap photos to select · Done")
 - Soundtrack: `soundtrack` (tracks or a JSON url), `soundtrackLink`, tap-to-play (no player on screen), shuffle, auto-advance, skip failures, Media Session; `scripts/build-soundtrack.mjs` turns an Apple Music playlist into 30-second previews; replaces the Apple embed player
