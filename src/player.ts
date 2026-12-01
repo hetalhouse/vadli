@@ -58,6 +58,7 @@ export function createPlayer(tracks: SoundtrackTrack[], options: PlayerOptions =
   let pos = -1 // nothing loaded yet
   let failures = 0
   let failed = false
+  let loadSeq = 0 // which load a pending play() belongs to
 
   const current = () => (pos >= 0 ? tracks[order[pos]] : null)
   const state = (): PlayerState => ({ playing: !audio.paused && !!current(), track: current(), failed })
@@ -66,9 +67,21 @@ export function createPlayer(tracks: SoundtrackTrack[], options: PlayerOptions =
   function load(next: number) {
     pos = next
     audio.src = tracks[order[pos]].preview
-    // Not awaited before returning: this has to run synchronously inside the user's click.
-    void audio.play().catch(() => onTrouble())
+    attempt()
     emit()
+  }
+
+  /**
+   * play() on what's loaded. Not awaited before returning: it has to run synchronously inside the user's click.
+   * A play() that is cut short by a newer load (Next tapped while a track is still loading) rejects with AbortError;
+   * that is us moving on, not the track failing, so it must not count (it used to cascade into giving up).
+   */
+  function attempt() {
+    const mine = ++loadSeq
+    void audio.play().catch((e: { name?: string } | undefined) => {
+      if (mine !== loadSeq || e?.name === 'AbortError') return
+      onTrouble()
+    })
   }
 
   function advance() {
@@ -113,7 +126,7 @@ export function createPlayer(tracks: SoundtrackTrack[], options: PlayerOptions =
         failures = 0
         failed = false
         load(pos < 0 ? 0 : Math.max(pos, 0))
-      } else if (audio.paused) void audio.play().catch(() => onTrouble())
+      } else if (audio.paused) attempt()
       else audio.pause()
     },
     next() {

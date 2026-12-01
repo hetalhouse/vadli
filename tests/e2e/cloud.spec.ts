@@ -4,6 +4,13 @@ import { renderSharePage } from '../../src/share-pages'
 
 const tile = '.vadli-tile'
 
+/** Open the ☰ menu (if it isn't already) and press one of its items. */
+async function pick(page: import('@playwright/test').Page, name: string) {
+  const btn = page.locator('.vadli-menu-btn')
+  if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click()
+  await page.locator('.vadli-menu').getByRole('button', { name, exact: true }).click()
+}
+
 /** Expand a tile in the drifting cloud. A tile partly hidden behind another needs a second click: the first lifts it. */
 async function expandTile(page: import('@playwright/test').Page, id: string) {
   const click = () => page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
@@ -164,13 +171,13 @@ test('View picks shows only the picks; Show all restores; Clear empties', async 
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   const ids = await tick(page, 4)
-  await page.getByRole('button', { name: 'View picks' }).click()
+  await pick(page, 'View picks')
   await expect(page.locator(tile)).toHaveCount(4)
   expect(await page.locator(tile).evaluateAll((e) => e.map((x) => (x as HTMLElement).dataset.id).sort())).toEqual([...ids].sort())
   await expect(page.locator('.vadli-sel-label')).toHaveText('Your picks (4)')
-  await page.getByRole('button', { name: 'Show all' }).click()
+  await pick(page, 'Show all')
   await expect(page.locator(tile)).toHaveCount(48)
-  await page.getByRole('button', { name: 'Clear' }).click()
+  await pick(page, 'Clear')
   await expect(page.locator('.vadli-tile.is-selected')).toHaveCount(0)
   await expect(page.locator('.vadli-sel')).not.toHaveClass(/is-on/)
 })
@@ -179,7 +186,7 @@ test('Share picks: a friend sees only that subset, apart from their own picks, a
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   const ids = await tick(page, 3)
-  await page.getByRole('button', { name: 'Share picks' }).click()
+  await pick(page, 'Share picks')
   await expect(page.locator('.vadli-sel .vadli-note')).toHaveText('Link copied')
   const link = await page.evaluate(() => navigator.clipboard.readText())
   expect(link).toContain('#s=')
@@ -193,9 +200,9 @@ test('Share picks: a friend sees only that subset, apart from their own picks, a
   await expect(friend.locator('.vadli-sel-label')).toHaveText('Shared selection (3)')
   // Friend's own picks are untouched until they choose to save.
   expect(await friend.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('vadli:sel:')) ?? 'x'))).toBeNull()
-  await friend.getByRole('button', { name: 'Save to my picks' }).click()
+  await pick(friend, 'Save to my picks')
   expect(await friend.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('vadli:sel:'))!)!).length)).toBe(3)
-  await friend.getByRole('button', { name: 'Show all' }).click()
+  await pick(friend, 'Show all')
   await expect(friend.locator(tile)).toHaveCount(48)
   await expect(friend).not.toHaveURL(/#s=/)
 })
@@ -204,7 +211,7 @@ test('Download .zip produces a valid archive of the picks', async ({ page }, inf
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   await tick(page, 3)
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download .zip' }).click()])
+  const [dl] = await Promise.all([page.waitForEvent('download'), pick(page, 'Download .zip')])
   expect(dl.suggestedFilename()).toBe('vadli-picks.zip')
   const path = info.outputPath('picks.zip')
   await dl.saveAs(path)
@@ -228,7 +235,7 @@ test('View picks is a still grid: no drift, no overlap, equal cells', async ({ p
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   await tick(page, 6)
-  await page.getByRole('button', { name: 'View picks' }).click()
+  await pick(page, 'View picks')
   await expect(page.locator('.vadli')).toHaveClass(/vadli--grid/)
   const a = await rects(page)
   await page.waitForTimeout(900)
@@ -240,7 +247,7 @@ test('View picks is a still grid: no drift, no overlap, equal cells', async ({ p
       const y = Math.min(a[i].y + a[i].h, a[j].y + a[j].h) - Math.max(a[i].y, a[j].y)
       expect(x > 0 && y > 0, `tiles ${i} and ${j} overlap`).toBe(false)
     }
-  await page.getByRole('button', { name: 'Show all' }).click()
+  await pick(page, 'Show all')
   await expect(page.locator('.vadli')).not.toHaveClass(/vadli--grid/)
   await expect(page.locator(tile)).toHaveCount(48)
 })
@@ -250,7 +257,7 @@ test('grid scrolls when there are many picks; a scrolled tile expands in view an
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   await tick(page, 30)
-  await page.getByRole('button', { name: 'View picks' }).click()
+  await pick(page, 'View picks')
   const field = page.locator('.vadli-field')
   expect(await field.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true)
   await field.evaluate((e) => (e.scrollTop = e.scrollHeight)) // jump to the bottom
@@ -278,7 +285,7 @@ test('grid fits the screen at phone width (2+ columns, no horizontal scroll)', a
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   await tick(page, 6)
-  await page.getByRole('button', { name: 'View picks' }).click()
+  await pick(page, 'View picks')
   const r = await rects(page)
   expect(new Set(r.map((x) => Math.round(x.x))).size).toBeGreaterThanOrEqual(2)
   expect(r.every((x) => x.x >= 0 && x.x + x.w <= 360)).toBe(true)
@@ -337,7 +344,7 @@ test('picks grid cells grow on big screens too, and stay at 150+ on small ones',
     await page.goto('/')
     await page.locator(tile).first().waitFor()
     await tick(page, 6)
-    await page.getByRole('button', { name: 'View picks' }).click()
+    await pick(page, 'View picks')
     return Math.round((await rects(page))[0].w)
   }
   expect(await cellAt(1280, 720)).toBeGreaterThanOrEqual(150)
@@ -348,14 +355,13 @@ test('picks grid cells grow on big screens too, and stay at 150+ on small ones',
 
 // ---- contact sheet
 
-const sheetBtn = (page: import('@playwright/test').Page) => page.getByRole('button', { name: 'Contact sheet' })
 
 test('Contact sheet shows EVERY photo, whole, still, without overlap; Cloud switches back', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   await expect(page.locator(tile)).toHaveCount(48) // the cloud caps what it shows
-  await sheetBtn(page).click()
+  await pick(page, 'Contact sheet')
   await expect(page.locator('.vadli')).toHaveClass(/vadli--sheet/)
   await expect(page.locator(tile)).toHaveCount(60) // ...the sheet shows all 60
   expect(await page.locator('.vadli-img').first().evaluate((e) => getComputedStyle(e).objectFit)).toBe('contain') // whole photo, not cropped
@@ -370,7 +376,7 @@ test('Contact sheet shows EVERY photo, whole, still, without overlap; Cloud swit
       expect(x > 0 && y > 0, `cells ${i}/${j} overlap`).toBe(false)
     }
   expect(Math.round(a[0].w)).toBeGreaterThanOrEqual(110)
-  await page.getByRole('button', { name: 'Cloud', exact: true }).click()
+  await pick(page, 'Cloud')
   await expect(page.locator('.vadli')).not.toHaveClass(/vadli--grid/)
   await expect(page.locator(tile)).toHaveCount(48)
 })
@@ -379,7 +385,7 @@ test('sheet loads thumbnails only as they scroll into view', async ({ page }) =>
   await page.setViewportSize({ width: 400, height: 300 }) // narrow: the 60-cell sheet is many screens tall
   await page.goto('/')
   await page.locator(tile).first().waitFor()
-  await sheetBtn(page).click()
+  await pick(page, 'Contact sheet')
   await expect(page.locator(tile)).toHaveCount(60)
   const loaded = () => page.locator('.vadli-img[src]').count()
   await expect.poll(loaded).toBeGreaterThan(0)
@@ -399,7 +405,7 @@ test('sheet: click expands in place from a scrolled position, ticking works, lin
   await page.setViewportSize({ width: 1280, height: 400 })
   await page.goto('/')
   await page.locator(tile).first().waitFor()
-  await sheetBtn(page).click()
+  await pick(page, 'Contact sheet')
   await expect(page).toHaveURL(/#v=sheet/)
   await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
   await page.locator('.vadli-tile').last().evaluate((e) => (e.querySelector('.vadli-check') as HTMLElement).click())
@@ -425,14 +431,14 @@ test('sheet: click expands in place from a scrolled position, ticking works, lin
 test('picks "Show all" returns to the contact sheet when that is the chosen view', async ({ page }) => {
   await page.goto('/')
   await page.locator(tile).first().waitFor()
-  await sheetBtn(page).click()
+  await pick(page, 'Contact sheet')
   await expect(page.locator(tile)).toHaveCount(60)
   await page.locator('.vadli-tile').nth(0).evaluate((e) => (e.querySelector('.vadli-check') as HTMLElement).click())
   await page.locator('.vadli-tile').nth(1).evaluate((e) => (e.querySelector('.vadli-check') as HTMLElement).click())
-  await page.getByRole('button', { name: 'View picks' }).click()
+  await pick(page, 'View picks')
   await expect(page.locator(tile)).toHaveCount(2)
   await expect(page.locator('.vadli')).not.toHaveClass(/vadli--sheet/) // picks are roomier cells
-  await page.getByRole('button', { name: 'Show all' }).click()
+  await pick(page, 'Show all')
   await expect(page.locator(tile)).toHaveCount(60)
   await expect(page.locator('.vadli')).toHaveClass(/vadli--sheet/)
 })
@@ -441,7 +447,7 @@ test('phone: the sheet fits, no horizontal scroll', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 })
   await page.goto('/')
   await page.locator(tile).first().waitFor()
-  await sheetBtn(page).click()
+  await pick(page, 'Contact sheet')
   const r = await rects(page)
   expect(r.every((x) => x.x >= 0 && x.x + x.w <= 360)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -580,7 +586,7 @@ test('the total number of photos is always visible: cloud and contact sheet', as
   await expect(countEl(page)).toBeVisible()
   await expect(countEl(page)).toHaveText('60 photos') // all 60, even though the cloud draws only 48
   expect(await page.locator(tile).count()).toBe(48)
-  await page.getByRole('button', { name: 'Contact sheet' }).click()
+  await pick(page, 'Contact sheet')
   await expect(countEl(page)).toHaveText('60 photos')
 })
 
@@ -589,11 +595,11 @@ test('picks and shared views show "N of total"', async ({ page, browser }) => {
   await page.locator(tile).first().waitFor()
   await tick(page, 3)
   await expect(countEl(page)).toHaveText('60 photos') // picking doesn't change the total
-  await page.getByRole('button', { name: 'View picks' }).click()
+  await pick(page, 'View picks')
   await expect(countEl(page)).toHaveText('3 of 60 photos')
-  await page.getByRole('button', { name: 'Show all' }).click()
+  await pick(page, 'Show all')
   await expect(countEl(page)).toHaveText('60 photos')
-  await page.getByRole('button', { name: 'Share picks' }).click()
+  await pick(page, 'Share picks')
   const link = await page.evaluate(() => navigator.clipboard.readText())
   const friend = await (await browser.newContext()).newPage()
   await friend.goto(link)
@@ -619,14 +625,14 @@ test('the count steps aside while a photo is expanded and returns after', async 
   await expect(countEl(page)).toBeVisible()
 })
 
-test('the count sits in the corner without covering the mode switch', async ({ page }) => {
+test('the count sits in the corner without covering the menu button', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 })
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   const c = (await countEl(page).boundingBox())!
-  const m = (await page.locator('.vadli-modes').boundingBox())!
+  const m = (await page.locator('.vadli-menu-btn').boundingBox())!
   expect(c.x).toBeLessThan(20)
-  expect(c.x + c.width).toBeLessThanOrEqual(m.x + 1) // clear of the Cloud / Contact sheet buttons
+  expect(c.x + c.width).toBeLessThanOrEqual(m.x + 1) // clear of the menu button
 })
 
 // ---- share links with a preview image
@@ -783,7 +789,7 @@ test('a lifted tile sits above every depth-ordered tile but under picked tiles, 
 test('in the contact sheet a single click expands (no overlap, nothing to lift)', async ({ page }) => {
   await page.goto('/')
   await page.locator(tile).first().waitFor()
-  await page.getByRole('button', { name: 'Contact sheet' }).click()
+  await pick(page, 'Contact sheet')
   await page.locator(tile).first().evaluate((e) => (e as HTMLElement).click())
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
 })
@@ -874,7 +880,7 @@ test.describe('touch screens', () => {
   test('in the contact sheet the badge is small (20px or less) but visible and tappable', async ({ page }) => {
     await page.goto('/')
     await page.locator(tile).first().waitFor()
-    await page.getByRole('button', { name: 'Contact sheet' }).click()
+    await pick(page, 'Contact sheet')
     await expect(badge(page)).toBeVisible()
     const box = (await badgeBox(page))!
     expect(box.width).toBeLessThanOrEqual(20.5)
@@ -914,140 +920,376 @@ test('on a desktop the badge still appears on hover, and is sized to the preview
   expect(w).toBeGreaterThanOrEqual(16)
 })
 
-// ---- soundtrack (Apple Music)
+// ---- the menu
 
-const PLAYLIST = 'https://music.apple.com/us/playlist/wedding-songs/pl.u-8aAVXXLtKYxeXs'
-const EMBED = 'https://embed.music.apple.com/us/playlist/wedding-songs/pl.u-8aAVXXLtKYxeXs'
-const musicBtn = (page: import('@playwright/test').Page) => page.locator('.vadli-music-btn')
-const musicPanel = (page: import('@playwright/test').Page) => page.locator('.vadli-music')
+const menuBtn = (page: import('@playwright/test').Page) => page.locator('.vadli-menu-btn')
+const menuPanel = (page: import('@playwright/test').Page) => page.locator('.vadli-menu')
+const closeMenuWithEscape = (page: import('@playwright/test').Page) => page.keyboard.press('Escape')
 
-/** Stand in for Apple's player so no test talks to the real service; counts how often it is requested. */
-async function fakeApple(page: import('@playwright/test').Page) {
-  const hits = { n: 0 }
-  await page.route('https://embed.music.apple.com/**', (route) => {
-    hits.n++
-    return route.fulfill({ contentType: 'text/html', body: '<html><body style="background:#333;color:#fff">player</body></html>' })
+/** A point on an uncovered tile (not under another tile, clear of its badge), in a frozen cloud. */
+const freeTilePoint = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => {
+    for (const t of document.querySelectorAll<HTMLElement>('.vadli-tile')) {
+      const r = t.getBoundingClientRect()
+      for (let fy = 0.4; fy <= 0.9; fy += 0.1)
+        for (let fx = 0.4; fx <= 0.9; fx += 0.1) {
+          const x = r.left + r.width * fx
+          const y = r.top + r.height * fy
+          if (x > 8 && y > 70 && x < innerWidth - 8 && y < innerHeight - 8 && document.elementFromPoint(x, y)?.closest('.vadli-tile') === t)
+            return { id: t.dataset.id!, x, y }
+        }
+    }
+    return null
   })
-  return hits
-}
 
-test('no soundtrack, no music control', async ({ page }) => {
+test('one menu button holds the controls; the menu is closed until you open it', async ({ page }) => {
   await page.goto('/')
   await page.locator(tile).first().waitFor()
-  await expect(musicBtn(page)).toHaveCount(0)
+  await expect(menuBtn(page)).toBeVisible()
+  await expect(menuBtn(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(menuPanel(page)).toBeHidden()
+  // the old loose buttons are gone from the screen
+  await expect(page.getByRole('button', { name: 'Contact sheet' })).toBeHidden()
+  await menuBtn(page).click()
+  await expect(menuBtn(page)).toHaveAttribute('aria-expanded', 'true')
+  await expect(menuPanel(page)).toBeVisible()
+  for (const name of ['Cloud', 'Contact sheet', 'Select photos'])
+    await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeVisible()
+  await expect(page.locator('.vadli-sel')).toBeHidden() // no picks yet, so no picks actions
+  await expect(page.locator('.vadli-menu-music')).toBeHidden() // no soundtrack configured
 })
 
-test('the player loads only when first opened, with Apple\'s embed address and autoplay permissions', async ({ page }) => {
-  const hits = await fakeApple(page)
-  await page.goto(`/?soundtrack=${encodeURIComponent(PLAYLIST + '?utm_source=x')}`)
-  await page.locator(tile).first().waitFor()
-  await expect(musicBtn(page)).toHaveText('♪ Music')
-  await expect(musicBtn(page)).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.locator('.vadli-music-frame')).toHaveCount(0) // not loaded yet
-  expect(hits.n).toBe(0)
-
-  await musicBtn(page).click()
-  await expect(musicBtn(page)).toHaveAttribute('aria-expanded', 'true')
-  const frame = page.locator('.vadli-music-frame')
-  await expect(frame).toHaveCount(1)
-  await expect(frame).toHaveAttribute('src', EMBED) // tracking params dropped
-  expect(await frame.getAttribute('allow')).toContain('autoplay')
-  expect(await frame.getAttribute('allow')).toContain('encrypted-media')
-  expect(await frame.getAttribute('sandbox')).toContain('allow-scripts')
-  await expect(musicPanel(page)).toBeVisible()
-  await expect.poll(() => hits.n).toBe(1)
-  const h = (await musicPanel(page).boundingBox())!.height
-  expect(h).toBeGreaterThan(300) // the tall playlist player
-})
-
-test('collapsing hides the player without unloading it, so the music keeps playing', async ({ page }) => {
-  const hits = await fakeApple(page)
-  await page.goto(`/?soundtrack=${encodeURIComponent(PLAYLIST)}`)
-  await page.locator(tile).first().waitFor()
-  await musicBtn(page).click()
-  await page.locator('.vadli-music-frame').evaluate((f) => ((f as unknown as { __mark: string }).__mark = 'same node'))
-  await expect.poll(() => hits.n).toBe(1)
-  await musicBtn(page).click() // collapse
-  await expect(musicPanel(page)).toBeHidden()
-  await musicBtn(page).click() // reopen
-  await expect(musicPanel(page)).toBeVisible()
-  expect(await page.locator('.vadli-music-frame').evaluate((f) => (f as unknown as { __mark: string }).__mark)).toBe('same node')
-  await page.waitForTimeout(300)
-  expect(hits.n).toBe(1) // never reloaded
-})
-
-test('expanding a photo tucks the player away (still loaded) and it comes back after', async ({ page }) => {
-  const hits = await fakeApple(page)
-  await page.goto(`/?soundtrack=${encodeURIComponent(PLAYLIST)}`)
-  await page.locator(tile).first().waitFor()
-  await musicBtn(page).click()
-  await expect(musicPanel(page)).toBeVisible()
-  const id = await page.locator(tile).first().evaluate((e) => (e as HTMLElement).dataset.id!)
-  const click = () => page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
-  await click()
-  if (!(await page.locator('.vadli-tile.is-open').count())) await click()
-  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
-  await expect(musicPanel(page)).toBeHidden()
-  await expect(musicBtn(page)).toBeHidden()
-  await expect(page.locator('.vadli-music-frame')).toHaveCount(1) // still there, so the music isn't cut off
-  await page.keyboard.press('Escape')
-  await expect(musicBtn(page)).toBeVisible()
-  await expect(musicPanel(page)).toBeVisible() // it was open before, so it is open again
-  expect(hits.n).toBe(1)
-})
-
-test('a link that is not Apple Music is refused: no control, and onError says why', async ({ page }) => {
-  const warnings: string[] = []
-  page.on('console', (m) => m.type() === 'warning' && warnings.push(m.text()))
-  await page.goto(`/?soundtrack=${encodeURIComponent('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')}`)
-  await page.locator(tile).first().waitFor()
-  await expect(musicBtn(page)).toHaveCount(0)
-  await expect.poll(() => warnings.some((w) => w.includes('Apple Music link'))).toBe(true)
-})
-
-test('top-left stack: count, music button and player sit one under the other, clear of the mode switch, at phone width', async ({ page }) => {
-  await fakeApple(page)
-  await page.setViewportSize({ width: 360, height: 700 })
-  await page.goto(`/?soundtrack=${encodeURIComponent(PLAYLIST)}`)
-  await page.locator(tile).first().waitFor()
-  await musicBtn(page).click()
-  await expect(musicPanel(page)).toBeVisible()
-  const count = (await page.locator('.vadli-count').boundingBox())!
-  const btn = (await musicBtn(page).boundingBox())!
-  const panel = (await musicPanel(page).boundingBox())!
-  const modes = (await page.locator('.vadli-modes').boundingBox())!
-  expect(btn.y).toBeGreaterThanOrEqual(count.y + count.height) // button under the count
-  expect(panel.y).toBeGreaterThanOrEqual(btn.y + btn.height) // player under the button
-  expect(panel.x).toBeGreaterThanOrEqual(0)
-  expect(panel.x + panel.width).toBeLessThanOrEqual(360) // fits the phone
-  expect(btn.x + btn.width).toBeLessThanOrEqual(modes.x + 1) // not under Cloud / Contact sheet
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-})
-
-test('with the music player open the cloud is still clickable around it', async ({ page }) => {
-  await fakeApple(page)
-  await page.goto(`/?soundtrack=${encodeURIComponent(PLAYLIST)}&speed=0`)
-  await page.locator(tile).first().waitFor()
-  await musicBtn(page).click()
-  // the corner stack lets clicks through everywhere except its own controls
-  const pe = await page.locator('.vadli-corner').evaluate((e) => getComputedStyle(e).pointerEvents)
-  expect(pe).toBe('none')
-  expect(await musicPanel(page).evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('auto')
-})
-
-test('on a desktop the expanded photo also has the selection circle, and clicking it selects', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 })
+test('the menu closes with Escape, by tapping outside it (without opening what you tapped), and when you choose a view', async ({ page }) => {
   await page.goto('/?speed=0')
   await page.locator(tile).first().waitFor()
-  const id = await page.evaluate(() => {
-    const tiles = [...document.querySelectorAll<HTMLElement>('.vadli-tile')]
-    return tiles.reduce((a, b) => (Number(getComputedStyle(b).zIndex) >= Number(getComputedStyle(a).zIndex) ? b : a)).dataset.id!
+  await menuBtn(page).click()
+  await closeMenuWithEscape(page)
+  await expect(menuPanel(page)).toBeHidden()
+
+  const spot = (await freeTilePoint(page))!
+  await menuBtn(page).click()
+  await page.mouse.click(spot.x, spot.y) // an outside tap lands on the scrim, not on the photo under it
+  await expect(menuPanel(page)).toBeHidden()
+  await expect(page.locator('.vadli-tile.is-open, .vadli-tile.is-raised')).toHaveCount(0)
+
+  await pick(page, 'Contact sheet')
+  await expect(menuPanel(page)).toBeHidden()
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--sheet/)
+  await pick(page, 'Cloud')
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--grid/)
+})
+
+test('the menu steps aside while a photo is expanded and comes back after', async ({ page }) => {
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  const id = (await freeTilePoint(page))!.id
+  await menuBtn(page).click()
+  await closeMenuWithEscape(page)
+  await expandTile(page, id)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+  await expect(menuBtn(page)).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(menuBtn(page)).toBeVisible()
+})
+
+test('picks: the button shows how many, and the picks actions live in the menu', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await expect(page.locator('.vadli-menu-badge')).toBeHidden()
+  await tick(page, 2)
+  await expect(page.locator('.vadli-menu-badge')).toHaveText('2')
+  await menuBtn(page).click()
+  await expect(page.locator('.vadli-sel')).toBeVisible()
+  await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (2)')
+  for (const name of ['View picks', 'Share picks', 'Download .zip', 'Clear'])
+    await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeVisible()
+  await pick(page, 'Clear')
+  await expect(page.locator('.vadli-menu-badge')).toBeHidden()
+})
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+
+  test('the app fills exactly the visible screen, the menu fits it, and every item is finger-sized', async ({ page }) => {
+    await page.goto('/')
+    await page.locator(tile).first().waitFor()
+    const dims = await page.evaluate(() => {
+      const r = document.querySelector('.vadli')!.getBoundingClientRect()
+      return { x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, scrollW: document.documentElement.scrollWidth, scrollH: document.documentElement.scrollHeight }
+    })
+    expect([dims.x, dims.y, dims.w, dims.h]).toEqual([0, 0, dims.vw, dims.vh]) // not taller or wider than the screen
+    expect(dims.scrollW).toBeLessThanOrEqual(dims.vw)
+    expect(dims.scrollH).toBeLessThanOrEqual(dims.vh)
+    const btn = (await menuBtn(page).boundingBox())!
+    expect(btn.width).toBeGreaterThanOrEqual(44)
+    expect(btn.height).toBeGreaterThanOrEqual(44)
+    expect(btn.x + btn.width).toBeLessThanOrEqual(dims.vw)
+    expect(btn.y).toBeGreaterThanOrEqual(0)
+    await menuBtn(page).tap()
+    const panel = (await menuPanel(page).boundingBox())!
+    expect(panel.x).toBeGreaterThanOrEqual(0)
+    expect(panel.x + panel.width).toBeLessThanOrEqual(dims.vw)
+    expect(panel.y + panel.height).toBeLessThanOrEqual(dims.vh)
+    for (const b of await menuPanel(page).getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   })
-  await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
-  const circle = page.locator('.vadli-tile.is-open .vadli-check')
-  await expect(circle).toBeVisible()
-  await page.waitForTimeout(450)
-  await circle.click()
-  await expect(page.locator('.vadli-tile.is-open')).toHaveAttribute('class', /is-selected/)
-  await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (1)')
+
+  test('with many picks the menu scrolls inside the screen instead of running off it', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 420 }) // a short screen
+    await page.goto('/')
+    await page.locator(tile).first().waitFor()
+    await tick(page, 3)
+    await menuBtn(page).tap()
+    const panel = (await menuPanel(page).boundingBox())!
+    expect(panel.y + panel.height).toBeLessThanOrEqual(420)
+    expect(await menuPanel(page).evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true) // it scrolls
+  })
+
+  test('on the smallest iPhone width the count and the menu button do not collide', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.goto('/')
+    await page.locator(tile).first().waitFor()
+    const c = (await countEl(page).boundingBox())!
+    const m = (await menuBtn(page).boundingBox())!
+    expect(c.x + c.width).toBeLessThanOrEqual(m.x)
+  })
+})
+
+// ---- Select mode
+
+test('Select photos: taps toggle photos instead of opening them, until Done', async ({ page }) => {
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Select photos')
+  await expect(menuPanel(page)).toBeHidden() // the menu gets out of the way
+  await expect(page.locator('.vadli-selectpill')).toBeVisible()
+  await expect(page.locator('.vadli-selectpill')).toContainText('Tap photos to select')
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--selecting/)
+  const spot = (await freeTilePoint(page))!
+  await page.mouse.click(spot.x, spot.y) // tap the photo itself, not its badge
+  await expect(page.locator(`[data-id="${spot.id}"]`)).toHaveClass(/is-selected/)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0) // it selected; it did not open
+  await page.mouse.click(spot.x, spot.y)
+  await expect(page.locator(`[data-id="${spot.id}"]`)).not.toHaveClass(/is-selected/) // tap again unselects
+  await page.mouse.click(spot.x, spot.y)
+  await expect(page.locator('.vadli-menu-badge')).toHaveText('1')
+  await page.locator('.vadli-selectpill').getByRole('button', { name: 'Done' }).click()
+  await expect(page.locator('.vadli-selectpill')).toBeHidden()
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--selecting/)
+  await expect(page.locator(`[data-id="${spot.id}"]`)).toHaveClass(/is-selected/) // the pick stays
+  await page.mouse.click(spot.x, spot.y) // back to normal: a tap opens it
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+})
+
+test('Select mode also works in the contact sheet, and Escape leaves it', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  await pick(page, 'Select photos')
+  await page.locator(tile).nth(3).click({ position: { x: 40, y: 40 } })
+  await expect(page.locator('.vadli-tile.is-selected')).toHaveCount(1)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.vadli-selectpill')).toBeHidden()
+})
+
+test('a finger tap works in Select mode on a phone', async ({ browser }) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  const page = await ctx.newPage()
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await menuBtn(page).tap()
+  await page.locator('.vadli-menu').getByRole('button', { name: 'Select photos', exact: true }).tap()
+  const spot = (await freeTilePoint(page))!
+  await page.touchscreen.tap(spot.x, spot.y)
+  await expect(page.locator(`[data-id="${spot.id}"]`)).toHaveClass(/is-selected/)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  await ctx.close()
+})
+
+// ---- music: one tap plays; nothing else appears on screen
+
+/** A tiny real WAV (8kHz, mono, 8-bit) so the browser genuinely plays and finishes it. */
+function wav(seconds: number): Buffer {
+  const rate = 8000
+  const n = Math.round(rate * seconds)
+  const b = Buffer.alloc(44 + n)
+  b.write('RIFF', 0)
+  b.writeUInt32LE(36 + n, 4)
+  b.write('WAVEfmt ', 8)
+  b.writeUInt32LE(16, 16)
+  b.writeUInt16LE(1, 20)
+  b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(rate, 24)
+  b.writeUInt32LE(rate, 28)
+  b.writeUInt16LE(1, 32)
+  b.writeUInt16LE(8, 34)
+  b.write('data', 36)
+  b.writeUInt32LE(n, 40)
+  for (let i = 0; i < n; i++) b[44 + i] = 128 + Math.round(30 * Math.sin((2 * Math.PI * 440 * i) / rate))
+  return b
+}
+
+const TRACKS = [
+  { title: 'Alpha', artist: 'A. Band', preview: `${ORIGIN}/__audio/1.wav`, artwork: 'https://example.com/a.jpg' },
+  { title: 'Bravo', artist: 'B. Band', preview: `${ORIGIN}/__audio/2.wav` },
+  { title: 'Charlie', artist: 'C. Band', preview: `${ORIGIN}/__audio/3.wav` },
+]
+
+/** Stand-ins for the track list and the audio files. `seconds` = how long each track lasts; `broken` = track numbers that 404. */
+async function fakeMusic(page: import('@playwright/test').Page, opts: { seconds?: number; broken?: number[]; tracks?: unknown } = {}) {
+  await page.route((u) => u.pathname === '/__soundtrack', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(opts.tracks ?? TRACKS) }))
+  await page.route('**/__audio/*.wav', (r) => {
+    const n = Number(/(\d+)\.wav/.exec(r.request().url())![1])
+    return opts.broken?.includes(n)
+      ? r.fulfill({ status: 404, body: 'no' })
+      : r.fulfill({ contentType: 'audio/wav', body: wav(opts.seconds ?? 5) })
+  })
+}
+const nowPlaying = (page: import('@playwright/test').Page) => page.locator('.vadli-music-now')
+// The track-list route matches on the path only: a glob like **/__soundtrack would also match the page's own URL
+// (which ends in ?...soundtrack=/__soundtrack) and answer the page itself with the list.
+const SOUNDTRACK_URL = '/?speed=0&soundtrack=/__soundtrack'
+
+test('no soundtrack, no music items in the menu', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await menuBtn(page).click()
+  await expect(page.locator('.vadli-menu-music')).toBeHidden()
+})
+
+test('one tap on Play music starts it, with no player on screen, and the menu gets out of the way', async ({ page }) => {
+  await fakeMusic(page)
+  await page.goto(SOUNDTRACK_URL)
+  await page.locator(tile).first().waitFor()
+  await menuBtn(page).click()
+  const play = menuPanel(page).getByRole('button', { name: '♪ Play music' })
+  await expect(play).toBeVisible()
+  await play.click()
+  await expect(menuPanel(page)).toBeHidden() // it does not stay open over the photos
+  await expect(menuBtn(page)).toHaveClass(/is-playing/)
+  await expect(page.locator('iframe')).toHaveCount(0) // no Apple player, nothing extra on screen
+  await menuBtn(page).click()
+  await expect(menuPanel(page).getByRole('button', { name: '♪ Pause music' })).toBeVisible()
+  const now = (await nowPlaying(page).textContent())!
+  expect(TRACKS.some((t) => now === `${t.title} — ${t.artist}`)).toBe(true)
+})
+
+test('Pause stops it, Next track moves on, and the lock-screen "now playing" is filled in', async ({ page }) => {
+  await fakeMusic(page)
+  await page.goto(SOUNDTRACK_URL)
+  await page.locator(tile).first().waitFor()
+  await pick(page, '♪ Play music')
+  await expect(menuBtn(page)).toHaveClass(/is-playing/)
+  const meta = await page.evaluate(() => ({ title: navigator.mediaSession.metadata?.title, state: navigator.mediaSession.playbackState }))
+  expect(TRACKS.map((t) => t.title)).toContain(meta.title)
+  expect(meta.state).toBe('playing')
+
+  await menuBtn(page).click()
+  const first = await nowPlaying(page).textContent()
+  await menuPanel(page).getByRole('button', { name: 'Next track ›' }).click()
+  await expect.poll(() => nowPlaying(page).textContent()).not.toBe(first)
+  await expect(menuPanel(page)).toBeVisible() // Next keeps the menu open, so you can skip a few
+
+  await pick(page, '♪ Pause music')
+  await expect(menuBtn(page)).not.toHaveClass(/is-playing/)
+  await menuBtn(page).click()
+  await expect(menuPanel(page).getByRole('button', { name: '♪ Play music' })).toBeVisible()
+})
+
+test('it moves to the next track by itself when one ends', async ({ page }) => {
+  await fakeMusic(page, { seconds: 0.4 })
+  await page.goto(SOUNDTRACK_URL)
+  await page.locator(tile).first().waitFor()
+  await pick(page, '♪ Play music')
+  await menuBtn(page).click()
+  const seen = new Set<string>()
+  await expect
+    .poll(async () => {
+      seen.add((await nowPlaying(page).textContent()) ?? '')
+      return seen.size
+    }, { timeout: 8000 })
+    .toBeGreaterThanOrEqual(3) // several tracks went by with no further taps
+  await expect(menuBtn(page)).toHaveClass(/is-playing/)
+})
+
+test('a track that will not load is skipped', async ({ page }) => {
+  await fakeMusic(page, { broken: [1, 2] }) // only Charlie plays
+  await page.goto(SOUNDTRACK_URL)
+  await page.locator(tile).first().waitFor()
+  await pick(page, '♪ Play music')
+  await expect(menuBtn(page)).toHaveClass(/is-playing/, { timeout: 8000 })
+  await menuBtn(page).click()
+  await expect(nowPlaying(page)).toHaveText('Charlie — C. Band')
+})
+
+test('when nothing will play it says so and offers a retry', async ({ page }) => {
+  await fakeMusic(page, { broken: [1, 2, 3] })
+  await page.goto(SOUNDTRACK_URL)
+  await page.locator(tile).first().waitFor()
+  await pick(page, '♪ Play music')
+  await menuBtn(page).click()
+  await expect(menuPanel(page).getByRole('button', { name: /Couldn.t play/ })).toBeVisible({ timeout: 10_000 })
+  await expect(menuBtn(page)).not.toHaveClass(/is-playing/)
+})
+
+test('the music keeps playing while a photo is expanded', async ({ page }) => {
+  await fakeMusic(page)
+  await page.goto(SOUNDTRACK_URL)
+  await page.locator(tile).first().waitFor()
+  await pick(page, '♪ Play music')
+  await expect(menuBtn(page)).toHaveClass(/is-playing/)
+  const id = (await freeTilePoint(page))!.id
+  await expandTile(page, id)
+  await expect(menuBtn(page)).toBeHidden()
+  await expect(menuBtn(page)).toHaveClass(/is-playing/) // hidden, still playing
+  await page.keyboard.press('Escape')
+  await expect(menuBtn(page)).toBeVisible()
+  await expect(menuBtn(page)).toHaveClass(/is-playing/)
+})
+
+test('a soundtrack list that cannot be loaded just hides the music (and says why)', async ({ page }) => {
+  const warnings: string[] = []
+  page.on('console', (m) => m.type() === 'warning' && warnings.push(m.text()))
+  await page.route((u) => u.pathname === '/__soundtrack', (r) => r.fulfill({ status: 404, body: 'nope' }))
+  await page.goto(SOUNDTRACK_URL)
+  await page.locator(tile).first().waitFor()
+  await menuBtn(page).click()
+  await expect(page.locator('.vadli-menu-music')).toBeHidden()
+  await expect.poll(() => warnings.some((w) => w.includes('soundtrack could not be loaded'))).toBe(true)
+})
+
+test('only playable (https or local) audio links are accepted from the list', async ({ page }) => {
+  await fakeMusic(page, { tracks: [{ title: 'Bad', artist: 'x', preview: 'javascript:alert(1)' }, { title: 'AlsoBad', artist: 'x', preview: 'http://evil.example/a.m4a' }] })
+  const warnings: string[] = []
+  page.on('console', (m) => m.type() === 'warning' && warnings.push(m.text()))
+  await page.goto(SOUNDTRACK_URL)
+  await page.locator(tile).first().waitFor()
+  await menuBtn(page).click()
+  await expect(page.locator('.vadli-menu-music')).toBeHidden() // nothing playable, so no music row
+  await expect.poll(() => warnings.some((w) => w.includes('no playable tracks'))).toBe(true)
+})
+
+test('the menu links to the full playlist in Apple Music (and refuses a link that is not Apple Music)', async ({ page }) => {
+  await fakeMusic(page)
+  await page.goto(`${SOUNDTRACK_URL}&soundtracklink=${encodeURIComponent('https://music.apple.com/us/playlist/x/pl.u-1?utm_source=a')}`)
+  await page.locator(tile).first().waitFor()
+  await menuBtn(page).click()
+  const link = menuPanel(page).getByRole('link', { name: /full playlist in Apple Music/ })
+  await expect(link).toBeVisible()
+  await expect(link).toHaveAttribute('href', 'https://music.apple.com/us/playlist/x/pl.u-1')
+  await expect(link).toHaveAttribute('target', '_blank')
+  const lb = (await link.boundingBox())!
+  const pb = (await menuPanel(page).boundingBox())!
+  expect(lb.x + lb.width).toBeLessThanOrEqual(pb.x + pb.width) // the link row stays inside the menu
+  expect(await link.getAttribute('rel')).toContain('noopener')
+
+  const warnings: string[] = []
+  const p2 = await page.context().newPage()
+  p2.on('console', (m) => m.type() === 'warning' && warnings.push(m.text()))
+  await fakeMusic(p2)
+  await p2.goto(`${SOUNDTRACK_URL}&soundtracklink=${encodeURIComponent('https://evil.example/us/playlist/x/pl.u-1')}`)
+  await p2.locator(tile).first().waitFor()
+  await p2.locator('.vadli-menu-btn').click()
+  await expect(p2.getByRole('link', { name: /full playlist/ })).toHaveCount(0)
+  await expect.poll(() => warnings.some((w) => w.includes('Apple Music link'))).toBe(true)
 })

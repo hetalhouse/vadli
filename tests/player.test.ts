@@ -4,11 +4,19 @@ import { createPlayer, type AudioLike, type SoundtrackTrack } from '../src/playe
 type Ev = 'ended' | 'error' | 'playing' | 'pause' | 'play'
 
 /** A fake <audio>: records what was asked of it and lets a test fire its events. */
-function fakeAudio(opts: { playRejects?: (src: string) => boolean } = {}) {
+function fakeAudio(opts: { playRejects?: (src: string) => boolean; slowLoad?: boolean } = {}) {
   const handlers = new Map<Ev, Set<() => void>>()
+  let srcValue = ''
   const log: string[] = []
-  const a: AudioLike & { fire(e: Ev): void; log: string[] } = {
-    src: '',
+  const a: AudioLike & { fire(e: Ev): void; log: string[]; finishLoading?: () => void; cancelPending?: () => void } = {
+    get src() {
+      return srcValue
+    },
+    set src(v: string) {
+      srcValue = v
+      a.cancelPending?.()
+      a.cancelPending = undefined
+    },
     paused: true,
     log,
     async play() {
@@ -16,6 +24,14 @@ function fakeAudio(opts: { playRejects?: (src: string) => boolean } = {}) {
       if (opts.playRejects?.(a.src)) throw new Error('NotSupported')
       a.paused = false
       a.fire('play')
+      if (opts.slowLoad) {
+        // like a real element: play() is pending until the data arrives, and a new load cancels it
+        const mine = a.src
+        await new Promise<void>((resolve, reject) => {
+          a.finishLoading = () => (a.src === mine ? resolve() : reject(Object.assign(new Error('interrupted by a new load request'), { name: 'AbortError' })))
+          a.cancelPending = () => reject(Object.assign(new Error('interrupted by a new load request'), { name: 'AbortError' }))
+        })
+      }
       a.fire('playing')
     },
     pause() {
@@ -166,5 +182,29 @@ describe('createPlayer', () => {
     p.destroy()
     expect(audio.paused).toBe(true)
     expect(audio.src).toBe('')
+  })
+
+  it('Next tapped while a track is still loading moves on cleanly (the cut-short play() is not a failure)', async () => {
+    const audio = fakeAudio({ slowLoad: true })
+    const p = createPlayer(tracks, { audio, shuffle: false, maxFailures: 2 })
+    p.toggle() // t0: play() pending (still loading)
+    p.next() // cuts it short -> t1
+    p.next() // -> t2, while t1 is still loading
+    await flush()
+    await flush()
+    expect(p.state.failed).toBe(false)
+    expect(p.state.track?.title).toBe('t2') // landed where it was sent, not skipped past it
+    expect(audio.log.filter((l) => l.startsWith('play'))).toHaveLength(3) // one play() per tap: no cascade of retries
+    audio.finishLoading?.()
+    await flush()
+    expect(p.state).toMatchObject({ playing: true, failed: false, track: { title: 't2' } })
+  })
+
+  it('a pending play() that was superseded does not count even if it fails for another reason', async () => {
+    const audio = fakeAudio({ slowLoad: true, playRejects: (s) => s === 'p0' })
+    const p = createPlayer(tracks, { audio, shuffle: false, maxFailures: 1 })
+    p.toggle() // p0 rejects (a real failure) -> counts, but maxFailures 1 would stop it...
+    await flush()
+    expect(p.state.failed).toBe(true)
   })
 })

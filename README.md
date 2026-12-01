@@ -51,11 +51,11 @@ Private folders are not supported yet (see Roadmap).
 | `maxScale` | `3` | Ceiling for `'auto'`. |
 | `background` | | Image behind the cloud: a Drive file id or an image URL. A file from your folders is removed from the cloud so it isn't shown twice. |
 | `backgroundDim` | `0.55` | 0–1 darkening over the background so tiles stay readable. |
-| `view` | `'cloud'` | `'cloud'` (drifting) or `'sheet'` (the contact sheet). Visitors switch with the buttons top-right; `?…#v=sheet` opens a link straight into the sheet. |
+| `view` | `'cloud'` | `'cloud'` (drifting) or `'sheet'` (the contact sheet). Visitors switch from the ☰ menu; `?…#v=sheet` opens a link straight into the sheet. |
 | `imageConcurrency` / `imageRetries` / `imageRetryDelay` | `6` / `3` / `1500` | Thumbnail loading: most at once, extra tries per image, first retry delay in ms (doubles). See below. |
 | `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
-| `soundtrack` / `soundtrackLabel` | | An Apple Music link (playlist, album, station or song) as the site's soundtrack, and the label on its button (default "Music"). See below. |
+| `soundtrack` / `soundtrackLink` / `soundtrackLabel` | | Music for the site: a list of tracks (or the URL of a JSON file of them) played from **Play music** in the menu; an Apple Music link for "Open the full playlist"; and the word used in the menu (default "music"). See below. |
 | `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
@@ -152,23 +152,51 @@ Need to know: previews fetch the photo from Google's servers, so it must stay sh
 chat apps cache previews (they won't update if you swap the photo). Picks links (`#s=…`) and the contact-sheet view
 link don't carry a preview image.
 
-## Soundtrack (Apple Music)
+## The menu and Select mode
+
+Everything that isn't a photo lives behind one **☰** button (top-right; 44px, so it is easy to hit on a phone):
+
+- **View:** Cloud or Contact sheet.
+- **Select photos:** turns on Select mode. Every preview shows its circle, and **a tap toggles the photo instead of
+  opening it**; a "Tap photos to select · Done" pill sits top-left until you finish (Done, Escape, or the menu item).
+- **Music:** Play / Pause, Next track, what's playing, and a link to the full playlist (see below).
+- **Picks:** once you have picks: View picks, Share picks, Download .zip, Clear (and Save to my picks on a shared link).
+
+The button shows how many photos you have picked, and a ♪ while music plays. The menu closes when you pick a view or
+start the music, on Escape, or when you tap anywhere outside it (that tap only closes the menu). It steps aside
+while a photo is expanded (the music keeps playing). The layout fills exactly the visible screen on a phone and keeps
+clear of the notch and home bar (`viewport-fit=cover` + `env(safe-area-inset-*)`; the demo page shows how).
+
+## Soundtrack
 
 ```ts
-createVadli(el, { apiKey, folders, soundtrack: 'https://music.apple.com/us/playlist/<name>/pl.u-…' })
+createVadli(el, {
+  apiKey, folders,
+  soundtrack: './soundtrack.json',                  // or an array of tracks
+  soundtrackLink: 'https://music.apple.com/us/playlist/<name>/pl.u-…', // optional
+})
 ```
 
-Adds a small **♪ Music** button top-left. It opens Apple's own player docked under it (the player is not loaded
-until someone first opens it, so visitors who never press it don't load Apple's embed at all). Collapsing it hides
-the player but keeps it loaded, so the music keeps playing; it tucks away while a photo is expanded and returns after.
+**Play music** in the menu starts the music with **one tap and nothing else on screen** (no embedded player to dismiss).
+It moves through the tracks by itself, shuffled, skips any that fail to load, and shows what's playing in the menu
+and on the phone's lock screen / headset controls (Media Session). A track is
+`{ "title": "…", "artist": "…", "artwork": "https://…", "preview": "https://….m4a" }`; only https (or local) audio links
+are accepted.
 
-- **The visitor presses play.** Browsers don't let a page start music by itself, so a soundtrack can never autoplay.
-- **Full tracks vs previews.** Someone signed in to Apple Music (with a subscription) hears full tracks; everyone else
-  hears 30-second previews. That is Apple's rule for embedded players, not something Vadli can change.
-- **The link must be public** ("Share Playlist" in Apple Music gives one). Only `https://music.apple.com/…` links are
-  accepted (`appleMusicEmbed()` turns it into the `embed.music.apple.com` address and keeps nothing else from the
-  link); anything else is refused and reported through `onError`.
-- The demo reads `VITE_SOUNDTRACK` (a repo variable in the deploy workflow) or `?soundtrack=<link>`.
+**Make the list from an Apple Music playlist:**
+
+```bash
+npm run build
+node scripts/build-soundtrack.mjs --playlist https://music.apple.com/us/playlist/<name>/pl.u-… --out demo-dist/soundtrack.json
+```
+
+It reads the (public) playlist page for its songs and asks Apple's public iTunes Lookup service for each song's
+**30-second preview**, so the soundtrack is those previews back to back, not whole songs. That is what Apple lets a web
+page play without a login; whole songs need Apple Music (MusicKit with a developer token and each listener's sign-in),
+so the menu offers **Open the full playlist in Apple Music** instead. The demo's deploy workflow runs this daily
+(`VITE_SOUNDTRACK` repo variable = the playlist link); if it fails the menu simply has no Play music.
+
+The visitor has to tap Play: browsers never let a page start sound by itself.
 
 ## Videos
 

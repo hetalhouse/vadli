@@ -49,6 +49,14 @@ jobs:
         env:
           VITE_DRIVE_API_KEY: ${{ vars.VITE_DRIVE_API_KEY }}
           VITE_DRIVE_FOLDERS: ${{ vars.VITE_DRIVE_FOLDERS }}
+      # The soundtrack: turn the Apple Music playlist into a list of 30-second previews the menu can play. Not fatal:
+      # without it the menu just has no "Play music".
+      - name: Generate soundtrack
+        if: ${{ vars.VITE_SOUNDTRACK != '' }}
+        continue-on-error: true
+        run: node scripts/build-soundtrack.mjs --out demo-dist/soundtrack.json
+        env:
+          VITE_SOUNDTRACK: ${{ vars.VITE_SOUNDTRACK }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: demo-dist

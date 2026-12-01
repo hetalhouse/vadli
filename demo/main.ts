@@ -9,8 +9,12 @@ const background = new URLSearchParams(location.search).get('bg') || (import.met
 
 /** No Drive key/folders configured: generated tiles so the cloud still runs. */
 const flaky = location.search.includes('flaky')
-// The site's soundtrack: an Apple Music link (VITE_SOUNDTRACK at build time; `?soundtrack=<link>` to try one).
-const soundtrack = new URLSearchParams(location.search).get('soundtrack') || (import.meta.env.VITE_SOUNDTRACK as string | undefined) || undefined
+// The soundtrack: VITE_SOUNDTRACK = a public Apple Music playlist link. The deploy turns it into soundtrack.json (30-second
+// previews, via scripts/build-soundtrack.mjs); the menu's "Play music" plays that and links to the full playlist.
+// `?soundtrack=<url of a tracks json>` and `?soundtracklink=<link>` override them (the e2e tests use these).
+const soundtrackLink = new URLSearchParams(location.search).get('soundtracklink') || (import.meta.env.VITE_SOUNDTRACK as string | undefined) || undefined
+const soundtrackParam = new URLSearchParams(location.search).get('soundtrack')
+const soundtrack = soundtrackParam || (soundtrackLink ? new URL('soundtrack.json', document.baseURI).href : undefined)
 // Deployed builds link to a generated share page per photo, so pasted links show the picture.
 // `?sharepages` turns that on locally (the e2e tests use it).
 const sharePages = import.meta.env.VITE_SHARE_PAGES === '1' || location.search.includes('sharepages')
@@ -42,6 +46,7 @@ function sample(n: number): VadliItem[] {
 createVadli(document.getElementById('app')!, {
   background,
   ...(soundtrack ? { soundtrack } : {}),
+  ...(soundtrackLink ? { soundtrackLink } : {}),
   onError: (e) => console.warn('[vadli]', e.message),
   ...(sharePages
     ? { shareLink: (item: VadliItem) => buildSharePage(location.origin + location.pathname.replace(/[^/]*$/, ''), { file: item.id, folders }) }
