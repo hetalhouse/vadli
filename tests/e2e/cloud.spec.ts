@@ -804,34 +804,31 @@ const badgeBox = (page: import('@playwright/test').Page, nth = 0) => badge(page,
 test.describe('touch screens', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } })
 
-  test('no selection badge on drifting previews until one is in focus or picked', async ({ page }) => {
+  test('every drifting preview shows a small selection badge, and a finger tap on it selects without expanding', async ({ page }) => {
     await page.goto('/?speed=0')
     await page.locator(tile).first().waitFor()
-    // none of the 48 badges is visible
-    const visible = await page.locator('.vadli-tile .vadli-check').evaluateAll((els) =>
-      els.filter((e) => getComputedStyle(e).opacity !== '0').length,
-    )
-    expect(visible).toBe(0)
-    // lifting a covered preview (the "in focus" state) shows its badge
-    const lifted = await page.evaluate(() => {
-      const tiles = [...document.querySelectorAll<HTMLElement>('.vadli-tile')]
-      const z = (e: HTMLElement) => Number(getComputedStyle(e).zIndex)
-      for (const a of tiles) {
-        const ra = a.getBoundingClientRect()
-        for (const b of tiles) {
-          if (a === b || z(b) <= z(a)) continue
-          const rb = b.getBoundingClientRect()
-          const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left)
-          const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top)
-          if (w > 0 && h > 0 && (w * h) / (ra.width * ra.height) > 0.15) return a.dataset.id!
-        }
+    // the badges are visible (not hidden until a preview is lifted) and small
+    const info = await page.locator('.vadli-tile .vadli-check').evaluateAll((els) => ({
+      visible: els.filter((e) => Number(getComputedStyle(e).opacity) > 0.5).length,
+      widest: Math.max(...els.map((e) => e.getBoundingClientRect().width)),
+    }))
+    expect(info.visible).toBe(48)
+    expect(info.widest).toBeLessThanOrEqual(20.5)
+    // a real touch tap on a badge that is actually on top (not covered by another tile)
+    const spot = await page.evaluate(() => {
+      for (const c of document.querySelectorAll<HTMLElement>('.vadli-check')) {
+        const r = c.getBoundingClientRect()
+        const x = r.left + r.width / 2
+        const y = r.top + r.height / 2
+        if (x > 0 && y > 60 && x < innerWidth && y < innerHeight - 60 && document.elementFromPoint(x, y) === c) return { id: c.closest<HTMLElement>('.vadli-tile')!.dataset.id!, x, y }
       }
       return null
     })
-    expect(lifted, 'no covered tile found').not.toBeNull()
-    await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), lifted)
-    await expect(page.locator(`[data-id="${lifted}"]`)).toHaveClass(/is-raised/)
-    await expect(page.locator(`[data-id="${lifted}"] .vadli-check`)).toHaveCSS('opacity', '1') // after its short fade-in
+    expect(spot, 'no uncovered badge found').not.toBeNull()
+    await page.touchscreen.tap(spot!.x, spot!.y)
+    await expect(page.locator(`[data-id="${spot!.id}"]`)).toHaveClass(/is-selected/)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0) // it selected, it did not expand
+    await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (1)')
   })
 
   test('a picked preview keeps its badge so you can see it is picked', async ({ page }) => {
@@ -861,7 +858,7 @@ test.describe('touch screens', () => {
     const box = (await badgeBox(page))!
     expect(box.width).toBeLessThanOrEqual(20.5)
     expect(box.width).toBeGreaterThanOrEqual(14)
-    expect(await badge(page).evaluate((e) => getComputedStyle(e).opacity)).toBe('0.85')
+    expect(await badge(page).evaluate((e) => getComputedStyle(e).opacity)).toBe('0.8')
     await badge(page).click() // a real tap selects it, without expanding the photo
     await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (1)')
     await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
