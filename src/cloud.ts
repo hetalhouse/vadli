@@ -3,6 +3,7 @@ import { MAX_SHARED_SELECTION, buildShare, isDriveId, parseShare } from './share
 import { getFile, loadFolders, sizedThumb, thumbUrl } from './drive'
 import { makeZip } from './zip'
 import { createQueue, type LoadResult } from './queue'
+import { appleMusicEmbed } from './soundtrack'
 
 interface Tile {
   el: HTMLElement
@@ -89,7 +90,45 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const countEl = el('div', 'vadli-count')
   countEl.hidden = true
   countEl.setAttribute('role', 'status')
-  root.append(bg, field, modes, countEl, bar, selBar, hint, status)
+  // Soundtrack: a docked "♪ Music" button + Apple's player. The player is only loaded when first opened (the embed
+  // sets cookies and costs a few hundred KB), and stays loaded when collapsed so the music keeps playing.
+  const music = opts.soundtrack ? appleMusicEmbed(opts.soundtrack) : null
+  const musicBtn = el('button', 'vadli-btn vadli-music-btn', `♪ ${opts.soundtrackLabel ?? 'Music'}`)
+  const musicPanel = el('div', 'vadli-music is-collapsed')
+  let musicFrame: HTMLIFrameElement | undefined
+  musicBtn.type = 'button'
+  musicBtn.setAttribute('aria-expanded', 'false')
+  musicPanel.id = `vadli-music-${Math.random().toString(36).slice(2, 8)}`
+  musicBtn.setAttribute('aria-controls', musicPanel.id)
+  musicPanel.style.height = music?.tall ? 'min(450px, 60vh)' : '175px'
+  if (opts.soundtrack && !music) {
+    queueMicrotask(() => opts.onError?.(new Error('soundtrack must be an Apple Music link (https://music.apple.com/…)')))
+  }
+
+  function toggleMusic() {
+    if (!music) return
+    const opening = musicPanel.classList.contains('is-collapsed')
+    if (opening && !musicFrame) {
+      musicFrame = document.createElement('iframe')
+      musicFrame.className = 'vadli-music-frame'
+      musicFrame.title = 'Apple Music player'
+      musicFrame.allow = 'autoplay *; encrypted-media *; fullscreen *; clipboard-write'
+      musicFrame.setAttribute('sandbox', 'allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation')
+      musicFrame.src = music.url
+      musicPanel.append(musicFrame)
+    }
+    musicPanel.classList.toggle('is-collapsed', !opening)
+    musicBtn.classList.toggle('is-on', opening)
+    musicBtn.setAttribute('aria-expanded', String(opening))
+  }
+  musicBtn.addEventListener('click', toggleMusic)
+
+  // Top-left stack: total count, music, and the retry note, one under the other so they never overlap.
+  const corner = el('div', 'vadli-corner')
+  corner.append(countEl)
+  if (music) corner.append(musicBtn, musicPanel)
+  corner.append(hint)
+  root.append(bg, field, modes, corner, bar, selBar, status)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -878,6 +917,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       field.remove()
       bar.remove()
       modes.remove()
+      corner.remove() // removes the player too, which stops the music
       io?.disconnect()
       selBar.remove()
       clearTimeout(selTimer)
