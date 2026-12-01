@@ -795,3 +795,103 @@ test('the expanded bar has no "Open in Drive" button (Select, Share and Close re
   expect(labels).toEqual(['Select', 'Share', 'Close'])
   await expect(page.getByText('Open in Drive')).toHaveCount(0)
 })
+
+// ---- selection badge on touch screens
+
+const badge = (page: import('@playwright/test').Page, nth = 0) => page.locator('.vadli-tile .vadli-check').nth(nth)
+const badgeBox = (page: import('@playwright/test').Page, nth = 0) => badge(page, nth).boundingBox()
+
+test.describe('touch screens', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 780 } })
+
+  test('no selection badge on drifting previews until one is in focus or picked', async ({ page }) => {
+    await page.goto('/?speed=0')
+    await page.locator(tile).first().waitFor()
+    // none of the 48 badges is visible
+    const visible = await page.locator('.vadli-tile .vadli-check').evaluateAll((els) =>
+      els.filter((e) => getComputedStyle(e).opacity !== '0').length,
+    )
+    expect(visible).toBe(0)
+    // lifting a covered preview (the "in focus" state) shows its badge
+    const lifted = await page.evaluate(() => {
+      const tiles = [...document.querySelectorAll<HTMLElement>('.vadli-tile')]
+      const z = (e: HTMLElement) => Number(getComputedStyle(e).zIndex)
+      for (const a of tiles) {
+        const ra = a.getBoundingClientRect()
+        for (const b of tiles) {
+          if (a === b || z(b) <= z(a)) continue
+          const rb = b.getBoundingClientRect()
+          const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left)
+          const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top)
+          if (w > 0 && h > 0 && (w * h) / (ra.width * ra.height) > 0.15) return a.dataset.id!
+        }
+      }
+      return null
+    })
+    expect(lifted, 'no covered tile found').not.toBeNull()
+    await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), lifted)
+    await expect(page.locator(`[data-id="${lifted}"]`)).toHaveClass(/is-raised/)
+    await expect(page.locator(`[data-id="${lifted}"] .vadli-check`)).toHaveCSS('opacity', '1') // after its short fade-in
+  })
+
+  test('a picked preview keeps its badge so you can see it is picked', async ({ page }) => {
+    await page.goto('/?speed=0')
+    await page.locator(tile).first().waitFor()
+    await tick(page, 1)
+    await expect(page.locator('.vadli-tile.is-selected .vadli-check').first()).toHaveCSS('opacity', '1')
+  })
+
+  test('the expanded photo shows no badge (Select lives in the top bar)', async ({ page }) => {
+    await page.goto('/?speed=0')
+    await page.locator(tile).first().waitFor()
+    const id = await page.evaluate(() => {
+      const tiles = [...document.querySelectorAll<HTMLElement>('.vadli-tile')]
+      return tiles.reduce((a, b) => (Number(getComputedStyle(b).zIndex) >= Number(getComputedStyle(a).zIndex) ? b : a)).dataset.id!
+    })
+    await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await expect(page.locator('.vadli-tile.is-open .vadli-check')).toBeHidden()
+  })
+
+  test('in the contact sheet the badge is small (20px or less) but visible and tappable', async ({ page }) => {
+    await page.goto('/')
+    await page.locator(tile).first().waitFor()
+    await page.getByRole('button', { name: 'Contact sheet' }).click()
+    await expect(badge(page)).toBeVisible()
+    const box = (await badgeBox(page))!
+    expect(box.width).toBeLessThanOrEqual(20.5)
+    expect(box.width).toBeGreaterThanOrEqual(14)
+    expect(await badge(page).evaluate((e) => getComputedStyle(e).opacity)).toBe('0.85')
+    await badge(page).click() // a real tap selects it, without expanding the photo
+    await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (1)')
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  })
+})
+
+test('on a desktop the badge still appears on hover, and is sized to the preview (never over 24px)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  // a point that really is on a tile (not under another one), clear of the badge's own corner
+  const spot = await page.evaluate(() => {
+    for (const t of document.querySelectorAll<HTMLElement>('.vadli-tile')) {
+      const r = t.getBoundingClientRect()
+      for (let fy = 0.5; fy <= 0.9; fy += 0.1)
+        for (let fx = 0.5; fx <= 0.9; fx += 0.1) {
+          const x = r.left + r.width * fx
+          const y = r.top + r.height * fy
+          if (x > 0 && y > 60 && x < innerWidth && y < innerHeight - 60 && document.elementFromPoint(x, y)?.closest('.vadli-tile') === t)
+            return { id: t.dataset.id!, x, y }
+        }
+    }
+    return null
+  })
+  expect(spot).not.toBeNull()
+  const check = page.locator(`[data-id="${spot!.id}"] .vadli-check`)
+  await expect(check).toHaveCSS('opacity', '0') // not hovered yet
+  await page.mouse.move(spot!.x, spot!.y)
+  await expect(check).toHaveCSS('opacity', '1')
+  const w = (await check.boundingBox())!.width
+  expect(w).toBeLessThanOrEqual(24.5)
+  expect(w).toBeGreaterThanOrEqual(16)
+})
