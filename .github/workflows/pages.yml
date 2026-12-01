@@ -40,6 +40,7 @@ jobs:
           VITE_DRIVE_API_KEY: ${{ vars.VITE_DRIVE_API_KEY }}
           VITE_DRIVE_FOLDERS: ${{ vars.VITE_DRIVE_FOLDERS }}
           VITE_BACKGROUND: ${{ vars.VITE_BACKGROUND }}
+          VITE_SOUNDTRACK: ${{ vars.VITE_SOUNDTRACK }}
       # One small page per photo so pasted share links unfurl with the picture. Not fatal: without them, links
       # still open the photo (404.html redirects), just with no preview.
       - name: Generate share pages

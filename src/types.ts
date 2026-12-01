@@ -60,6 +60,14 @@ export interface VadliOptions {
   imageRetryDelay?: number
   /** Start in the drifting 'cloud' (default) or the still 'sheet' of every photo. */
   view?: 'cloud' | 'sheet'
+  /**
+   * An Apple Music link (playlist, album, station or song) to use as the site's soundtrack. Adds a docked
+   * "♪ Music" control that opens Apple's own player; the visitor presses play (browsers don't allow music to
+   * start by itself). Anyone signed in to Apple Music hears full tracks, everyone else a 30-second preview.
+   */
+  soundtrack?: string
+  /** Label on the music control. Default "Music". */
+  soundtrackLabel?: string
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
   showCount?: boolean
   /** Let visitors tick photos and view/share/download just their picks. Default true. */

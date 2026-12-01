@@ -129,15 +129,13 @@
 .vadli-img:not([src]), .vadli-tile.is-failed .vadli-img { visibility: hidden; }
 
 .vadli-hint {
-  position: absolute; top: 40px; left: 8px; z-index: 1050; max-width: calc(100% - 200px);
-  padding: 4px 10px; border-radius: 6px; font-size: 12px;
+  max-width: 100%; padding: 4px 10px; border-radius: 6px; font-size: 12px;
   background: rgb(0 0 0 / 0.65); color: var(--vadli-fg); pointer-events: none;
 }
 .vadli-hint[hidden] { display: none; }
 .vadli--open .vadli-hint { display: none; }
 
 .vadli-count {
-  position: absolute; top: 8px; left: 8px; z-index: 1050;
   padding: 4px 10px; border-radius: 6px; font-size: 13px; font-variant-numeric: tabular-nums;
   background: rgb(0 0 0 / 0.55); color: var(--vadli-fg); pointer-events: none;
 }
@@ -146,3 +144,18 @@
 /* a drifting tile lifted by a click, waiting for a second click to expand */
 .vadli-tile.is-raised { outline: 2px solid var(--vadli-accent); outline-offset: -2px; box-shadow: 0 8px 26px rgb(0 0 0 / 0.65); }
 .vadli--grid .vadli-tile.is-raised { outline: none; }
+
+/* top-left stack: count, music, retry note */
+.vadli-corner {
+  position: absolute; top: 8px; left: 8px; z-index: 1050;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  max-width: calc(100% - 16px); pointer-events: none; /* the tiles underneath stay clickable */
+}
+.vadli-music-btn, .vadli-music { pointer-events: auto; }
+.vadli-music-btn { padding: 3px 10px; font-size: 13px; background: rgb(0 0 0 / 0.55); }
+.vadli-music-btn.is-on { background: var(--vadli-accent); color: #0b0d12; border-color: var(--vadli-accent); }
+.vadli-music { width: min(340px, calc(100vw - 16px)); border-radius: 12px; overflow: hidden; background: #1c1c1e; box-shadow: 0 8px 28px rgb(0 0 0 / 0.55); }
+.vadli-music-frame { display: block; width: 100%; height: 100%; border: 0; }
+/* Collapsed (or a photo is expanded): hidden, but the player stays loaded so the music keeps playing. */
+.vadli-music.is-collapsed, .vadli--open .vadli-music { visibility: hidden; height: 0 !important; box-shadow: none; }
+.vadli--open .vadli-music-btn { display: none; }

@@ -55,6 +55,7 @@ Private folders are not supported yet (see Roadmap).
 | `imageConcurrency` / `imageRetries` / `imageRetryDelay` | `6` / `3` / `1500` | Thumbnail loading: most at once, extra tries per image, first retry delay in ms (doubles). See below. |
 | `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
+| `soundtrack` / `soundtrackLabel` | | An Apple Music link (playlist, album, station or song) as the site's soundtrack, and the label on its button (default "Music"). See below. |
 | `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
@@ -150,6 +151,24 @@ pages. Until a new photo has its page, its link (`404.html` handles it) still op
 Need to know: previews fetch the photo from Google's servers, so it must stay shared "Anyone with the link", and
 chat apps cache previews (they won't update if you swap the photo). Picks links (`#s=…`) and the contact-sheet view
 link don't carry a preview image.
+
+## Soundtrack (Apple Music)
+
+```ts
+createVadli(el, { apiKey, folders, soundtrack: 'https://music.apple.com/us/playlist/<name>/pl.u-…' })
+```
+
+Adds a small **♪ Music** button top-left. It opens Apple's own player docked under it (the player is not loaded
+until someone first opens it, so visitors who never press it don't load Apple's embed at all). Collapsing it hides
+the player but keeps it loaded, so the music keeps playing; it tucks away while a photo is expanded and returns after.
+
+- **The visitor presses play.** Browsers don't let a page start music by itself, so a soundtrack can never autoplay.
+- **Full tracks vs previews.** Someone signed in to Apple Music (with a subscription) hears full tracks; everyone else
+  hears 30-second previews. That is Apple's rule for embedded players, not something Vadli can change.
+- **The link must be public** ("Share Playlist" in Apple Music gives one). Only `https://music.apple.com/…` links are
+  accepted (`appleMusicEmbed()` turns it into the `embed.music.apple.com` address and keeps nothing else from the
+  link); anything else is refused and reported through `onError`.
+- The demo reads `VITE_SOUNDTRACK` (a repo variable in the deploy workflow) or `?soundtrack=<link>`.
 
 ## Videos
 

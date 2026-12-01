@@ -9,6 +9,8 @@ const background = new URLSearchParams(location.search).get('bg') || (import.met
 
 /** No Drive key/folders configured: generated tiles so the cloud still runs. */
 const flaky = location.search.includes('flaky')
+// The site's soundtrack: an Apple Music link (VITE_SOUNDTRACK at build time; `?soundtrack=<link>` to try one).
+const soundtrack = new URLSearchParams(location.search).get('soundtrack') || (import.meta.env.VITE_SOUNDTRACK as string | undefined) || undefined
 // Deployed builds link to a generated share page per photo, so pasted links show the picture.
 // `?sharepages` turns that on locally (the e2e tests use it).
 const sharePages = import.meta.env.VITE_SHARE_PAGES === '1' || location.search.includes('sharepages')
@@ -39,6 +41,8 @@ function sample(n: number): VadliItem[] {
 
 createVadli(document.getElementById('app')!, {
   background,
+  ...(soundtrack ? { soundtrack } : {}),
+  onError: (e) => console.warn('[vadli]', e.message),
   ...(sharePages
     ? { shareLink: (item: VadliItem) => buildSharePage(location.origin + location.pathname.replace(/[^/]*$/, ''), { file: item.id, folders }) }
     : {}),

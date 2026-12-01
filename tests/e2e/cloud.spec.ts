@@ -895,3 +895,124 @@ test('on a desktop the badge still appears on hover, and is sized to the preview
   expect(w).toBeLessThanOrEqual(24.5)
   expect(w).toBeGreaterThanOrEqual(16)
 })
+
+// ---- soundtrack (Apple Music)
+
+const PLAYLIST = 'https://music.apple.com/us/playlist/wedding-songs/pl.u-8aAVXXLtKYxeXs'
+const EMBED = 'https://embed.music.apple.com/us/playlist/wedding-songs/pl.u-8aAVXXLtKYxeXs'
+const musicBtn = (page: import('@playwright/test').Page) => page.locator('.vadli-music-btn')
+const musicPanel = (page: import('@playwright/test').Page) => page.locator('.vadli-music')
+
+/** Stand in for Apple's player so no test talks to the real service; counts how often it is requested. */
+async function fakeApple(page: import('@playwright/test').Page) {
+  const hits = { n: 0 }
+  await page.route('https://embed.music.apple.com/**', (route) => {
+    hits.n++
+    return route.fulfill({ contentType: 'text/html', body: '<html><body style="background:#333;color:#fff">player</body></html>' })
+  })
+  return hits
+}
+
+test('no soundtrack, no music control', async ({ page }) => {
+  await page.goto('/')
+  await page.locator(tile).first().waitFor()
+  await expect(musicBtn(page)).toHaveCount(0)
+})
+
+test('the player loads only when first opened, with Apple\'s embed address and autoplay permissions', async ({ page }) => {
+  const hits = await fakeApple(page)
+  await page.goto(`/?soundtrack=${encodeURIComponent(PLAYLIST + '?utm_source=x')}`)
+  await page.locator(tile).first().waitFor()
+  await expect(musicBtn(page)).toHaveText('♪ Music')
+  await expect(musicBtn(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('.vadli-music-frame')).toHaveCount(0) // not loaded yet
+  expect(hits.n).toBe(0)
+
+  await musicBtn(page).click()
+  await expect(musicBtn(page)).toHaveAttribute('aria-expanded', 'true')
+  const frame = page.locator('.vadli-music-frame')
+  await expect(frame).toHaveCount(1)
+  await expect(frame).toHaveAttribute('src', EMBED) // tracking params dropped
+  expect(await frame.getAttribute('allow')).toContain('autoplay')
+  expect(await frame.getAttribute('allow')).toContain('encrypted-media')
+  expect(await frame.getAttribute('sandbox')).toContain('allow-scripts')
+  await expect(musicPanel(page)).toBeVisible()
+  await expect.poll(() => hits.n).toBe(1)
+  const h = (await musicPanel(page).boundingBox())!.height
+  expect(h).toBeGreaterThan(300) // the tall playlist player
+})
+
+test('collapsing hides the player without unloading it, so the music keeps playing', async ({ page }) => {
+  const hits = await fakeApple(page)
+  await page.goto(`/?soundtrack=${encodeURIComponent(PLAYLIST)}`)
+  await page.locator(tile).first().waitFor()
+  await musicBtn(page).click()
+  await page.locator('.vadli-music-frame').evaluate((f) => ((f as unknown as { __mark: string }).__mark = 'same node'))
+  await expect.poll(() => hits.n).toBe(1)
+  await musicBtn(page).click() // collapse
+  await expect(musicPanel(page)).toBeHidden()
+  await musicBtn(page).click() // reopen
+  await expect(musicPanel(page)).toBeVisible()
+  expect(await page.locator('.vadli-music-frame').evaluate((f) => (f as unknown as { __mark: string }).__mark)).toBe('same node')
+  await page.waitForTimeout(300)
+  expect(hits.n).toBe(1) // never reloaded
+})
+
+test('expanding a photo tucks the player away (still loaded) and it comes back after', async ({ page }) => {
+  const hits = await fakeApple(page)
+  await page.goto(`/?soundtrack=${encodeURIComponent(PLAYLIST)}`)
+  await page.locator(tile).first().waitFor()
+  await musicBtn(page).click()
+  await expect(musicPanel(page)).toBeVisible()
+  const id = await page.locator(tile).first().evaluate((e) => (e as HTMLElement).dataset.id!)
+  const click = () => page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement).click(), id)
+  await click()
+  if (!(await page.locator('.vadli-tile.is-open').count())) await click()
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+  await expect(musicPanel(page)).toBeHidden()
+  await expect(musicBtn(page)).toBeHidden()
+  await expect(page.locator('.vadli-music-frame')).toHaveCount(1) // still there, so the music isn't cut off
+  await page.keyboard.press('Escape')
+  await expect(musicBtn(page)).toBeVisible()
+  await expect(musicPanel(page)).toBeVisible() // it was open before, so it is open again
+  expect(hits.n).toBe(1)
+})
+
+test('a link that is not Apple Music is refused: no control, and onError says why', async ({ page }) => {
+  const warnings: string[] = []
+  page.on('console', (m) => m.type() === 'warning' && warnings.push(m.text()))
+  await page.goto(`/?soundtrack=${encodeURIComponent('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')}`)
+  await page.locator(tile).first().waitFor()
+  await expect(musicBtn(page)).toHaveCount(0)
+  await expect.poll(() => warnings.some((w) => w.includes('Apple Music link'))).toBe(true)
+})
+
+test('top-left stack: count, music button and player sit one under the other, clear of the mode switch, at phone width', async ({ page }) => {
+  await fakeApple(page)
+  await page.setViewportSize({ width: 360, height: 700 })
+  await page.goto(`/?soundtrack=${encodeURIComponent(PLAYLIST)}`)
+  await page.locator(tile).first().waitFor()
+  await musicBtn(page).click()
+  await expect(musicPanel(page)).toBeVisible()
+  const count = (await page.locator('.vadli-count').boundingBox())!
+  const btn = (await musicBtn(page).boundingBox())!
+  const panel = (await musicPanel(page).boundingBox())!
+  const modes = (await page.locator('.vadli-modes').boundingBox())!
+  expect(btn.y).toBeGreaterThanOrEqual(count.y + count.height) // button under the count
+  expect(panel.y).toBeGreaterThanOrEqual(btn.y + btn.height) // player under the button
+  expect(panel.x).toBeGreaterThanOrEqual(0)
+  expect(panel.x + panel.width).toBeLessThanOrEqual(360) // fits the phone
+  expect(btn.x + btn.width).toBeLessThanOrEqual(modes.x + 1) // not under Cloud / Contact sheet
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('with the music player open the cloud is still clickable around it', async ({ page }) => {
+  await fakeApple(page)
+  await page.goto(`/?soundtrack=${encodeURIComponent(PLAYLIST)}&speed=0`)
+  await page.locator(tile).first().waitFor()
+  await musicBtn(page).click()
+  // the corner stack lets clicks through everywhere except its own controls
+  const pe = await page.locator('.vadli-corner').evaluate((e) => getComputedStyle(e).pointerEvents)
+  expect(pe).toBe('none')
+  expect(await musicPanel(page).evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('auto')
+})
