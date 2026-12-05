@@ -28,7 +28,8 @@ export function renderSharePage(item: VadliItem, o: SharePageOptions): string {
   const siteName = o.siteName ?? 'Vadli'
   const app = buildShare(site, { folders: o.folders, file: item.id })
   const page = buildSharePage(site, { file: item.id, folders: o.folders })
-  const image = thumbUrl(item.id, 1200)
+  // The item's own resize URL (Drive and Google Photos albums both end in `=w<px>`), else Drive's by id.
+  const image = /=w\d+$/.test(item.full) ? item.full.replace(/=w\d+$/, '=w1200') : thumbUrl(item.id, 1200)
   const h = Math.max(1, Math.round((1200 * item.height) / item.width))
   const alt = item.kind === 'video' ? 'A video shared from Vadli' : 'A photo shared from Vadli'
   return `<!doctype html>

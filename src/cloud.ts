@@ -586,8 +586,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     t.el.style.transform = `translate3d(${field.scrollLeft + (W - w) / 2}px,${field.scrollTop + (H - h) / 2 + 20}px,0)`
 
     title.textContent = item.name
-    dlLink.href = `https://drive.google.com/uc?export=download&id=${item.id}`
-    dlLink.hidden = !item.page
+    dlLink.href = item.download ?? `https://drive.google.com/uc?export=download&id=${item.id}`
+    dlLink.hidden = !(item.download ?? item.page)
     syncPickBtn()
     bar.classList.add('is-on')
 
@@ -1049,9 +1049,16 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   async function downloadZip() {
     if (busy || !selected.size) return
     const picks = [...selected].map((id) => byId.get(id)).filter((i): i is VadliItem => !!i)
-    const photos = picks.filter((i) => i.kind === 'image')
-    const skippedVideos = picks.length - photos.length
-    if (!photos.length) return saySel('Videos are downloaded one at a time from the open view')
+    const images = picks.filter((i) => i.kind === 'image')
+    // Photos whose images send no CORS headers (Google Photos albums) show fine but a script can't read them.
+    const photos = images.filter((i) => i.corsFetch !== false)
+    const skippedUnzippable = images.length - photos.length
+    const skippedVideos = picks.length - images.length
+    if (!photos.length) {
+      return saySel(
+        skippedUnzippable ? "These photos can't be zipped here; download them one at a time from the open view" : 'Videos are downloaded one at a time from the open view',
+      )
+    }
     busy = true
     zipBtn.disabled = true
     const files: { name: string; data: Uint8Array }[] = []
@@ -1081,6 +1088,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const bits = [`Zipped ${files.length}`]
     if (failed) bits.push(`${failed} failed`)
     if (skippedVideos) bits.push(`${skippedVideos} video${skippedVideos > 1 ? 's' : ''} skipped`)
+    if (skippedUnzippable) bits.push(`${skippedUnzippable} can't be zipped`)
     saySel(bits.join(', '), 6000)
     busy = false
     zipBtn.disabled = false

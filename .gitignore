@@ -1,6 +1,7 @@
 node_modules/
 dist/
 demo-dist/
+demo/public/album.json
 test-results/
 playwright-report/
 .env
