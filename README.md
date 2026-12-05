@@ -65,6 +65,32 @@ What differs from Drive:
 - **Test on a real https origin.** Google rate-limits (HTTP 429) image requests whose Referer is `http://localhost`,
   so a local demo can show many broken tiles that don't happen on the deployed site.
 
+## 3D contact sheet (prototype)
+
+The photos as one curved CRT screen in a three.js scene, built on [@hetalhouse/cathode](https://github.com/hetalhouse/cathode)'s
+stage (`src/view3d.ts`, demo page `demo/view3d.html`). Wheel or drag scrolls the sheet, the cathode lens magnifies what the
+pointer is over, a click flies the camera to a viewer panel (← → step, Esc closes), and right-click opens cathode's Display menu
+(bend, scan lines, glow). Orbit and zoom the whole scene with the mouse.
+
+```bash
+npm run dev                      # then open /view3d.html (needs album.json or the Drive env vars, as the cloud demo does)
+node scripts/fetch-album.mjs --album <link> --out demo/public/album.json --thumbs demo/public/thumbs
+```
+
+```ts
+import { createView3D } from './src/view3d'
+createView3D(document.getElementById('stage')!, { items, title: 'My album', curvature: 8 })
+```
+
+- **Optional peers.** It needs `@hetalhouse/cathode`, `three` and `vue`; the 2D cloud and contact sheet don't. It is deliberately not
+  exported from the package entry yet, so nobody pays for it by accident. Shipping it as its own subpath is the next step.
+- **Images become WebGL textures, so they must be CORS-readable.** Drive thumbnails are. Google Photos album images are not (they show in
+  an `<img>` but a canvas drawn from them is tainted), so for an album run `fetch-album.mjs` with `--thumbs`: it downloads a same-origin
+  copy of each 400px thumbnail and sets `item.texture` (23 MB for 576 photos, measured). The viewer then shows that 400px copy, so it
+  is soft on a big screen; Drive items use the 1600px rendition.
+- **Not in the 3D view yet:** picks / select / zip, share links, the move-and-resize editor, videos, and the deploy workflow does not
+  fetch thumbnails. Touch drag-to-scroll is wired but untested on a phone.
+
 ## Options
 
 | Option | Default | |

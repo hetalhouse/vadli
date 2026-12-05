@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Vadli · 3D contact sheet</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #05080a; color: #5dff8f; font: 14px ui-monospace, monospace; overflow: hidden; }
+      #stage { position: fixed; inset: 0; }
+      #msg { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="msg">loading…</div>
+    <script type="module" src="./view3d.ts"></script>
+  </body>
+</html>
