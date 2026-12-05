@@ -32,9 +32,18 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build # the library: the share-page script reuses its Drive code
+      # Optional: a Google Photos album instead of Drive folders (repo variable ALBUM_URL). Not wrapped in continue-on-error
+      # on purpose: if Google changes the page the deploy fails loudly and the last good site stays up, rather than silently
+      # shipping sample tiles.
+      - name: Fetch Google Photos album
+        if: ${{ vars.ALBUM_URL != '' }}
+        run: node scripts/fetch-album.mjs --out demo/public/album.json
+        env:
+          ALBUM_URL: ${{ vars.ALBUM_URL }}
       - run: npm run build:demo
         env:
           VITE_SHARE_PAGES: '1'
+          VITE_ALBUM: ${{ vars.ALBUM_URL != '' && '1' || '' }}
           # Repo variables, not secrets: the key ships in the bundle and is protected by its referrer restriction.
           # Unset = the demo shows generated sample tiles.
           VITE_DRIVE_API_KEY: ${{ vars.VITE_DRIVE_API_KEY }}
@@ -50,6 +59,7 @@ jobs:
         env:
           VITE_DRIVE_API_KEY: ${{ vars.VITE_DRIVE_API_KEY }}
           VITE_DRIVE_FOLDERS: ${{ vars.VITE_DRIVE_FOLDERS }}
+          ALBUM_JSON: ${{ vars.ALBUM_URL != '' && 'demo/public/album.json' || '' }}
       # The soundtrack: turn the Apple Music playlist into a list of 30-second previews the menu can play. Not fatal:
       # without it the menu just has no "Play music".
       - name: Generate soundtrack

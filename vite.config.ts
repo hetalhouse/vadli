@@ -4,5 +4,6 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   root: 'demo',
   base: './',
-  build: { outDir: '../demo-dist', emptyOutDir: true },
+  // esnext: the demo uses top-level await to look for album.json before it starts.
+  build: { outDir: '../demo-dist', emptyOutDir: true, target: 'esnext' },
 })

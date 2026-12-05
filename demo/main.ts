@@ -7,10 +7,22 @@ const folders = shared.length ? shared : defaults
 // Background image: `?bg=<driveFileId or url>`, else the build-time default (VITE_BACKGROUND).
 const background = new URLSearchParams(location.search).get('bg') || (import.meta.env.VITE_BACKGROUND as string | undefined) || undefined
 
-// The page title (an album heading): `?title=` (also what the e2e tests use), else VITE_TITLE, else, for a single Drive
-// folder, that folder's name (looked up below). A shared link to somebody else's folders gets no title: it isn't ours to name.
+// A Google Photos album instead of Drive: the deploy runs scripts/fetch-album.mjs (ALBUM_URL), which writes album.json
+// beside the page, and sets VITE_ALBUM=1. `?album` turns it on locally. Off (the default), nothing is fetched and the
+// instance starts synchronously. On, but no file (a 404, or the dev server's html fallback) = Drive folders, else samples.
+const useAlbum = import.meta.env.VITE_ALBUM === '1' || location.search.includes('album')
+const album = useAlbum
+  ? await fetch(new URL('album.json', document.baseURI))
+      .then((r) => (r.ok && /json/.test(r.headers.get('content-type') ?? '') ? (r.json() as Promise<{ title?: string; items?: VadliItem[] }>) : null))
+      .catch(() => null)
+  : null
+const albumItems = album?.items?.length ? album.items : undefined
+
+// The page title (an album heading): `?title=` (also what the e2e tests use), else VITE_TITLE, else the Photos album's own
+// title, else, for a single Drive folder, that folder's name (looked up below). A shared link to somebody else's folders
+// gets no title: it isn't ours to name.
 const titleParam = new URLSearchParams(location.search).get('title')
-const title = titleParam ?? (import.meta.env.VITE_TITLE as string | undefined) ?? ''
+const title = titleParam ?? (import.meta.env.VITE_TITLE as string | undefined) ?? (albumItems ? (album?.title ?? '') : '')
 
 /** No Drive key/folders configured: generated tiles so the cloud still runs. */
 const flaky = location.search.includes('flaky')
@@ -63,7 +75,7 @@ const instance = createVadli(document.getElementById('app')!, {
   ...(flaky ? { imageRetryDelay: 60 } : {}),
   // `?speed=N` speeds up the drift (the e2e tests use it to force tiles to recycle quickly).
   ...(speedParam !== null && speedParam !== '' && !Number.isNaN(Number(speedParam)) ? { speed: Number(speedParam) } : {}),
-  ...(key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),
+  ...(albumItems ? { items: albumItems } : key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),
 })
 ;(window as unknown as { vadli: unknown }).vadli = instance
 
@@ -73,7 +85,7 @@ const tabTitle = (t: string) => {
 }
 tabTitle(title)
 // No title given: a single Drive folder of our own is named after its folder, like an album.
-if (!title && titleParam === null && key && !shared.length && folders.length === 1) {
+if (!title && titleParam === null && !albumItems && key && !shared.length && folders.length === 1) {
   fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folders[0])}?fields=name&key=${encodeURIComponent(key)}`)
     .then((r) => (r.ok ? (r.json() as Promise<{ name?: string }>) : null))
     .then((f) => {

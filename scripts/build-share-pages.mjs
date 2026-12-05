@@ -9,7 +9,7 @@
 //
 // Each option also reads an env var: --out SHARE_OUT, --site SITE_URL, --folders VITE_DRIVE_FOLDERS,
 // --key VITE_DRIVE_API_KEY, --title SHARE_TITLE, --description SHARE_DESCRIPTION, --referer SHARE_REFERER.
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { buildSharePages, loadFolders } from '../dist/vadli.js'
 
@@ -23,8 +23,11 @@ const site = arg('site', 'SITE_URL')
 const key = arg('key', 'VITE_DRIVE_API_KEY')
 const folders = (arg('folders', 'VITE_DRIVE_FOLDERS') ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 
-if (!site || !key || !folders.length) {
-  console.error('Need --site, --key and --folders (or SITE_URL, VITE_DRIVE_API_KEY, VITE_DRIVE_FOLDERS). See the header of this file.')
+// A Google Photos album written by scripts/fetch-album.mjs replaces Drive: --album-json / ALBUM_JSON.
+const albumJson = arg('album-json', 'ALBUM_JSON')
+
+if (!site || (!albumJson && (!key || !folders.length))) {
+  console.error('Need --site and either --album-json, or --key and --folders (or SITE_URL, ALBUM_JSON, VITE_DRIVE_API_KEY, VITE_DRIVE_FOLDERS). See the header of this file.')
   process.exit(2)
 }
 
@@ -32,7 +35,9 @@ if (!site || !key || !folders.length) {
 const referer = arg('referer', 'SHARE_REFERER') ?? site
 const fetchWithReferer = (url, init = {}) => fetch(url, { ...init, headers: { ...init.headers, Referer: referer } })
 
-const items = await loadFolders(folders, { apiKey: key, recursive: true, fetch: fetchWithReferer })
+const items = albumJson
+  ? JSON.parse(await readFile(albumJson, 'utf8')).items
+  : await loadFolders(folders, { apiKey: key, recursive: true, fetch: fetchWithReferer })
 const pages = buildSharePages(items, {
   site,
   folders,

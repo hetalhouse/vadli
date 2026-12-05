@@ -37,6 +37,34 @@ The container needs a size (e.g. `height: 100vh`).
 
 Private folders are not supported yet (see Roadmap).
 
+## Google Photos album (alternative to Drive)
+
+Most people's photos are in Google Photos, not a Drive folder. Vadli can read a **shared album** instead. Google closed
+its Photos API to this in 2025, so this reads the same data the album's share page does. It is **unofficial and best
+effort**: if Google changes the page, the fetch fails with a clear error (Drive remains the supported path).
+
+Share the album ("anyone with the link"), then fetch it at **build time** (a browser can't: cross-origin rules block it):
+
+```bash
+npm run build
+node scripts/fetch-album.mjs --album https://photos.app.goo.gl/XXXX --out demo/public/album.json
+```
+
+That writes `{ title, items }`. The demo loads `album.json` when it is next to the page and `VITE_ALBUM=1` is set at build (or `?album` locally); the album's title becomes the heading, and
+the library takes the items directly: `createVadli(el, { items })`. In the deploy workflow, set the repo variable
+`ALBUM_URL` to the album link: the daily rebuild refetches it, so new photos appear on the next run, and share pages
+(link previews) are generated from the same file. Either link form works (`photos.app.goo.gl/...` or
+`photos.google.com/share/...`). In code: `fetchAlbum(link)` returns `{ title, items }`.
+
+What differs from Drive:
+
+- **Photos only.** Videos in an album would show as a still frame (untested).
+- **No zip.** Google's image servers send no CORS headers, so a script can't read the images: they display, and each
+  can be downloaded one at a time from the open view, but "Download .zip" skips them (and says so).
+- **Anyone with the page can see the photos**, as with a public Drive folder: the image URLs are in the published page.
+- **Test on a real https origin.** Google rate-limits (HTTP 429) image requests whose Referer is `http://localhost`,
+  so a local demo can show many broken tiles that don't happen on the deployed site.
+
 ## Options
 
 | Option | Default | |

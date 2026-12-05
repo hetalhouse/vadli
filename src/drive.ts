@@ -36,7 +36,8 @@ const SIZES = [400, 800, 1200, 1600]
  * Non-Google URLs come back unchanged.
  */
 export function sizedThumb(url: string, px: number, dpr = 1): string {
-  const m = /^(https:\/\/lh3\.googleusercontent\.com\/d\/[^=]+)=w\d+$/.exec(url)
+  // `/d/<driveId>` (Drive) and `/pw/<token>` (Google Photos albums) share the `=w<px>` resize suffix.
+  const m = /^(https:\/\/lh3\.googleusercontent\.com\/(?:d|pw)\/[^=]+)=w\d+$/.exec(url)
   if (!m) return url
   const need = px * dpr * 0.8
   return `${m[1]}=w${SIZES.find((w) => w >= need) ?? SIZES[SIZES.length - 1]}`

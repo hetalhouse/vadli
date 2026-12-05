@@ -23,6 +23,10 @@ export interface VadliItem {
   page?: string
   /** Full-resolution file (Drive API media URL). */
   original?: string
+  /** Direct download link for the expanded view's Download button. Default: Drive's download URL for `id`. */
+  download?: string
+  /** `false` when scripts can't fetch this item's images (no CORS headers): it displays fine but can't go in the picks .zip. */
+  corsFetch?: false
 }
 
 export interface VadliOptions {
