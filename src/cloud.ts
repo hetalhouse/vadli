@@ -36,6 +36,23 @@ function shuffle<T>(a: T[]): T[] {
   return a
 }
 
+/** Standard line icons (24px grid, drawn in currentColor) for the expanded photo's bar. */
+const ICONS = {
+  select: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>',
+  share: '<path d="M12 15V3"/><path d="M8.5 6.5L12 3l3.5 3.5"/><path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H17"/>',
+  download: '<path d="M12 3v12"/><path d="M7.5 11L12 15.5 16.5 11"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V17"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+} as const
+
+/** A square icon button. The words live in aria-label / title, so it is still announced and hoverable. */
+function iconBtn<K extends 'button' | 'a'>(tag: K, name: keyof typeof ICONS, label: string): HTMLElementTagNameMap[K] {
+  const b = el(tag, `vadli-btn vadli-icon-btn vadli-icon-${name}`)
+  b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`
+  b.setAttribute('aria-label', label)
+  b.title = label
+  return b
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) {
   const e = document.createElement(tag)
   e.className = cls
@@ -58,10 +75,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const bar = el('div', 'vadli-bar')
   const title = el('span', 'vadli-title')
   const note = el('span', 'vadli-note')
-  const pickBtn = el('button', 'vadli-btn', 'Select')
-  const shareBtn = el('button', 'vadli-btn', 'Share')
-  const dlLink = el('a', 'vadli-btn', 'Download')
-  const closeBtn = el('button', 'vadli-btn', 'Close')
+  const pickBtn = iconBtn('button', 'select', 'Select')
+  const shareBtn = iconBtn('button', 'share', 'Share')
+  const dlLink = iconBtn('a', 'download', 'Download')
+  const closeBtn = iconBtn('button', 'close', 'Close')
   dlLink.target = '_blank'
   dlLink.rel = 'noopener'
   pickBtn.type = shareBtn.type = closeBtn.type = 'button'
@@ -631,7 +648,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   function syncPickBtn() {
     const on = !!open && selected.has(open.item.id)
-    pickBtn.textContent = on ? 'Selected ✓' : 'Select'
+    pickBtn.setAttribute('aria-label', on ? 'Selected' : 'Select')
+    pickBtn.title = on ? 'Selected (tap to unselect)' : 'Select'
+    pickBtn.setAttribute('aria-pressed', String(on))
     pickBtn.classList.toggle('is-on', on)
   }
 
