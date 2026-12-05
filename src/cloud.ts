@@ -129,13 +129,15 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const ebPick = el('button', 'vadli-btn', '✓ Pick')
   const ebBigger = el('button', 'vadli-btn', '＋ Bigger')
   const ebSmaller = el('button', 'vadli-btn', '－ Smaller')
+  const ebRestore = el('button', 'vadli-btn', '↺ Restore')
+  ebRestore.title = 'Put this photo back at its original size and place'
   const ebDelete = el('button', 'vadli-btn', 'Delete')
   const ebDone = el('button', 'vadli-btn', 'Done')
   const ebReset = el('button', 'vadli-btn vadli-reset', 'Reset')
   const menuReset = el('button', 'vadli-btn vadli-reset', 'Reset sheet layout')
-  for (const b of [ebOpen, ebPick, ebBigger, ebSmaller, ebDelete, ebDone, ebReset, menuReset]) b.type = 'button'
+  for (const b of [ebOpen, ebPick, ebBigger, ebSmaller, ebRestore, ebDelete, ebDone, ebReset, menuReset]) b.type = 'button'
   menuReset.hidden = true
-  editBar.append(editHint, ebOpen, ebPick, ebBigger, ebSmaller, ebDelete, ebDone, ebReset)
+  editBar.append(editHint, ebOpen, ebPick, ebBigger, ebSmaller, ebRestore, ebDelete, ebDone, ebReset)
 
   // The one menu, top-right. Docked (no pop-up); a transparent scrim catches an outside tap to close it.
   const menuBtn = el('button', 'vadli-btn vadli-menu-btn', '☰')
@@ -909,21 +911,28 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     ebOpen.hidden = ids.length !== 1
     ebPick.hidden = !ids.length || !opts.selectable
     ebBigger.hidden = ebSmaller.hidden = ebDelete.hidden = ebDone.hidden = !ids.length
+    // Restore shows only for a photo that has been changed: its presence says "this one is edited"
+    ebRestore.hidden = !ids.some((id) => editor?.isEdited(id))
     if (ids.length) {
       const allPicked = ids.every((id) => selected.has(id))
       ebPick.textContent = allPicked ? '✓ Picked' : '✓ Pick'
       ebPick.classList.toggle('is-on', allPicked)
     }
+    const edited = editor?.edited ?? 0
     editHint.textContent = ids.length
       ? `${ids.length} selected`
-      : coarse
-        ? 'Tap a photo to select it · swipe to scroll'
-        : 'Drag a photo to move it · corners resize · wheel scrolls'
-    const removed = editor?.removed ?? 0
-    ebReset.textContent = armedReset ? 'Tap again to reset' : removed ? `Reset (${removed} removed)` : 'Reset'
+      : edited
+        ? `${edited} edited · Reset puts everything back`
+        : coarse
+          ? 'Tap a photo to select it · swipe to scroll'
+          : 'Drag a photo to move it · corners resize · wheel scrolls'
+    // Reset says how much there is to undo, and lights up once there is something
+    ebReset.textContent = armedReset ? 'Tap again to reset' : edited ? `Reset (${edited} edited)` : 'Reset'
     ebReset.classList.toggle('is-armed', !!armedReset)
-    menuReset.textContent = armedReset ? 'Tap again to reset the sheet' : 'Reset sheet layout'
+    ebReset.classList.toggle('is-hot', !armedReset && edited > 0)
+    menuReset.textContent = armedReset ? 'Tap again to reset the sheet' : edited ? `Reset sheet layout (${edited} edited)` : 'Reset sheet layout'
     menuReset.classList.toggle('is-armed', !!armedReset)
+    menuReset.classList.toggle('is-hot', !armedReset && edited > 0)
   }
 
   /** Reset puts every photo back in the plain grid, so it asks twice (inline, no pop-up). */
@@ -1121,6 +1130,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   menuReset.addEventListener('click', resetClicked)
   ebDone.addEventListener('click', () => editor?.clearActive())
   ebDelete.addEventListener('click', () => editor?.deleteActive())
+  ebRestore.addEventListener('click', () => editor?.restoreActive())
   ebBigger.addEventListener('click', () => editor?.scaleActive(1.2))
   ebSmaller.addEventListener('click', () => editor?.scaleActive(1 / 1.2))
   ebOpen.addEventListener('click', () => {
