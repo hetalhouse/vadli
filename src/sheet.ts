@@ -121,6 +121,8 @@ export interface SheetEditorOptions {
   isPicked(id: string): boolean
   /** The visitor tapped a photo's pick circle (or, in pick mode, the photo): toggle it as a pick. */
   onPick(id: string): void
+  /** Photos were just deleted from the sheet (so a pick on them has nothing left to show). */
+  onDelete?(ids: string[]): void
   /** The ids selected for editing changed. */
   onActive(ids: string[]): void
   /** Double-click / double-tap: open this photo big. */
@@ -136,7 +138,7 @@ export interface SheetEditor {
   readonly shown: number
   readonly removed: number
   activeIds(): string[]
-  /** Remove the selected photos from the sheet (not from Drive, not from picks). */
+  /** Remove the selected photos from the sheet (not from Drive; the owner is told, so it can drop their picks). */
   deleteActive(): void
   /** Grow / shrink the selection (a factor like 1.2 or 0.85). */
   scaleActive(factor: number): void
@@ -663,8 +665,10 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
       const act = canvas.getActiveObjects() as FabricImage[]
       if (!act.length) return
       canvas.discardActiveObject()
+      const gone: string[] = []
       for (const img of act) {
         const id = idOf(img)
+        gone.push(id)
         canvas.remove(img)
         objs.delete(id)
         loaded.delete(id)
@@ -673,6 +677,7 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
       }
       canvas.requestRenderAll()
       setScroll(scroll, true)
+      o.onDelete?.(gone)
       changed()
     },
     scaleActive(factor) {
