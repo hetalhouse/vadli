@@ -141,6 +141,12 @@ export interface SheetEditor {
   /** Grow / shrink the selection (a factor like 1.2 or 0.85). */
   scaleActive(factor: number): void
   clearActive(): void
+  /** Put the selected photos back at their own spot in the grid, at their original size. */
+  restoreActive(): void
+  /** Has this photo been moved or resized away from its grid spot? */
+  isEdited(id: string): boolean
+  /** How many photos have been moved, resized or removed. */
+  readonly edited: number
   /** Back to the plain grid with every photo. */
   reset(): void
   /** Redraw the "picked" outlines and circles. */
@@ -192,6 +198,9 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
   const loaded = new Set<string>()
   const loading = new Set<string>()
   let deleted = new Set<string>()
+  /** Each photo's own spot in the plain grid, at the width it was laid out for. */
+  const base = new Map<string, Placement>()
+  let baseW = 1
   let scroll = 0
   let destroyed = false
   let pickMode = false
@@ -324,6 +333,9 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
   function build(useSaved: boolean) {
     const grid = gridPlacements(photos, W, o.cell)
     let placements = grid.placements
+    base.clear()
+    for (const p of grid.placements) base.set(p.id, p)
+    baseW = W
     deleted = new Set()
     if (useSaved && o.storageKey) {
       try {
@@ -341,6 +353,20 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
     canvas.setViewportTransform([1, 0, 0, 1, 0, 0])
     canvas.requestRenderAll()
     scheduleLoad()
+  }
+
+  // ---- what has been changed, and putting it back
+  /** The photo's grid spot at the sheet's current width. */
+  const baseNow = (id: string): Placement | undefined => {
+    const b = base.get(id)
+    const f = W / baseW
+    return b && { id, left: b.left * f, top: b.top * f, width: b.width * f, height: b.height * f }
+  }
+  const differs = (img: FabricImage) => {
+    const b = baseNow(idOf(img))
+    if (!b) return false
+    const p = placementOf(img)
+    return Math.abs(p.left - b.left) > 1 || Math.abs(p.top - b.top) > 1 || Math.abs(p.width / b.width - 1) > 0.01 || Math.abs(p.height / b.height - 1) > 0.01
   }
 
   // ---- remembering
@@ -663,6 +689,31 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
     clearActive() {
       canvas.discardActiveObject()
       canvas.requestRenderAll()
+    },
+    restoreActive() {
+      const act = canvas.getActiveObjects() as FabricImage[]
+      if (!act.length) return
+      canvas.discardActiveObject() // out of the group first: inside it, positions are relative to the group
+      for (const img of act) {
+        const b = baseNow(idOf(img))
+        if (!b) continue
+        img.set({ left: b.left, top: b.top, scaleX: b.width / img.width, scaleY: b.height / img.height })
+        img.setCoords()
+      }
+      // keep them selected, so you see where they went
+      canvas.setActiveObject(act.length === 1 ? act[0] : new fabric.ActiveSelection(act, { canvas }))
+      canvas.requestRenderAll()
+      setScroll(scroll, true)
+      changed()
+    },
+    isEdited(id: string) {
+      const img = objs.get(id)
+      return !!img && differs(img)
+    },
+    get edited() {
+      let n = deleted.size
+      for (const img of objs.values()) if (differs(img)) n++
+      return n
     },
     reset() {
       canvas.discardActiveObject()

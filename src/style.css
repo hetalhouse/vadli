@@ -233,3 +233,7 @@
 /* selected: the circle fills in */
 .vadli-icon-select.is-on circle { fill: currentColor; }
 .vadli-icon-select.is-on path { stroke: var(--vadli-accent); }
+
+/* Reset lights up once something has been edited, and says how much */
+.vadli-reset.is-hot { border-color: var(--vadli-accent); color: var(--vadli-accent); background: rgb(122 162 255 / 0.16); font-weight: 600; }
+.vadli-menu .vadli-reset.is-hot { color: var(--vadli-accent); }

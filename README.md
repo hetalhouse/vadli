@@ -97,7 +97,8 @@ shared selection opens in it too).
 | **Open big** | double-click | double-tap, or select it and **Open** |
 | **Pick** | tap the **circle** on a photo (picked = filled ✓ + outline); or ☰ → **Select photos** and tap photos; or **✓ Pick** in the edit bar | same |
 | **Scroll** | wheel, PageUp / PageDown, Home / End | swipe |
-| **Reset** | **Reset** in the edit bar or "Reset sheet layout" in the menu; asks twice (no pop-up) | same |
+| **Restore one photo** | select it and press **↺ Restore**: back at its own spot in the grid, at its original size (one tap; it shows only for a photo you have changed) | same |
+| **Reset everything** | **Reset** in the edit bar or "Reset sheet layout" in the menu; asks twice (no pop-up). It lights up and says how many photos you have edited: "Reset (3 edited)" | same |
 
 - **The photo you select or resize comes to the front**, over all the others, and stays there (the stacking is saved
   with the layout). A neighbour's circle is hidden wherever a bigger photo covers it, so you always touch the front one.

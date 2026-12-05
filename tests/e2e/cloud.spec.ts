@@ -1411,7 +1411,7 @@ test('Delete takes selected photos off the sheet (not out of Drive), and the cou
   expect(left).toHaveLength(58)
   expect(left.find((o) => o.id === 'sample000000')).toBeUndefined()
   await expect(page.locator('.vadli-count')).toHaveText('58 of 60 photos')
-  await expect(page.getByRole('button', { name: /Reset \(2 removed\)/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Reset \(2 edited\)/ })).toBeVisible()
   // the keyboard works too
   const c = byId(left, 'sample000002')
   await page.mouse.click(centre(c).x, centre(c).y)
@@ -1888,7 +1888,7 @@ test('a photo you enlarge covers its neighbours (not hides behind them), and sta
   expect(big.z).toBeGreaterThan(covered.z) // it is in front of it
   // let go (Done), then click where they overlap: the front photo is the one that gets hit
   await page.getByRole('button', { name: 'Done', exact: true }).click()
-  await expect(hintOf(page)).toContainText('Drag a photo')
+  await expect(hintOf(page)).toHaveText('1 edited · Reset puts everything back') // nothing selected; the enlarged one counts as edited
   const cov = centre(covered)
   await page.mouse.click(cov.x, cov.y)
   const hit = (await sheetObjs(page)).filter((o) => o.active).map((o) => o.id)
@@ -2131,5 +2131,180 @@ test.describe('picking on the sheet, with a finger', () => {
     await finger(page, { x: s.left + s.width * 0.6, y: s.top + s.height * 0.6 }, { x: s.left + s.width * 0.6, y: s.top - 130 })
     await expect.poll(() => sheetScroll(page)).toBeGreaterThan(90)
     await expect(menuBadge(page)).toHaveText('3') // the swipe picked nothing
+  })
+})
+
+// ---- Restore this photo, and a Reset that shows when there is something to reset
+
+const restoreBtn = (page: P) => page.getByRole('button', { name: '↺ Restore' })
+const resetBtn = (page: P) => page.locator('.vadli-editbar .vadli-reset')
+const near = (a: number, b: number, tol = 0.6) => Math.abs(a - b) <= tol
+
+test('Restore appears only for a photo you have changed, and puts it back at its own size and place', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const id = 'sample000013'
+  const orig = byId(await sheetObjs(page), id)
+  await page.mouse.click(centre(orig).x, centre(orig).y)
+  await expect(hintOf(page)).toHaveText('1 selected')
+  await expect(restoreBtn(page)).toBeHidden() // selecting is not editing: nothing to restore yet
+  await page.getByRole('button', { name: '＋ Bigger' }).click()
+  await page.getByRole('button', { name: '＋ Bigger' }).click()
+  await expect(restoreBtn(page)).toBeVisible() // now it has been changed
+  await restoreBtn(page).click()
+  const back = byId(await sheetObjs(page), id)
+  expect(near(back.left, orig.left) && near(back.top, orig.top) && near(back.width, orig.width) && near(back.height, orig.height)).toBe(true)
+  await expect(hintOf(page)).toHaveText('1 selected') // still selected, so you see where it went
+  await expect(restoreBtn(page)).toBeHidden() // and it is no longer an edited photo
+})
+
+test('Restore undoes a move too, and leaves every other photo exactly as it was', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const all = await sheetObjs(page)
+  const a = byId(all, 'sample000014')
+  const other = byId(all, 'sample000016')
+  await dragMouse(page, centre(a), { x: centre(a).x + 200, y: centre(a).y + 100 })
+  await page.mouse.click(centre(other).x, centre(other).y)
+  await page.getByRole('button', { name: '＋ Bigger' }).click() // a second edited photo that must NOT be restored
+  const moved = byId(await sheetObjs(page), 'sample000014')
+  await page.mouse.click(moved.left + moved.width * 0.6, moved.top + moved.height * 0.6) // the middle of the moved photo
+  await expect(restoreBtn(page)).toBeVisible()
+  await restoreBtn(page).click()
+  const now = await sheetObjs(page)
+  expect(near(byId(now, 'sample000014').left, a.left) && near(byId(now, 'sample000014').top, a.top)).toBe(true) // back in its cell
+  expect(byId(now, 'sample000016').width / other.width).toBeCloseTo(1.2, 1) // the other edit is still there
+})
+
+test('Restore works on several photos at once', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const all = await sheetObjs(page)
+  const ids = ['sample000021', 'sample000022']
+  for (const id of ids) {
+    const o = byId(all, id)
+    await page.mouse.click(centre(o).x, centre(o).y)
+    await page.getByRole('button', { name: '＋ Bigger' }).click()
+  }
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  // select both (shift-click) and restore
+  const now = await sheetObjs(page)
+  const mid = (id: string) => ({ x: byId(now, id).left + byId(now, id).width * 0.6, y: byId(now, id).top + byId(now, id).height * 0.6 })
+  await page.mouse.click(mid(ids[0]).x, mid(ids[0]).y)
+  await page.keyboard.down('Shift')
+  await page.mouse.click(mid(ids[1]).x, mid(ids[1]).y)
+  await page.keyboard.up('Shift')
+  await expect(hintOf(page)).toHaveText('2 selected')
+  await restoreBtn(page).click()
+  const back = await sheetObjs(page)
+  for (const id of ids) {
+    const o = byId(all, id)
+    const r = byId(back, id)
+    expect(near(r.left, o.left) && near(r.top, o.top) && near(r.width, o.width)).toBe(true)
+  }
+})
+
+test('Restore still knows the original spot after a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const id = 'sample000025'
+  const orig = byId(await sheetObjs(page), id)
+  await dragMouse(page, centre(orig), { x: centre(orig).x + 150, y: centre(orig).y + 120 })
+  await page.waitForTimeout(450)
+  await page.reload()
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+  const moved = byId(await sheetObjs(page), id)
+  expect(near(moved.left, orig.left + 150, 6)).toBe(true) // the edit was remembered
+  await page.mouse.click(moved.left + moved.width * 0.6, moved.top + moved.height * 0.6)
+  await expect(restoreBtn(page)).toBeVisible()
+  await restoreBtn(page).click()
+  const back = byId(await sheetObjs(page), id)
+  expect(near(back.left, orig.left) && near(back.top, orig.top)).toBe(true)
+})
+
+test('selecting or picking a photo is not an edit', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const o = byId(await sheetObjs(page), 'sample000030')
+  await page.mouse.click(centre(o).x, centre(o).y) // selected (and brought to the front)
+  const c = circleOf(byId(await sheetObjs(page), 'sample000031'))
+  await page.mouse.click(c.x, c.y) // and another one picked
+  await expect(resetBtn(page)).toHaveText('Reset')
+  await expect(resetBtn(page)).not.toHaveClass(/is-hot/)
+  expect(await page.evaluate(() => (window as unknown as { vadli: { sheet: { edited: number } } }).vadli.sheet.edited)).toBe(0)
+})
+
+test('Reset lights up and counts what has been edited (moved, resized, removed), and goes quiet again after a reset', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  await expect(resetBtn(page)).toHaveText('Reset')
+  const all = await sheetObjs(page)
+  const a = byId(all, 'sample000040')
+  await page.mouse.click(centre(a).x, centre(a).y)
+  await page.getByRole('button', { name: '＋ Bigger' }).click() // 1 resized
+  await expect(resetBtn(page)).toHaveText('Reset (1 edited)')
+  await expect(resetBtn(page)).toHaveClass(/is-hot/)
+  const b = byId(await sheetObjs(page), 'sample000042')
+  await dragMouse(page, centre(b), { x: centre(b).x + 150, y: centre(b).y + 80 }) // 2 moved
+  await expect(resetBtn(page)).toHaveText('Reset (2 edited)')
+  await page.getByRole('button', { name: 'Delete', exact: true }).click() // 3 removed... (the moved one is deleted: still 1 edit + 1 removed)
+  await expect(resetBtn(page)).toHaveText('Reset (2 edited)')
+  // the menu says it too
+  await page.locator('.vadli-menu-btn').click()
+  const row = page.locator('.vadli-menu .vadli-reset')
+  await expect(row).toHaveText('Reset sheet layout (2 edited)')
+  await expect(row).toHaveClass(/is-hot/)
+  await row.click()
+  await row.click() // two taps
+  await expect(resetBtn(page)).toHaveText('Reset')
+  await expect(resetBtn(page)).not.toHaveClass(/is-hot/)
+})
+
+test('with nothing selected the bar says how many photos are edited', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const a = byId(await sheetObjs(page), 'sample000044')
+  await page.mouse.click(centre(a).x, centre(a).y)
+  await page.getByRole('button', { name: '－ Smaller' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(hintOf(page)).toHaveText('1 edited · Reset puts everything back')
+})
+
+test.describe('Restore and Reset with a finger', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  test('tap a photo, make it bigger, Restore it: one tap each; the bar still fits the phone', async ({ page }) => {
+    await page.goto('/?speed=0')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-menu-btn').tap()
+    await page.locator('.vadli-menu').getByRole('button', { name: 'Contact sheet', exact: true }).tap()
+    await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+    await page.waitForTimeout(300)
+    const o = (await sheetObjs(page))[7]
+    await page.touchscreen.tap(o.left + o.width * 0.6, o.top + o.height * 0.6)
+    await page.getByRole('button', { name: '＋ Bigger' }).tap()
+    await expect(restoreBtn(page)).toBeVisible()
+    await expect(resetBtn(page)).toHaveText('Reset (1 edited)')
+    const bar = (await page.locator('.vadli-editbar').boundingBox())!
+    expect(bar.x).toBeGreaterThanOrEqual(0)
+    expect(bar.x + bar.width).toBeLessThanOrEqual(390) // all the buttons, with Restore, fit the width
+    for (const b of await page.locator('.vadli-editbar .vadli-btn:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(38)
+    await restoreBtn(page).tap()
+    const back = byId(await sheetObjs(page), o.id)
+    expect(near(back.left, o.left) && near(back.width, o.width)).toBe(true)
+    await expect(resetBtn(page)).toHaveText('Reset')
   })
 })
