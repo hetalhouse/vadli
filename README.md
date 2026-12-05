@@ -102,8 +102,8 @@ shared selection opens in it too).
 
 - **The photo you select or resize comes to the front**, over all the others, and stays there (the stacking is saved
   with the layout). A neighbour's circle is hidden wherever a bigger photo covers it, so you always touch the front one.
-- **Delete only takes a photo off the sheet.** It stays in Drive and in your picks; **Reset** brings every deleted photo
-  back and puts everything in the plain grid. The count shows it: "58 of 60 photos".
+- **Delete takes a photo off the sheet and unpicks it.** It stays in Drive; **Reset** brings every deleted photo
+  back (unpicked) and puts everything in the plain grid. The count shows it: "58 of 60 photos".
 - **Your arrangement is remembered** on this device (the full sheet and the picks sheet separately, per folder set);
   Reset forgets it. A shared selection isn't saved. New photos added to Drive appear below what you've arranged.
 - **Big albums are fine:** the canvas is only ever one screen tall, pictures load only near the screen (through the

@@ -1551,12 +1551,12 @@ test('Pick marks photos as picks from the sheet, and View picks opens the same e
   await expect(page.locator('.vadli-count')).toHaveText('2 of 60 photos')
   const two = await sheetObjs(page)
   expect(two.map((o) => o.id).sort()).toEqual(['sample000001', 'sample000004'])
-  // delete one from THIS sheet: the pick itself is untouched
+  // delete one from THIS sheet: it is out of the sheet and no longer a pick
   await page.mouse.click(centre(two[0]).x, centre(two[0]).y)
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   expect(await sheetObjs(page)).toHaveLength(1)
-  await expect(page.locator('.vadli-menu-badge')).toHaveText('2')
-  // its own Reset brings it back; back to all photos keeps the full sheet
+  await expect(page.locator('.vadli-menu-badge')).toHaveText('1')
+  // its own Reset brings the photo back onto the sheet (unpicked); back to all photos keeps the full sheet
   const reset = page.locator('.vadli-editbar .vadli-reset')
   await reset.click()
   await reset.click()
@@ -2307,4 +2307,35 @@ test.describe('Restore and Reset with a finger', () => {
     expect(near(back.left, o.left) && near(back.width, o.width)).toBe(true)
     await expect(resetBtn(page)).toHaveText('Reset')
   })
+})
+
+test('Deleting a picked photo unpicks it: no stale count, and Reset brings it back unpicked', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const all = await sheetObjs(page)
+  const keep = circleOf(byId(all, 'sample000011'))
+  const gone = byId(all, 'sample000013')
+  await page.mouse.click(keep.x, keep.y) // picked, stays
+  const c = circleOf(gone)
+  await page.mouse.click(c.x, c.y) // picked, will be deleted
+  await expect(menuBadge(page)).toHaveText('2')
+  await page.mouse.click(centre(gone).x, centre(gone).y)
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(menuBadge(page)).toHaveText('1') // only the one still on the sheet
+  const picks = () => page.evaluate(() => (window as unknown as { vadli: { selection(): string[] } }).vadli.selection())
+  expect(await picks()).toEqual(['sample000011'])
+  // and after a reload the deleted photo is not secretly still picked
+  await page.waitForTimeout(450)
+  await page.reload()
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(59)
+  expect(await picks()).toEqual(['sample000011'])
+  // Reset brings it back, unpicked
+  await page.locator('.vadli-menu-btn').click()
+  const row = page.locator('.vadli-menu .vadli-reset')
+  await row.click()
+  await row.click()
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+  expect(await picks()).toEqual(['sample000011'])
 })

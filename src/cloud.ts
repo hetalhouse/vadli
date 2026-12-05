@@ -864,6 +864,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         maxLoaded: opts.sheetMaxLoaded,
         isPicked: (id) => selected.has(id),
         onPick: (id) => toggle(id),
+        // a deleted photo is out of the sheet: it must not stay picked (a count and a zip entry you can no longer see)
+        onDelete: (ids) => {
+          for (const id of ids) selected.delete(id)
+          changed()
+        },
         onActive: () => syncEditUi(),
         onOpen: (id) => void expand(id),
         onChange: () => {

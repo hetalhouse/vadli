@@ -6,6 +6,7 @@
 - Click to expand in place; videos play (Drive embed fallback)
 - Share link + `#m=<id>` deep links; back button collapses
 - Contact sheet and picks view are now a fabric.js editor: photos lined up in a grid you can move, resize, delete and Reset (mouse and touch), remembered per device; fabric loaded lazily as an optional peer dependency; plain still grid with `editor: false` or if fabric can't load; `editor` / `sheetMaxLoaded` options, `sheet` on the instance
+- Contact sheet / picks editor: deleting a photo also unpicks it (the menu count and the zip no longer keep a photo you can't see)
 - Contact sheet / picks editor: **↺ Restore** puts one edited photo back at its grid spot and original size (shown only for a changed photo); **Reset** lights up and counts edited photos ("Reset (3 edited)", in the bar and the menu); "N edited" hint when nothing is selected. Selecting/picking is not an edit
 - Contact sheet / picks editor: the selected (or resized) photo comes to the front and stays there (stacking saved with the layout); every photo has a tappable pick circle again, and ☰ → Select photos works on the sheet (a tap on a photo toggles its pick); the pending layout save is flushed when you leave the sheet
 - The expanded photo's buttons are standard icons (select, share, download, close): four 44px targets that fit a 320px iPhone, with accessible names and tooltips; the select circle fills in when selected
