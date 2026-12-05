@@ -95,10 +95,12 @@ shared selection opens in it too).
 | **Resize** | drag a corner handle (keeps the shape), or **＋ Bigger / － Smaller** | the same buttons, or the (finger-sized) corner handles |
 | **Delete** | **Delete** button or the Delete key | **Delete** button |
 | **Open big** | double-click | double-tap, or select it and **Open** |
-| **Pick** | **✓ Pick** (marks it as one of your picks; picked photos get an outline) | same |
+| **Pick** | tap the **circle** on a photo (picked = filled ✓ + outline); or ☰ → **Select photos** and tap photos; or **✓ Pick** in the edit bar | same |
 | **Scroll** | wheel, PageUp / PageDown, Home / End | swipe |
 | **Reset** | **Reset** in the edit bar or "Reset sheet layout" in the menu; asks twice (no pop-up) | same |
 
+- **The photo you select or resize comes to the front**, over all the others, and stays there (the stacking is saved
+  with the layout). A neighbour's circle is hidden wherever a bigger photo covers it, so you always touch the front one.
 - **Delete only takes a photo off the sheet.** It stays in Drive and in your picks; **Reset** brings every deleted photo
   back and puts everything in the plain grid. The count shows it: "58 of 60 photos".
 - **Your arrangement is remembered** on this device (the full sheet and the picks sheet separately, per folder set);

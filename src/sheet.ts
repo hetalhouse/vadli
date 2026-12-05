@@ -19,6 +19,8 @@ export interface Placement {
   top: number
   width: number
   height: number
+  /** Position in the stack, back (0) to front. */
+  z?: number
 }
 
 const GAP = 10
@@ -59,13 +61,13 @@ export function clampScroll(y: number, content: number, view: number): number {
 export interface SavedSheet {
   v: 1
   width: number
-  items: Record<string, { l: number; t: number; w: number; h: number }>
+  items: Record<string, { l: number; t: number; w: number; h: number; z?: number }>
   deleted: string[]
 }
 
 export function toSaved(placements: Placement[], deleted: Iterable<string>, width: number): SavedSheet {
   const items: SavedSheet['items'] = {}
-  for (const p of placements) items[p.id] = { l: round(p.left), t: round(p.top), w: round(p.width), h: round(p.height) }
+  for (const p of placements) items[p.id] = { l: round(p.left), t: round(p.top), w: round(p.width), h: round(p.height), ...(p.z === undefined ? {} : { z: p.z }) }
   return { v: 1, width, items, deleted: [...deleted] }
 }
 
@@ -86,9 +88,12 @@ export function fromSaved(base: Placement[], saved: SavedSheet | null, width: nu
   for (const p of base) {
     if (deleted.has(p.id)) continue
     const s = saved.items[p.id]
-    if (s) placed.push({ id: p.id, left: s.l * f, top: s.t * f, width: s.w * f, height: s.h * f })
+    if (s) placed.push({ id: p.id, left: s.l * f, top: s.t * f, width: s.w * f, height: s.h * f, z: s.z })
     else fresh.push(p)
   }
+  // back to front as it was saved (a save with no stacking keeps the plain order); stable for ties
+  placed.sort((a, b) => (a.z ?? -1) - (b.z ?? -1))
+  for (const p of placed) delete p.z
   if (fresh.length) {
     const bottom = placed.reduce((m, p) => Math.max(m, p.top + p.height), 0)
     const top = fresh.reduce((m, p) => Math.min(m, p.top), Infinity)
@@ -114,6 +119,8 @@ export interface SheetEditorOptions {
   /** localStorage key to remember the layout under; null for none. */
   storageKey?: string | null
   isPicked(id: string): boolean
+  /** The visitor tapped a photo's pick circle (or, in pick mode, the photo): toggle it as a pick. */
+  onPick(id: string): void
   /** The ids selected for editing changed. */
   onActive(ids: string[]): void
   /** Double-click / double-tap: open this photo big. */
@@ -136,12 +143,14 @@ export interface SheetEditor {
   clearActive(): void
   /** Back to the plain grid with every photo. */
   reset(): void
-  /** Redraw the "picked" outlines. */
+  /** Redraw the "picked" outlines and circles. */
   refreshPicks(): void
+  /** Pick mode: a tap anywhere on a photo toggles its pick (nothing is selected for editing or dragged). */
+  setPickMode(on: boolean): void
   /** The container changed size. */
   resize(): void
   /** Where everything is now (also for tests). */
-  info(): { id: string; left: number; top: number; width: number; height: number; loaded: boolean; active: boolean }[]
+  info(): { id: string; left: number; top: number; width: number; height: number; z: number; loaded: boolean; active: boolean }[]
   readonly scrollY: number
   setScroll(y: number): void
   destroy(): void
@@ -185,6 +194,7 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
   let deleted = new Set<string>()
   let scroll = 0
   let destroyed = false
+  let pickMode = false
   let saveTimer = 0
   let loadRaf = 0
   const idOf = (img: FabricImage) => (img as unknown as { vid: string }).vid
@@ -198,7 +208,12 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
     const sw = img.strokeWidth || 0
     return { id: idOf(img), left: d.translateX - (w + sw) / 2, top: d.translateY - (h + sw) / 2, width: w, height: h }
   }
-  const allPlacements = () => [...objs.values()].map(placementOf)
+  const stack = () => canvas.getObjects()
+  /** Everything on the sheet, with where each sits in the stack (so it can be saved). */
+  const allPlacements = () => {
+    const order = stack()
+    return [...objs.values()].map((img) => ({ ...placementOf(img), z: order.indexOf(img) }))
+  }
   const content = () => contentHeight(allPlacements())
 
   function setScroll(y: number, quiet = false) {
@@ -278,6 +293,8 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
       activeOn: touch ? 'up' : 'down', // touch: a swipe must scroll, not select what it started on
       lockMovementX: touch,
       lockMovementY: touch,
+      selectable: !pickMode,
+      hoverCursor: pickMode ? 'pointer' : 'move',
     })
     img.setControlsVisibility({ ml: false, mt: false, mr: false, mb: false, mtr: false }) // corners only: keeps the aspect ratio
   }
@@ -327,15 +344,20 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
   }
 
   // ---- remembering
+  function saveNow() {
+    if (!o.storageKey) return
+    try {
+      localStorage.setItem(o.storageKey, JSON.stringify(toSaved(allPlacements(), deleted, W)))
+    } catch {
+      /* storage blocked or full: the layout just isn't remembered */
+    }
+  }
   function saveSoon() {
     if (!o.storageKey) return
     clearTimeout(saveTimer)
     saveTimer = window.setTimeout(() => {
-      try {
-        localStorage.setItem(o.storageKey!, JSON.stringify(toSaved(allPlacements(), deleted, W)))
-      } catch {
-        /* storage blocked or full: the layout just isn't remembered */
-      }
+      saveTimer = 0
+      saveNow()
     }, 300)
   }
   function changed() {
@@ -359,6 +381,11 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
     const a = canvas.getActiveObject()
     a?.setControlsVisibility({ ml: false, mt: false, mr: false, mb: false, mtr: false })
     a?.set({ lockRotation: true, borderColor: o.accent, cornerColor: o.accent, transparentCorners: false, cornerSize: o.touch ? 18 : 11, touchCornerSize: 30 })
+    // The photo you are working on goes in front of all the others, and stays there when you let go.
+    if (a) {
+      canvas.bringObjectToFront(a)
+      saveSoon()
+    }
     syncLocks()
     o.onActive(activeIds())
   }
@@ -368,6 +395,122 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
     syncLocks()
     o.onActive([])
   })
+
+  // ---- pick circles: drawn on every photo, tapped to pick it (the old ✓ badge, now on the canvas)
+  const BADGE = o.touch ? 22 : 18
+  const BADGE_PAD = 8 // from the photo's top-left corner
+  const badgeCentre = (p: Placement) => ({ x: p.left + BADGE_PAD + BADGE / 2, y: p.top + BADGE_PAD + BADGE / 2 })
+  const topPhotoAt = (pt: { x: number; y: number }) => {
+    const order = stack()
+    for (let i = order.length - 1; i >= 0; i--) {
+      const img = order[i] as FabricImage
+      if (!idOf(img)) continue
+      const p = placementOf(img)
+      if (pt.x >= p.left && pt.x <= p.left + p.width && pt.y >= p.top && pt.y <= p.top + p.height) return { img, p }
+    }
+    return null
+  }
+  /** Which photo would a tap here pick? In pick mode the photo itself; otherwise only its pick circle (when it is the front-most thing there). */
+  function pickTargetAt(e: PointerEvent): string | null {
+    const r = canvas.upperCanvasEl.getBoundingClientRect()
+    const pt = { x: e.clientX - r.left, y: e.clientY - r.top + scroll }
+    const hit = topPhotoAt(pt)
+    if (!hit) return null
+    if (pickMode) return idOf(hit.img)
+    const c = badgeCentre(hit.p)
+    const reach = BADGE / 2 + (o.touch ? 10 : 4)
+    return Math.abs(pt.x - c.x) <= reach && Math.abs(pt.y - c.y) <= reach ? idOf(hit.img) : null
+  }
+  canvas.on('after:render', ({ ctx }) => {
+    const order = stack()
+    const rs = canvas.getRetinaScaling()
+    ctx.save()
+    ctx.setTransform(rs, 0, 0, rs, 0, 0) // plain screen pixels
+    for (let i = 0; i < order.length; i++) {
+      const img = order[i] as FabricImage
+      const id = idOf(img)
+      if (!id) continue
+      const p = placementOf(img)
+      const sy = p.top - scroll
+      if (sy > H || sy + p.height < 0) continue
+      if (p.width < BADGE * 2.2 || p.height < BADGE * 2.2) continue // too small to carry one
+      const c = badgeCentre(p)
+      // not through a photo that is in front of this one
+      let hidden = false
+      for (let j = i + 1; j < order.length && !hidden; j++) {
+        const q = placementOf(order[j] as FabricImage)
+        hidden = c.x >= q.left && c.x <= q.left + q.width && c.y >= q.top && c.y <= q.top + q.height
+      }
+      if (hidden) continue
+      const x = c.x
+      const y = c.y - scroll
+      const picked = o.isPicked(id)
+      ctx.beginPath()
+      ctx.arc(x, y, BADGE / 2, 0, Math.PI * 2)
+      ctx.fillStyle = picked ? o.accent : 'rgba(0,0,0,0.45)'
+      ctx.fill()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = picked ? o.accent : 'rgba(255,255,255,0.85)'
+      ctx.stroke()
+      if (picked) {
+        ctx.beginPath()
+        ctx.moveTo(x - BADGE * 0.22, y + BADGE * 0.02)
+        ctx.lineTo(x - BADGE * 0.05, y + BADGE * 0.2)
+        ctx.lineTo(x + BADGE * 0.25, y - BADGE * 0.16)
+        ctx.lineWidth = 2.2
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        ctx.strokeStyle = '#0b0d12'
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
+  })
+  // A press on a pick circle (or on any photo in pick mode) is a pick, not a drag or a selection. fabric decides what was
+  // pressed before it tells us, so this listens on the canvas element in the capture phase, ahead of fabric's own: for that
+  // one gesture the photos are hidden from fabric, and on release (if the pointer stayed put) the pick is toggled.
+  let pressed: { id: string; x: number; y: number; pointer: number } | null = null
+  let swiped = false
+  const endPress = () => {
+    // fabric acts on the release just after this: give it time to finish with hit-testing switched off
+    setTimeout(() => {
+      if (pressed) return // a new press already began
+      canvas.skipTargetFind = false
+      canvas.selection = !o.touch && !pickMode
+    }, 60)
+  }
+  const onPressDown = (e: PointerEvent) => {
+    swiped = false
+    pressed = null // anything left over from a press whose release never arrived
+    const id = pickTargetAt(e)
+    if (!id) {
+      canvas.skipTargetFind = false
+      canvas.selection = !o.touch && !pickMode
+      return
+    }
+    pressed = { id, x: e.clientX, y: e.clientY, pointer: e.pointerId }
+    canvas.skipTargetFind = true
+    canvas.selection = false
+    try {
+      canvas.upperCanvasEl.setPointerCapture(e.pointerId) // the release must come back here even if it ends over something else
+    } catch {
+      /* not capturable (rare): the next press clears the state anyway */
+    }
+  }
+  const onPressUp = (e: PointerEvent) => {
+    if (!pressed || e.pointerId !== pressed.pointer) return
+    const was = pressed
+    pressed = null
+    if (!swiped && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 10) o.onPick(was.id)
+    endPress()
+  }
+  const onPressCancel = () => {
+    pressed = null
+    endPress()
+  }
+  canvas.upperCanvasEl.addEventListener('pointerdown', onPressDown, { capture: true })
+  canvas.upperCanvasEl.addEventListener('pointerup', onPressUp, { capture: true })
+  canvas.upperCanvasEl.addEventListener('pointercancel', onPressCancel, { capture: true })
 
   // ---- moving and resizing
   let edge = 0 // -1 / 0 / 1: dragging a photo against the top / bottom edge scrolls the sheet
@@ -425,6 +568,7 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
     const tr = (canvas as unknown as { _currentTransform?: { target: unknown } })._currentTransform
     if (tr && tr.target === canvas.getActiveObject()) return // fabric is dragging / resizing the selected photo
     pan.moved = true
+    swiped = true
     canvas.skipTargetFind = true // a swipe is a scroll: fabric must not pick whatever the finger lifts over
     setScroll(pan.start - dy)
   }
@@ -537,6 +681,13 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
       for (const img of objs.values()) paintPick(img)
       canvas.requestRenderAll()
     },
+    setPickMode(on: boolean) {
+      pickMode = on
+      canvas.discardActiveObject()
+      canvas.selection = !on && !o.touch
+      for (const img of objs.values()) img.set({ selectable: !on, hoverCursor: on ? 'pointer' : 'move' })
+      canvas.requestRenderAll()
+    },
     resize() {
       const nw = Math.max(1, host.clientWidth)
       const nh = Math.max(1, host.clientHeight)
@@ -558,9 +709,10 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
     },
     info() {
       const act = new Set(activeIds())
+      const order = stack()
       return [...objs.values()].map((img) => {
         const p = placementOf(img)
-        return { ...p, loaded: loaded.has(p.id), active: act.has(p.id) }
+        return { ...p, z: order.indexOf(img), loaded: loaded.has(p.id), active: act.has(p.id) }
       })
     },
     get scrollY() {
@@ -570,6 +722,8 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
       setScroll(y)
     },
     destroy() {
+      // leaving the sheet (to another view) within the save delay must not lose what was just done
+      if (saveTimer && !destroyed) saveNow()
       destroyed = true
       clearTimeout(saveTimer)
       cancelAnimationFrame(loadRaf)
@@ -577,6 +731,9 @@ export async function createSheetEditor(host: HTMLElement, photos: SheetPhoto[],
       host.removeEventListener('wheel', onWheel)
       window.removeEventListener('keydown', onKey)
       upper.removeEventListener('pointerdown', onDown)
+      upper.removeEventListener('pointerdown', onPressDown, { capture: true })
+      upper.removeEventListener('pointerup', onPressUp, { capture: true })
+      upper.removeEventListener('pointercancel', onPressCancel, { capture: true })
       upper.removeEventListener('pointermove', onMove)
       upper.removeEventListener('pointerup', onUp)
       upper.removeEventListener('pointercancel', onUp)

@@ -97,4 +97,23 @@ describe('saving and restoring a layout', () => {
     expect(fromSaved(base, null, 390).placements).toEqual(base)
     expect(fromSaved(base, { v: 2 } as never, 390).placements).toEqual(base)
   })
+
+  it('remembers the stacking order: the photo that was in front is in front again', () => {
+    const stacked = moved.map((p, i) => ({ ...p, z: i === 2 ? 9 : i < 2 ? i : i - 1 })) // p2 raised to the very front
+    const r = fromSaved(base, toSaved(stacked, [], 390), 390)
+    const order = r.placements.map((p) => p.id)
+    expect(order[order.length - 1]).toBe('p2') // drawn last = on top
+    expect(order).toHaveLength(10)
+    expect(r.placements.every((p) => p.z === undefined)).toBe(true) // the stack index is not left on the placements
+  })
+  it('a save from before stacking was kept still loads, in the plain order', () => {
+    const old = toSaved(moved, [], 390) // no z at all
+    expect(Object.values(old.items).every((i) => i.z === undefined)).toBe(true)
+    expect(fromSaved(base, old, 390).placements.map((p) => p.id)).toEqual(base.map((p) => p.id))
+  })
+  it('photos added since it was saved are put in after, on top', () => {
+    const saved = toSaved(moved.slice(0, 8).map((p, i) => ({ ...p, z: i })), [], 390)
+    const order = fromSaved(base, saved, 390).placements.map((p) => p.id)
+    expect(order.slice(-2)).toEqual(['p8', 'p9'])
+  })
 })

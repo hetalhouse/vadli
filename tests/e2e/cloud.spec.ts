@@ -1298,7 +1298,7 @@ test('the menu links to the full playlist in Apple Music (and refuses a link tha
 
 // ---- the fabric sheet editor (contact sheet + picks view)
 
-type SheetObj = { id: string; left: number; top: number; width: number; height: number; loaded: boolean; active: boolean }
+type SheetObj = { id: string; left: number; top: number; width: number; height: number; z: number; loaded: boolean; active: boolean }
 type P = import('@playwright/test').Page
 const sheetObjs = (page: P) => page.evaluate(() => (window as unknown as { vadli: { sheet: { info(): SheetObj[] } | null } }).vadli.sheet?.info() ?? []) as Promise<SheetObj[]>
 const sheetScroll = (page: P) => page.evaluate(() => (window as unknown as { vadli: { sheet: { scrollY: number } | null } }).vadli.sheet?.scrollY ?? -1)
@@ -1583,12 +1583,14 @@ test('the picks sheet and the contact sheet remember their layouts separately', 
   const stillAll = byId(await sheetObjs(page), 'sample000001')
   expect(Math.abs(stillAll.left - all.left)).toBeLessThan(0.5) // the full sheet was not touched by editing the picks one
   const keys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('vadli:sheet')).sort())
-  expect(await keys()).toEqual(['vadli:sheet-picks:items']) // only the sheet that was edited has been saved
-  // now edit the full sheet too: it saves under its own key
+  // each sheet saves under its own key (selecting a photo in the full sheet raised it, which is saved too)
+  await page.waitForTimeout(450)
+  expect(await keys()).toEqual(['vadli:sheet-picks:items', 'vadli:sheet:items'])
   const q = byId(await sheetObjs(page), 'sample000010')
   await dragMouse(page, centre(q), { x: centre(q).x + 60, y: centre(q).y + 50 })
   await page.waitForTimeout(450)
-  expect(await keys()).toEqual(['vadli:sheet-picks:items', 'vadli:sheet:items'])
+  const savedAll = await page.evaluate(() => JSON.parse(localStorage.getItem('vadli:sheet:items')!).items.sample000010)
+  expect(savedAll.l).toBeGreaterThan(byId(await sheetObjs(page), 'sample000001').left - 1000) // it saved the full sheet's own layout
 })
 
 test('a shared selection opens in the same editor and does not save a layout', async ({ page, browser }) => {
@@ -1845,4 +1847,289 @@ test('"Link copied" still shows beside the icons without pushing them off a 320p
   const last = await page.locator('.vadli-bar .vadli-icon-close').boundingBox()
   expect(last!.x + last!.width).toBeLessThanOrEqual(320)
   await ctx.close()
+})
+
+// ---- the selected photo is in front of all the others
+
+test('selecting a photo brings it in front of every other; selecting another puts that one in front', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const objs = await sheetObjs(page)
+  const top = Math.max(...objs.map((o) => o.z))
+  const a = byId(objs, 'sample000003') // low in the stack to begin with
+  expect(a.z).toBeLessThan(top)
+  await page.mouse.click(centre(a).x, centre(a).y)
+  let now = await sheetObjs(page)
+  expect(byId(now, 'sample000003').z).toBe(top) // in front of all of them
+  const b = byId(now, 'sample000008')
+  await page.mouse.click(centre(b).x, centre(b).y)
+  now = await sheetObjs(page)
+  expect(byId(now, 'sample000008').z).toBe(top)
+  expect(byId(now, 'sample000003').z).toBe(top - 1) // the earlier one stays just behind it, above everything else
+  expect(now.filter((o) => o.z >= top - 1).map((o) => o.id).sort()).toEqual(['sample000003', 'sample000008'])
+})
+
+test('a photo you enlarge covers its neighbours (not hides behind them), and stays in front once you let go', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const A = 'sample000011'
+  const a = byId(await sheetObjs(page), A)
+  await page.mouse.click(centre(a).x, centre(a).y)
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: '＋ Bigger' }).click() // ~2.5x: over its neighbours' centres
+  const big = byId(await sheetObjs(page), A)
+  expect(big.width / a.width).toBeGreaterThan(2.3)
+  // a neighbour whose centre is now under the enlarged photo
+  const covered = (await sheetObjs(page)).find((o) => o.id !== A && centre(o).x > big.left + 5 && centre(o).x < big.left + big.width - 5 && centre(o).y > big.top + 5 && centre(o).y < big.top + big.height - 5)!
+  expect(covered, 'no neighbour is under the enlarged photo').toBeTruthy()
+  expect(big.z).toBeGreaterThan(covered.z) // it is in front of it
+  // let go (Done), then click where they overlap: the front photo is the one that gets hit
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(hintOf(page)).toContainText('Drag a photo')
+  const cov = centre(covered)
+  await page.mouse.click(cov.x, cov.y)
+  const hit = (await sheetObjs(page)).filter((o) => o.active).map((o) => o.id)
+  expect(hit).toEqual([A]) // not the photo that is behind it
+})
+
+test('dragging a corner handle to resize keeps the photo in front', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const id = 'sample000013'
+  const a = byId(await sheetObjs(page), id)
+  await page.mouse.click(centre(a).x, centre(a).y)
+  const corner = { x: a.left + a.width, y: a.top + a.height }
+  await dragMouse(page, corner, { x: corner.x + 90, y: corner.y + 90 })
+  const now = await sheetObjs(page)
+  expect(byId(now, id).width).toBeGreaterThan(a.width + 40)
+  expect(byId(now, id).z).toBe(Math.max(...now.map((o) => o.z)))
+})
+
+test('the stacking is remembered: after a reload the enlarged photo is still in front', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const id = 'sample000004'
+  const a = byId(await sheetObjs(page), id)
+  await page.mouse.click(centre(a).x, centre(a).y)
+  await page.getByRole('button', { name: '＋ Bigger' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.waitForTimeout(450)
+  await page.reload()
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+  const after = await sheetObjs(page)
+  expect(byId(after, id).z).toBe(Math.max(...after.map((o) => o.z)))
+  expect(byId(after, id).width / a.width).toBeCloseTo(1.2, 1)
+})
+
+test('Reset puts the stacking back in the plain order too', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const before = await sheetObjs(page)
+  const a = byId(before, 'sample000002')
+  await page.mouse.click(centre(a).x, centre(a).y)
+  expect(byId(await sheetObjs(page), 'sample000002').z).toBe(59)
+  const reset = page.locator('.vadli-editbar .vadli-reset')
+  await reset.click()
+  await reset.click()
+  const after = await sheetObjs(page)
+  for (const o of before) expect(byId(after, o.id).z).toBe(o.z)
+})
+
+test.describe('touch: a tap brings the photo to the front', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  test('tap a photo, and it is in front of the rest', async ({ page }) => {
+    await page.goto('/?speed=0')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-menu-btn').tap()
+    await page.locator('.vadli-menu').getByRole('button', { name: 'Contact sheet', exact: true }).tap()
+    await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+    await page.waitForTimeout(300)
+    const o = (await sheetObjs(page))[5]
+    expect(o.z).toBeLessThan(59)
+    await page.touchscreen.tap(centre(o).x, centre(o).y)
+    await expect(hintOf(page)).toHaveText('1 selected')
+    expect(byId(await sheetObjs(page), o.id).z).toBe(59)
+  })
+})
+
+// ---- picking photos on the sheet (the pick circle, and Select mode)
+
+const BADGE_MOUSE = 18
+const circleOf = (o: SheetObj, size = BADGE_MOUSE) => ({ x: o.left + 8 + size / 2, y: o.top + 8 + size / 2 })
+const menuBadge = (page: P) => page.locator('.vadli-menu-badge')
+/** The colour drawn on the sheet canvas at a point (CSS px), to prove something is really painted there. */
+const pixelAt = (page: P, x: number, y: number) =>
+  page.evaluate(([x, y]) => {
+    const c = document.querySelector<HTMLCanvasElement>('.vadli-sheet canvas.lower-canvas')!
+    const k = c.width / c.clientWidth
+    const d = c.getContext('2d')!.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data
+    return [d[0], d[1], d[2]]
+  }, [x, y])
+
+test('every photo has a pick circle on the sheet; clicking it picks the photo (and does not select it for editing)', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const a = byId(await sheetObjs(page), 'sample000006')
+  const c = circleOf(a)
+  // painted: a hollow dark circle with a light rim before, a filled accent circle after
+  const rim = [await pixelAt(page, c.x, c.y - 9), await pixelAt(page, c.x, c.y + 9), await pixelAt(page, c.x - 9, c.y), await pixelAt(page, c.x + 9, c.y)]
+  expect(Math.max(...rim.map((p) => p[0] + p[1] + p[2]))).toBeGreaterThan(450) // a light rim is painted around the (still empty) circle
+  await page.mouse.click(c.x, c.y)
+  await expect(menuBadge(page)).toHaveText('1')
+  expect((await sheetObjs(page)).filter((o) => o.active)).toHaveLength(0) // picked, not selected for editing
+  await expect(hintOf(page)).toContainText('Drag a photo')
+  await page.waitForTimeout(100)
+  const filled = await pixelAt(page, c.x + 4, c.y + 5) // inside the circle, off the tick mark
+  expect(filled[2]).toBeGreaterThan(200) // accent blue fill (#7aa2ff)
+  expect(filled[0]).toBeLessThan(160)
+  await page.mouse.click(c.x, c.y) // again: unpick
+  await expect(menuBadge(page)).toBeHidden()
+})
+
+test('clicking the photo itself still selects it for editing, not as a pick', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const a = byId(await sheetObjs(page), 'sample000006')
+  await page.mouse.click(a.left + a.width * 0.7, a.top + a.height * 0.7)
+  await expect(hintOf(page)).toHaveText('1 selected')
+  await expect(menuBadge(page)).toBeHidden() // no pick was made
+})
+
+test('a photo can still be dragged from near its circle, but a press ON the circle never drags', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const a = byId(await sheetObjs(page), 'sample000007')
+  const c = circleOf(a)
+  await dragMouse(page, c, { x: c.x + 120, y: c.y + 90 }) // started on the circle
+  const after = byId(await sheetObjs(page), 'sample000007')
+  expect(Math.abs(after.left - a.left) + Math.abs(after.top - a.top)).toBeLessThan(1) // did not move
+  await expect(menuBadge(page)).toBeHidden() // and a drag is not a pick either
+})
+
+test('Select photos mode on the sheet: a tap anywhere on a photo toggles its pick; nothing is dragged or selected', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  await pick(page, 'Select photos')
+  await expect(page.locator('.vadli-selectpill')).toBeVisible()
+  await expect(page.locator('.vadli-editbar')).toBeHidden() // the edit bar waits
+  const objs = await sheetObjs(page)
+  // (second row: the pill in the top-left corner sits over the first row's first photos)
+  const a = byId(objs, 'sample000012')
+  const b = byId(objs, 'sample000013')
+  await page.mouse.click(a.left + a.width * 0.6, a.top + a.height * 0.6)
+  await page.mouse.click(b.left + b.width * 0.6, b.top + b.height * 0.6)
+  await expect(menuBadge(page)).toHaveText('2')
+  await dragMouse(page, { x: a.left + a.width * 0.6, y: a.top + a.height * 0.6 }, { x: a.left + 200, y: a.top + 150 })
+  const aAfter = byId(await sheetObjs(page), 'sample000012')
+  expect(Math.abs(aAfter.left - a.left) + Math.abs(aAfter.top - a.top)).toBeLessThan(1) // in pick mode photos don't drag
+  expect((await sheetObjs(page)).filter((o) => o.active)).toHaveLength(0)
+  await page.mouse.click(a.left + a.width * 0.6, a.top + a.height * 0.6) // tap again: unpick
+  await expect(menuBadge(page)).toHaveText('1')
+  await page.locator('.vadli-selectpill').getByRole('button', { name: 'Done' }).click()
+  await expect(page.locator('.vadli-editbar')).toBeVisible()
+  await expect(menuBadge(page)).toHaveText('1') // the pick stays
+  await page.mouse.click(b.left + b.width * 0.6, b.top + b.height * 0.6)
+  await expect(hintOf(page)).toHaveText('1 selected') // editing works again
+})
+
+test('picks made on the sheet are exactly what View picks shows', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const objs = await sheetObjs(page)
+  for (const id of ['sample000003', 'sample000011', 'sample000020']) {
+    const c = circleOf(byId(objs, id))
+    await page.mouse.click(c.x, c.y)
+  }
+  await expect(menuBadge(page)).toHaveText('3')
+  await pick(page, 'View picks')
+  await expect.poll(async () => (await sheetObjs(page)).map((o) => o.id).sort()).toEqual(['sample000003', 'sample000011', 'sample000020'])
+  // and those three show filled circles on the picks sheet too
+  const o = (await sheetObjs(page))[0]
+  const c = circleOf(o)
+  await page.waitForTimeout(200)
+  expect((await pixelAt(page, c.x + 4, c.y + 5))[2]).toBeGreaterThan(200)
+})
+
+test('a circle hidden under an enlarged photo cannot be hit: the front photo is what you touch', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const A = byId(await sheetObjs(page), 'sample000011')
+  await page.mouse.click(A.left + A.width * 0.7, A.top + A.height * 0.7)
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: '＋ Bigger' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  const all = await sheetObjs(page)
+  const big = byId(all, 'sample000011')
+  const under = all.find((o) => o.id !== big.id && circleOf(o).x > big.left + 4 && circleOf(o).x < big.left + big.width - 4 && circleOf(o).y > big.top + 4 && circleOf(o).y < big.top + big.height - 4)!
+  expect(under, 'no neighbour has its circle under the enlarged photo').toBeTruthy()
+  const c = circleOf(under)
+  await page.mouse.click(c.x, c.y)
+  await expect(menuBadge(page)).toBeHidden() // nothing was picked through the big photo
+  expect((await sheetObjs(page)).filter((o) => o.active).map((o) => o.id)).toEqual([big.id]) // it hit the front photo
+})
+
+test.describe('picking on the sheet, with a finger', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  async function phoneSheet2(page: P) {
+    await page.goto('/?speed=0')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-menu-btn').tap()
+    await page.locator('.vadli-menu').getByRole('button', { name: 'Contact sheet', exact: true }).tap()
+    await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+    await page.waitForTimeout(300)
+  }
+  async function finger(page: P, from: { x: number; y: number }, to: { x: number; y: number }) {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+    for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await cdp.detach()
+  }
+
+  test('tap a photo\'s circle to pick it; a swipe that starts on a circle scrolls and picks nothing', async ({ page }) => {
+    await phoneSheet2(page)
+    const o = (await sheetObjs(page))[4]
+    const c = circleOf(o, 22)
+    await page.touchscreen.tap(c.x, c.y)
+    await expect(menuBadge(page)).toHaveText('1')
+    expect((await sheetObjs(page)).filter((x) => x.active)).toHaveLength(0)
+    const p = (await sheetObjs(page))[7]
+    const cp = circleOf(p, 22)
+    await finger(page, cp, { x: cp.x, y: cp.y - 150 }) // swipe, starting right on a circle
+    await expect.poll(() => sheetScroll(page)).toBeGreaterThan(100)
+    await expect(menuBadge(page)).toHaveText('1') // still only the first pick
+  })
+
+  test('Select photos with a finger: taps on photos pick them, a swipe still scrolls', async ({ page }) => {
+    await phoneSheet2(page)
+    await page.locator('.vadli-menu-btn').tap()
+    await page.locator('.vadli-menu').getByRole('button', { name: 'Select photos', exact: true }).tap()
+    const objs = await sheetObjs(page)
+    for (const i of [2, 3, 4]) await page.touchscreen.tap(objs[i].left + objs[i].width * 0.6, objs[i].top + objs[i].height * 0.6)
+    await expect(menuBadge(page)).toHaveText('3')
+    const s = objs[6]
+    await finger(page, { x: s.left + s.width * 0.6, y: s.top + s.height * 0.6 }, { x: s.left + s.width * 0.6, y: s.top - 130 })
+    await expect.poll(() => sheetScroll(page)).toBeGreaterThan(90)
+    await expect(menuBadge(page)).toHaveText('3') // the swipe picked nothing
+  })
 })
