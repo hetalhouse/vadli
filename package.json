@@ -46,18 +46,34 @@
     "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@hetalhouse/cathode": "^0.25.1",
     "@playwright/test": "1.59.1",
     "@types/node": "^22.20.7",
+    "@types/three": "^0.170.0",
     "fabric": "^7.4.0",
+    "three": "^0.170.0",
     "typescript": "^5.6.0",
     "vite": "^5.4.0",
-    "vitest": "^2.1.0"
+    "vitest": "^2.1.0",
+    "vue": "^3.5.47"
   },
   "peerDependencies": {
-    "fabric": "^7.0.0"
+    "fabric": "^7.0.0",
+    "@hetalhouse/cathode": "^0.25.1",
+    "three": "^0.170.0",
+    "vue": "^3.4.0"
   },
   "peerDependenciesMeta": {
     "fabric": {
+      "optional": true
+    },
+    "@hetalhouse/cathode": {
+      "optional": true
+    },
+    "three": {
+      "optional": true
+    },
+    "vue": {
       "optional": true
     }
   }

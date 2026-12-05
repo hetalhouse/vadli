@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- 3D contact sheet (prototype, `src/view3d.ts` + `demo/view3d.html`): the photos on a curved CRT panel in a cathode stage, with scroll, lens, a click-to-fly viewer panel and keyboard stepping; `VadliItem.texture` + `fetch-album.mjs --thumbs` give Google Photos albums same-origin textures; cathode, three and vue are optional peers; layout maths in `src/photowall.ts`
 - Google Photos shared albums as an alternative source to Drive folders (unofficial, build-time): `fetchAlbum(link)` + `scripts/fetch-album.mjs` write `album.json`; the demo, share pages and deploy workflow (`ALBUM_URL`) use it. Album photos display and download one at a time but can't go in the picks .zip (no CORS); `VadliItem.download` / `corsFetch`; `sizedThumb` resizes Photos URLs; share-page preview images come from the item
 - Drifting cloud of photos and videos from one or more public Google Drive folders
 - Click to expand in place; videos play (Drive embed fallback)
