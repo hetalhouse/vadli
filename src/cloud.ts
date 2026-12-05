@@ -704,6 +704,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     selectPill.hidden = !on
     selectModeBtn.textContent = on ? 'Done selecting' : 'Select photos'
     selectModeBtn.classList.toggle('is-on', on)
+    editor?.setPickMode(on) // on the sheet: a tap toggles the photo's pick instead of selecting it for editing
+    syncEditUi()
     if (on) setMenu(false)
   }
 
@@ -844,9 +846,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const gen = ++editorGen
     editor?.destroy()
     editor = null
-    if (selectMode) setSelectMode(false)
     root.classList.add('vadli--editor')
-    selectModeBtn.hidden = true // the edit bar has its own Pick
     menuReset.hidden = false
     if (view.length) spawn([view[0]]) // one hidden tile: what a double-tap / Open expands in place
     if (tiles[0]) tiles[0].el.classList.add('is-viewer')
@@ -861,6 +861,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         loadImage: loadSheetImage,
         maxLoaded: opts.sheetMaxLoaded,
         isPicked: (id) => selected.has(id),
+        onPick: (id) => toggle(id),
         onActive: () => syncEditUi(),
         onOpen: (id) => void expand(id),
         onChange: () => {
@@ -873,6 +874,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         return
       }
       editor = ed
+      if (selectMode) ed.setPickMode(true) // already in Select mode when the sheet opened
       syncEditUi()
       syncCount()
     } catch (e) {
@@ -903,7 +905,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   function syncEditUi() {
     const on = root.classList.contains('vadli--editor')
     const ids = editor?.activeIds() ?? []
-    editBar.hidden = !on || !editor
+    editBar.hidden = !on || !editor || selectMode // Select mode has its own pill; the edit bar waits
     ebOpen.hidden = ids.length !== 1
     ebPick.hidden = !ids.length || !opts.selectable
     ebBigger.hidden = ebSmaller.hidden = ebDelete.hidden = ebDone.hidden = !ids.length
