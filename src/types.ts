@@ -82,6 +82,8 @@ export interface VadliOptions {
   editor?: boolean
   /** Most photos the sheet editor keeps loaded in memory at once; the farthest from the screen are released. Default 120. */
   sheetMaxLoaded?: number
+  /** A heading for the page, like a photo-album title: large, top-left, with the photo count as a quiet line under it. Default none. */
+  title?: string
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
   showCount?: boolean
   /** Let visitors tick photos and view/share/download just their picks. Default true. */
@@ -122,6 +124,8 @@ export interface Vadli {
   /** Switch between the drifting cloud and the contact sheet (every photo, still). */
   setView(view: 'cloud' | 'sheet'): void
   readonly view: 'cloud' | 'sheet'
+  /** Set (or, with an empty string, remove) the page title. */
+  setTitle(title: string): void
   readonly items: readonly VadliItem[]
   /** The sheet editor while the contact sheet / picks view is showing, else null (also handy for tests). */
   readonly sheet: SheetEditor | null

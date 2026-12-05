@@ -2308,3 +2308,98 @@ test.describe('Restore and Reset with a finger', () => {
     await expect(resetBtn(page)).toHaveText('Reset')
   })
 })
+
+// ---- the album-style title
+
+const titleEl = (page: P) => page.locator('.vadli-heading')
+const box = async (l: ReturnType<P['locator']>) => (await l.boundingBox())!
+
+test('no title unless one is given: the count stays a small pill', async ({ page }) => {
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await expect(titleEl(page)).toBeHidden()
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--titled/)
+  await expect(page.locator('.vadli-count')).toHaveText('60 photos')
+  expect(await page.locator('.vadli-count').evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+})
+
+test('a title is a large heading with the count as its quiet line underneath, and names the tab', async ({ page }) => {
+  await page.goto('/?speed=0&title=Hetal%20%26%20Brady%20%E2%80%94%20Wedding')
+  await page.locator(tile).first().waitFor()
+  await expect(titleEl(page)).toHaveText('Hetal & Brady — Wedding')
+  await expect(page).toHaveTitle('Hetal & Brady — Wedding')
+  await expect(page.locator('.vadli-count')).toHaveText('60 photos')
+  const t = await box(titleEl(page))
+  const c = await box(page.locator('.vadli-count'))
+  expect(c.y).toBeGreaterThanOrEqual(t.y + t.height - 1) // the count sits under the title
+  expect(await titleEl(page).evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(22)
+  expect(await page.locator('.vadli-count').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)') // no pill behind it any more
+})
+
+test('the contact sheet starts below the title, so it never covers photos or their pick circles', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&title=My%20Album')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const head = await box(page.locator('.vadli-head'))
+  const host = await box(page.locator('.vadli-sheet'))
+  expect(host.y).toBeGreaterThanOrEqual(head.y + head.height - 1)
+  const first = (await sheetObjs(page))[0]
+  expect(host.y + first.top).toBeGreaterThanOrEqual(head.y + head.height) // the first row is wholly under the heading
+  // and a pick circle of the first row is really tappable there
+  const c = circleOf(first)
+  await page.mouse.click(host.x + c.x, host.y + c.y)
+  await expect(menuBadge(page)).toHaveText('1')
+})
+
+test('the plain still grid starts below the title too (editor off)', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0&title=My%20Album')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  const head = await box(page.locator('.vadli-head'))
+  const first = await box(page.locator(tile).first())
+  expect(first.y).toBeGreaterThanOrEqual(head.y + head.height - 1)
+})
+
+test('setTitle changes and removes the title, and the sheet moves with it', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0')
+  await page.locator(tile).first().waitFor()
+  await openSheet(page)
+  const y0 = (await box(page.locator('.vadli-sheet'))).y
+  await page.evaluate(() => (window as unknown as { vadli: { setTitle(t: string): void } }).vadli.setTitle('Late title'))
+  await expect(titleEl(page)).toHaveText('Late title')
+  await expect.poll(async () => (await box(page.locator('.vadli-sheet'))).y).toBeGreaterThan(y0 + 20)
+  await page.evaluate(() => (window as unknown as { vadli: { setTitle(t: string): void } }).vadli.setTitle(''))
+  await expect(titleEl(page)).toBeHidden()
+  await expect.poll(async () => (await box(page.locator('.vadli-sheet'))).y).toBe(y0)
+})
+
+test('the title hides while a photo is expanded', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0&title=My%20Album')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  await page.locator(tile).nth(8).dblclick()
+  await expect(page.locator('.vadli--open')).toHaveCount(1)
+  await expect(titleEl(page)).toBeHidden()
+})
+
+test.describe('title on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  test('a long title wraps to at most two lines and stays clear of the menu button', async ({ page }) => {
+    await page.goto('/?speed=0&title=' + encodeURIComponent('A very long album name that goes on and on and on, well past two lines of text on a phone'))
+    await page.locator(tile).first().waitFor()
+    const t = await box(titleEl(page))
+    const lh = await titleEl(page).evaluate((e) => parseFloat(getComputedStyle(e).lineHeight))
+    expect(t.height).toBeLessThanOrEqual(lh * 2 + 2)
+    const m = await box(page.locator('.vadli-menu-btn'))
+    expect(t.x + t.width).toBeLessThanOrEqual(m.x)
+    await page.locator('.vadli-menu-btn').tap()
+    await page.locator('.vadli-menu').getByRole('button', { name: 'Contact sheet', exact: true }).tap()
+    await expect.poll(async () => (await sheetObjs(page)).length).toBe(60)
+    const head = await box(page.locator('.vadli-head'))
+    expect((await box(page.locator('.vadli-sheet'))).y).toBeGreaterThanOrEqual(head.y + head.height - 1)
+  })
+})

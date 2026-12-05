@@ -7,6 +7,11 @@ const folders = shared.length ? shared : defaults
 // Background image: `?bg=<driveFileId or url>`, else the build-time default (VITE_BACKGROUND).
 const background = new URLSearchParams(location.search).get('bg') || (import.meta.env.VITE_BACKGROUND as string | undefined) || undefined
 
+// The page title (an album heading): `?title=` (also what the e2e tests use), else VITE_TITLE, else, for a single Drive
+// folder, that folder's name (looked up below). A shared link to somebody else's folders gets no title: it isn't ours to name.
+const titleParam = new URLSearchParams(location.search).get('title')
+const title = titleParam ?? (import.meta.env.VITE_TITLE as string | undefined) ?? ''
+
 /** No Drive key/folders configured: generated tiles so the cloud still runs. */
 const flaky = location.search.includes('flaky')
 // The soundtrack: VITE_SOUNDTRACK = a public Apple Music playlist link. The deploy turns it into soundtrack.json (30-second
@@ -44,8 +49,9 @@ function sample(n: number): VadliItem[] {
 }
 
 // `window.vadli` is for the tests and for poking at it in the console. `?editor=0` shows the plain still grid instead of the fabric editor.
-;(window as unknown as { vadli: unknown }).vadli = createVadli(document.getElementById('app')!, {
+const instance = createVadli(document.getElementById('app')!, {
   background,
+  ...(title ? { title } : {}),
   ...(new URLSearchParams(location.search).get('editor') === '0' ? { editor: false } : {}),
   ...(Number(new URLSearchParams(location.search).get('maxloaded')) ? { sheetMaxLoaded: Number(new URLSearchParams(location.search).get('maxloaded')) } : {}),
   ...(soundtrack ? { soundtrack } : {}),
@@ -59,3 +65,22 @@ function sample(n: number): VadliItem[] {
   ...(speedParam !== null && speedParam !== '' && !Number.isNaN(Number(speedParam)) ? { speed: Number(speedParam) } : {}),
   ...(key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),
 })
+;(window as unknown as { vadli: unknown }).vadli = instance
+
+// The browser tab says the same thing as the heading.
+const tabTitle = (t: string) => {
+  if (t) document.title = t
+}
+tabTitle(title)
+// No title given: a single Drive folder of our own is named after its folder, like an album.
+if (!title && titleParam === null && key && !shared.length && folders.length === 1) {
+  fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folders[0])}?fields=name&key=${encodeURIComponent(key)}`)
+    .then((r) => (r.ok ? (r.json() as Promise<{ name?: string }>) : null))
+    .then((f) => {
+      if (f?.name) {
+        instance.setTitle(f.name)
+        tabTitle(f.name)
+      }
+    })
+    .catch(() => undefined) // no title is fine
+}
