@@ -56,6 +56,7 @@ Private folders are not supported yet (see Roadmap).
 | `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
 | `soundtrack` / `soundtrackLink` / `soundtrackLabel` | | Music for the site: a list of tracks (or the URL of a JSON file of them) played from **Play music** in the menu; an Apple Music link for "Open the full playlist"; and the word used in the menu (default "music"). See below. |
+| `editor` / `sheetMaxLoaded` | `true` / `120` | Open the contact sheet and picks view in the fabric.js editor (`false` = the plain still grid), and how many pictures the editor keeps in memory. See above. |
 | `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
@@ -81,13 +82,33 @@ Click a drifting preview to expand it in place. If it is partly hidden behind an
 lifts it to the front** (outlined, fully visible) and the **second click expands** it. Previews that aren't
 covered expand on the first click, and in the grids (contact sheet, picks) there is no overlap, so one click expands.
 
-## Contact sheet
+## Contact sheet (and picks): a fabric.js editor
 
-**Contact sheet** (top-right) shows *every* photo and video in the album as a still grid: nothing moves, each
-photo is shown whole (not cropped) in a uniform cell, and it scrolls. Click one to expand it in place, tick with
-the ✓ badge to build picks, switch back with **Cloud**. The cloud caps how many tiles it draws; the sheet doesn't.
+**Contact sheet** (in the ☰ menu) shows *every* photo and video as a lined-up grid on a [fabric.js](https://fabricjs.com)
+canvas, and **you assemble the sheet you want**. **View picks** opens the same editor with just your picks (and a
+shared selection opens in it too).
 
-Thumbnails in the sheet load only as they scroll into view.
+| | Mouse | Touch |
+|---|---|---|
+| **Select** | click; shift-click or drag a box for several | tap |
+| **Move** | drag | tap to select, then drag (a swipe on anything else scrolls) |
+| **Resize** | drag a corner handle (keeps the shape), or **＋ Bigger / － Smaller** | the same buttons, or the (finger-sized) corner handles |
+| **Delete** | **Delete** button or the Delete key | **Delete** button |
+| **Open big** | double-click | double-tap, or select it and **Open** |
+| **Pick** | **✓ Pick** (marks it as one of your picks; picked photos get an outline) | same |
+| **Scroll** | wheel, PageUp / PageDown, Home / End | swipe |
+| **Reset** | **Reset** in the edit bar or "Reset sheet layout" in the menu; asks twice (no pop-up) | same |
+
+- **Delete only takes a photo off the sheet.** It stays in Drive and in your picks; **Reset** brings every deleted photo
+  back and puts everything in the plain grid. The count shows it: "58 of 60 photos".
+- **Your arrangement is remembered** on this device (the full sheet and the picks sheet separately, per folder set);
+  Reset forgets it. A shared selection isn't saved. New photos added to Drive appear below what you've arranged.
+- **Big albums are fine:** the canvas is only ever one screen tall, pictures load only near the screen (through the
+  throttle-safe queue below), and the farthest ones are released (`sheetMaxLoaded`, default 120).
+- **fabric is optional.** It is loaded (about 94 KB gzipped) only when the sheet is first opened, and it is an optional
+  peer dependency: `npm install fabric@^7` next to `@hetalhouse/vadli`. With `editor: false`, or if fabric can't be
+  loaded, the sheet is the plain still grid (each photo whole, click to expand, tick with the ✓ badge).
+- The first Cloud-to-sheet switch loads fabric once; later switches are instant.
 
 ## When Google throttles images
 

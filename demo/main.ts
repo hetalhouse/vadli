@@ -43,9 +43,11 @@ function sample(n: number): VadliItem[] {
   })
 }
 
-// `window.vadli` is for the tests and for poking at it in the console.
+// `window.vadli` is for the tests and for poking at it in the console. `?editor=0` shows the plain still grid instead of the fabric editor.
 ;(window as unknown as { vadli: unknown }).vadli = createVadli(document.getElementById('app')!, {
   background,
+  ...(new URLSearchParams(location.search).get('editor') === '0' ? { editor: false } : {}),
+  ...(Number(new URLSearchParams(location.search).get('maxloaded')) ? { sheetMaxLoaded: Number(new URLSearchParams(location.search).get('maxloaded')) } : {}),
   ...(soundtrack ? { soundtrack } : {}),
   ...(soundtrackLink ? { soundtrackLink } : {}),
   onError: (e) => console.warn('[vadli]', e.message),

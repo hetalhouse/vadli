@@ -1,4 +1,5 @@
 import type { SoundtrackTrack } from './player'
+import type { SheetEditor } from './sheet'
 
 export type VadliKind = 'image' | 'video'
 
@@ -73,6 +74,14 @@ export interface VadliOptions {
   soundtrackLink?: string
   /** Word used in the menu for the music: "Play music". Default "music". */
   soundtrackLabel?: string
+  /**
+   * Open the contact sheet and the picks view in the fabric.js editor (default true): photos lined up in a grid
+   * that the visitor can move, resize, delete and Reset. Needs the optional `fabric` package (loaded only when the
+   * sheet is first opened). `false`, or if fabric can't be loaded, gives the plain still grid instead.
+   */
+  editor?: boolean
+  /** Most photos the sheet editor keeps loaded in memory at once; the farthest from the screen are released. Default 120. */
+  sheetMaxLoaded?: number
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
   showCount?: boolean
   /** Let visitors tick photos and view/share/download just their picks. Default true. */
@@ -114,5 +123,7 @@ export interface Vadli {
   setView(view: 'cloud' | 'sheet'): void
   readonly view: 'cloud' | 'sheet'
   readonly items: readonly VadliItem[]
+  /** The sheet editor while the contact sheet / picks view is showing, else null (also handy for tests). */
+  readonly sheet: SheetEditor | null
   destroy(): void
 }
