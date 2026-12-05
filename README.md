@@ -53,6 +53,7 @@ Private folders are not supported yet (see Roadmap).
 | `backgroundDim` | `0.55` | 0–1 darkening over the background so tiles stay readable. |
 | `view` | `'cloud'` | `'cloud'` (drifting) or `'sheet'` (the contact sheet). Visitors switch from the ☰ menu; `?…#v=sheet` opens a link straight into the sheet. |
 | `imageConcurrency` / `imageRetries` / `imageRetryDelay` | `6` / `3` / `1500` | Thumbnail loading: most at once, extra tries per image, first retry delay in ms (doubles). See below. |
+| `title` | none | A heading for the page, like a photo-album title: large, top-left, with the photo count as a quiet line under it. The contact sheet and the still grid start below it. `setTitle(text)` changes it later (an empty string removes it). |
 | `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
 | `soundtrack` / `soundtrackLink` / `soundtrackLabel` | | Music for the site: a list of tracks (or the URL of a JSON file of them) played from **Play music** in the menu; an Apple Music link for "Open the full playlist"; and the word used in the menu (default "music"). See below. |

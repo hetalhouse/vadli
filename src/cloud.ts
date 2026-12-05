@@ -163,6 +163,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const countEl = el('div', 'vadli-count')
   countEl.hidden = true
   countEl.setAttribute('role', 'status')
+  // The page title (an album heading); the count sits under it as its quiet subtitle.
+  const titleEl = el('h1', 'vadli-heading')
+  titleEl.hidden = true
+  const head = el('div', 'vadli-head')
+  head.append(titleEl, countEl)
+  /** Height taken by the title block at the top, so the sheet / grid start below it (0 without a title). */
+  let headH = 0
   // Shown while Select mode is on.
   const selectPill = el('div', 'vadli-selectpill')
   const doneBtn = el('button', 'vadli-btn', 'Done')
@@ -172,7 +179,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   // Top-left stack: total count, Select-mode pill, and the retry note, one under the other so they never overlap.
   const corner = el('div', 'vadli-corner')
-  corner.append(countEl, selectPill, hint)
+  corner.append(head, selectPill, hint)
   root.append(bg, sheetHost, field, corner, editBar, scrim, menu, menuBtn, bar, status)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
@@ -450,6 +457,23 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   /** Lay the tiles out in rows of equal square cells, top to bottom. */
+  function setTitle(text: string) {
+    titleEl.textContent = text
+    titleEl.hidden = !text
+    root.classList.toggle('vadli--titled', !!text)
+    measureHead()
+  }
+
+  /** Keep the sheet / grid below the title block, and move them again when it changes height. */
+  function measureHead() {
+    const h = titleEl.hidden ? 0 : Math.ceil(head.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 8)
+    if (h === headH) return
+    headH = h
+    root.style.setProperty('--vadli-head', `${h}px`)
+    if (grid && !editor) layoutGrid()
+    editor?.resize()
+  }
+
   function layoutGrid() {
     const gap = 10
     const pad = 12
@@ -459,13 +483,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     cell = Math.floor((W - pad * 2 - gap * (cols - 1)) / cols)
     tiles.forEach((t, i) => {
       t.x = pad + (i % cols) * (cell + gap)
-      t.y = pad + Math.floor(i / cols) * (cell + gap)
+      t.y = headH + pad + Math.floor(i / cols) * (cell + gap)
       dims(t)
       place(t)
     })
     const rows = Math.ceil(tiles.length / cols)
     // Room under the last row for the docked selection bar.
-    spacer.style.transform = `translate3d(0,${pad + rows * (cell + gap) + 56}px,0)`
+    spacer.style.transform = `translate3d(0,${headH + pad + rows * (cell + gap) + 56}px,0)`
   }
 
   function recycle(t: Tile) {
@@ -1095,6 +1119,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     else if (editor?.activeIds().length) editor.clearActive()
   }
   const onPop = () => opts.syncUrl && applyHash()
+  const headRo = new ResizeObserver(() => measureHead()) // the title wraps differently as the window changes
+  headRo.observe(head)
   const ro = new ResizeObserver(() => {
     W = root.clientWidth
     H = root.clientHeight
@@ -1181,6 +1207,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   addEventListener('keydown', onKey)
   addEventListener('popstate', onPop)
   ro.observe(root)
+  if (opts.title) setTitle(opts.title)
 
   async function boot() {
     try {
@@ -1248,6 +1275,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       setMode(on ? 'picks' : 'all')
     },
     setView: (v) => setLayout(v),
+    setTitle,
     get view() {
       return layout
     },
@@ -1262,6 +1290,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       cancelAnimationFrame(raf)
       clearTimeout(noteTimer)
       ro.disconnect()
+      headRo.disconnect()
       removeEventListener('keydown', onKey)
       removeEventListener('popstate', onPop)
       root.classList.remove('vadli', 'vadli--open')
