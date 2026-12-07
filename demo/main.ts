@@ -64,7 +64,8 @@ function sample(n: number): VadliItem[] {
 const instance = createVadli(document.getElementById('app')!, {
   background,
   ...(title ? { title } : {}),
-  ...(new URLSearchParams(location.search).get('editor') === '0' ? { editor: false } : {}),
+  // `?editor=0` = the plain grid everywhere; `?editor=all` = the editor in the full contact sheet too (the e2e tests use it)
+  ...(new URLSearchParams(location.search).get('editor') === '0' ? { editor: false } : new URLSearchParams(location.search).get('editor') === 'all' ? { editor: 'all' as const } : {}),
   ...(Number(new URLSearchParams(location.search).get('maxloaded')) ? { sheetMaxLoaded: Number(new URLSearchParams(location.search).get('maxloaded')) } : {}),
   ...(soundtrack ? { soundtrack } : {}),
   ...(soundtrackLink ? { soundtrackLink } : {}),

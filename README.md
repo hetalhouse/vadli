@@ -111,7 +111,7 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 | `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
 | `soundtrack` / `soundtrackLink` / `soundtrackLabel` | | Music for the site: a list of tracks (or the URL of a JSON file of them) played from **Play music** in the menu; an Apple Music link for "Open the full playlist"; and the word used in the menu (default "music"). See below. |
-| `editor` / `sheetMaxLoaded` | `true` / `120` | Open the contact sheet and picks view in the fabric.js editor (`false` = the plain still grid), and how many pictures the editor keeps in memory. See above. |
+| `editor` / `sheetMaxLoaded` | `true` / `120` | Open the **picks view** in the fabric.js editor (`false` = the plain still grid there too; `'all'` also puts the full contact sheet in the editor), and how many pictures the editor keeps in memory. See above. |
 | `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
@@ -137,11 +137,12 @@ Click a drifting preview to expand it in place. If it is partly hidden behind an
 lifts it to the front** (outlined, fully visible) and the **second click expands** it. Previews that aren't
 covered expand on the first click, and in the grids (contact sheet, picks) there is no overlap, so one click expands.
 
-## Contact sheet (and picks): a fabric.js editor
+## Picks: a fabric.js editor
 
-**Contact sheet** (in the ☰ menu) shows *every* photo and video as a lined-up grid on a [fabric.js](https://fabricjs.com)
-canvas, and **you assemble the sheet you want**. **View picks** opens the same editor with just your picks (and a
-shared selection opens in it too).
+**Contact sheet** (in the ☰ menu) shows *every* photo and video as a plain, still grid: ordinary page elements, so
+the tick circles scroll with the photos, and a tap or click expands one. Tick the ones you like, then **View picks**:
+that opens just your picks on a [fabric.js](https://fabricjs.com) canvas, and **you assemble the sheet you want**.
+(A shared selection someone sent you stays the plain grid; `editor: 'all'` puts the full contact sheet in the editor too.)
 
 | | Mouse | Touch |
 |---|---|---|
@@ -159,14 +160,13 @@ shared selection opens in it too).
   with the layout). A neighbour's circle is hidden wherever a bigger photo covers it, so you always touch the front one.
 - **Delete takes a photo off the sheet and unpicks it.** It stays in Drive; **Reset** brings every deleted photo
   back (unpicked) and puts everything in the plain grid. The count shows it: "58 of 60 photos".
-- **Your arrangement is remembered** on this device (the full sheet and the picks sheet separately, per folder set);
-  Reset forgets it. A shared selection isn't saved. New photos added to Drive appear below what you've arranged.
+- **Your arrangement is remembered** on this device (per folder set); Reset forgets it. New photos added to Drive appear below what you've arranged.
 - **Big albums are fine:** the canvas is only ever one screen tall, pictures load only near the screen (through the
   throttle-safe queue below), and the farthest ones are released (`sheetMaxLoaded`, default 120).
 - **fabric is optional.** It is loaded (about 94 KB gzipped) only when the sheet is first opened, and it is an optional
   peer dependency: `npm install fabric@^7` next to `@hetalhouse/vadli`. With `editor: false`, or if fabric can't be
   loaded, the sheet is the plain still grid (each photo whole, click to expand, tick with the ✓ badge).
-- The first Cloud-to-sheet switch loads fabric once; later switches are instant.
+- The first time you open **View picks** fabric loads once; later switches are instant.
 
 ## When Google throttles images
 

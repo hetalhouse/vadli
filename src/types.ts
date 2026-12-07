@@ -84,11 +84,13 @@ export interface VadliOptions {
   /** Word used in the menu for the music: "Play music". Default "music". */
   soundtrackLabel?: string
   /**
-   * Open the contact sheet and the picks view in the fabric.js editor (default true): photos lined up in a grid
-   * that the visitor can move, resize, delete and Reset. Needs the optional `fabric` package (loaded only when the
-   * sheet is first opened). `false`, or if fabric can't be loaded, gives the plain still grid instead.
+   * Open the picks view in the fabric.js editor (default true): the visitor's picks lined up in a grid that they can
+   * move, resize, delete and Reset. The contact sheet (every photo) and shared selections stay the plain still grid,
+   * whose tick circles scroll with the photos. Needs the optional `fabric` package (loaded only when the picks view
+   * is first opened). `false`, or if fabric can't be loaded, gives the plain still grid there too. `'all'` also
+   * opens the full contact sheet in the editor (not the default: a very long canvas is heavier on phones).
    */
-  editor?: boolean
+  editor?: boolean | 'all'
   /** Most photos the sheet editor keeps loaded in memory at once; the farthest from the screen are released. Default 120. */
   sheetMaxLoaded?: number
   /** A heading for the page, like a photo-album title: large, top-left, with the photo count as a quiet line under it. Default none. */
