@@ -923,7 +923,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   /** Spawn the tiles for the current view, or start the editor for the grid views. */
   function populate() {
-    if (grid && opts.editor !== false && !editorFailed) {
+    // The editor is for the picks view; the contact sheet (every photo) and a shared selection stay the plain grid.
+    if (grid && !editorFailed && (opts.editor === 'all' || (opts.editor !== false && mode === 'picks'))) {
       void startEditor()
       return
     }

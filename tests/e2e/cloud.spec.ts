@@ -4,6 +4,20 @@ import { renderSharePage } from '../../src/share-pages'
 
 const tile = '.vadli-tile'
 
+// The fabric editor is for the picks view only. Most of the editor tests below drive it on the full contact sheet, which
+// stays reachable behind `?editor=all`, so every page they open asks for it (`?editor=0` = plain grid, `?editor=picks` =
+// the shipped default; a test that names an editor mode itself is left alone).
+test.beforeEach(({ page }) => {
+  const go = page.goto.bind(page)
+  page.goto = ((url: string, options?: Parameters<typeof go>[1]) => {
+    if (!/[?&]editor=/.test(url) && url.split(/[?#]/)[0] === '/') {
+      const [base, hash] = url.split('#')
+      url = `${base}${base.includes('?') ? '&' : '?'}editor=all${hash === undefined ? '' : `#${hash}`}`
+    }
+    return go(url, options)
+  }) as typeof page.goto
+})
+
 /** Open the ☰ menu (if it isn't already) and press one of its items. */
 async function pick(page: import('@playwright/test').Page, name: string) {
   const btn = page.locator('.vadli-menu-btn')
@@ -1593,23 +1607,6 @@ test('the picks sheet and the contact sheet remember their layouts separately', 
   expect(savedAll.l).toBeGreaterThan(byId(await sheetObjs(page), 'sample000001').left - 1000) // it saved the full sheet's own layout
 })
 
-test('a shared selection opens in the same editor and does not save a layout', async ({ page, browser }) => {
-  await page.setViewportSize({ width: 1100, height: 700 })
-  await page.goto('/?speed=0')
-  await page.locator(tile).first().waitFor()
-  await tick(page, 3)
-  await pick(page, 'Share picks')
-  const link = await page.evaluate(() => navigator.clipboard.readText())
-  const friend = await (await browser.newContext({ viewport: { width: 1100, height: 700 } })).newPage()
-  await friend.goto(link)
-  await expect.poll(async () => (await sheetObjs(friend)).length).toBe(3)
-  await expect(friend.locator('.vadli-editbar')).toBeVisible()
-  const o = (await sheetObjs(friend))[0]
-  await dragMouse(friend, centre(o), { x: centre(o).x + 80, y: centre(o).y + 60 })
-  await friend.waitForTimeout(500)
-  expect(await friend.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('vadli:sheet')))).toEqual([])
-})
-
 test('the plain still grid is still there with ?editor=0, and when fabric cannot load', async ({ page }) => {
   await page.goto('/?speed=0&editor=0')
   await page.locator(tile).first().waitFor()
@@ -1621,17 +1618,19 @@ test('the plain still grid is still there with ?editor=0, and when fabric cannot
   const p2 = await page.context().newPage()
   p2.on('console', (m) => m.type() === 'warning' && warnings.push(m.text()))
   await p2.route(/fabric/i, (r) => r.abort()) // the editor's library never arrives
-  await p2.goto('/?speed=0')
+  await p2.goto('/?speed=0&editor=picks')
   await p2.locator(tile).first().waitFor()
   await pick(p2, 'Contact sheet')
-  await expect(p2.locator(tile)).toHaveCount(60) // fell back to the still grid
+  await tick(p2, 3)
+  await pick(p2, 'View picks') // the picks view is where the editor starts
+  await expect(p2.locator(tile)).toHaveCount(3) // fell back to the still grid
   await expect.poll(() => warnings.some((w) => w.includes('sheet editor could not load'))).toBe(true)
 })
 
 test('the picks and sheet editor fit a phone: the edit bar stays on screen and clear of the menu button', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
   const page = await ctx.newPage()
-  await page.goto('/?speed=0')
+  await page.goto('/?speed=0&editor=all')
   await page.locator(tile).first().waitFor()
   await openSheet(page)
   const bar = (await page.locator('.vadli-editbar').boundingBox())!
@@ -2433,4 +2432,69 @@ test.describe('title on a phone', () => {
     const head = await box(page.locator('.vadli-head'))
     expect((await box(page.locator('.vadli-sheet'))).y).toBeGreaterThanOrEqual(head.y + head.height - 1)
   })
+})
+
+// ---- the editor is for the picks view; the contact sheet is the plain grid
+
+const fieldScroll = (page: P, y: number) => page.evaluate((y) => ((document.querySelector('.vadli-field') as HTMLElement).scrollTop = y), y)
+
+test('the contact sheet is the plain still grid, not the editor', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=picks')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--grid/)
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--editor/)
+  await expect(page.locator('.vadli-sheet canvas')).toHaveCount(0) // fabric was never started
+  await expect(page.locator(tile)).toHaveCount(60) // one real element per photo
+  await expect(page.locator('.vadli-menu .vadli-reset')).toBeHidden() // nothing to reset: no arrangement to keep
+  await expect(page.locator('.vadli-count')).toHaveText('60 photos')
+})
+
+test('on the contact sheet the tick circles are part of the photos, so they scroll with them', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.goto('/?speed=0&editor=picks')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  const t = page.locator(`${tile}[data-id="sample000020"]`)
+  const check = t.locator('.vadli-check')
+  await t.scrollIntoViewIfNeeded()
+  const before = { t: (await t.boundingBox())!, c: (await check.boundingBox())! }
+  await fieldScroll(page, (await page.evaluate(() => (document.querySelector('.vadli-field') as HTMLElement).scrollTop)) + 120)
+  const after = { t: (await t.boundingBox())!, c: (await check.boundingBox())! }
+  expect(after.t.y).toBeLessThan(before.t.y - 100) // the photo moved up...
+  expect(after.c.y - after.t.y).toBeCloseTo(before.c.y - before.t.y, 0) // ...and its circle stayed on it
+  await check.click()
+  await expect(page.locator('.vadli-menu-badge')).toHaveText('1')
+})
+
+test('View picks opens the editor with just the picks; Show all goes back to the plain grid', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=picks')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  await tick(page, 3)
+  await pick(page, 'View picks')
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(3)
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--editor/)
+  await expect(page.locator('.vadli-sheet canvas')).not.toHaveCount(0)
+  await pick(page, 'Show all')
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--editor/)
+  await expect(page.locator('.vadli-sheet canvas')).toHaveCount(0)
+  await expect(page.locator(tile)).toHaveCount(60)
+})
+
+test('a shared selection is the plain grid too', async ({ page, browser }) => {
+  await page.goto('/?speed=0&editor=picks')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  await tick(page, 2)
+  const link = await page.evaluate(() => (window as unknown as { vadli: { shareUrl(id: string): string } }).vadli.shareUrl('sample000001'))
+  expect(link).toContain('http')
+  const friend = await (await browser.newContext()).newPage()
+  await friend.goto(page.url().split('#')[0].replace(/\?.*$/, '') + '?speed=0&editor=picks#s=sample000001,sample000002')
+  await friend.locator(tile).first().waitFor()
+  await expect(friend.locator('.vadli')).not.toHaveClass(/vadli--editor/)
+  await expect(friend.locator(tile)).toHaveCount(2)
+  await friend.context().close()
 })
