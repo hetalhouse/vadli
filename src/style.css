@@ -260,7 +260,8 @@
 /* The closing note: under the last row of the contact sheet, and in the menu */
 .vadli-footer {
   position: absolute; left: 0; top: 0; right: 0; box-sizing: border-box; padding: 28px 20px 8px; text-align: center;
-  font-size: 14px; line-height: 1.5; color: var(--vadli-muted, rgb(255 255 255 / 0.7)); display: none;
+  font-size: 14px; line-height: 1.5; color: var(--vadli-fg); text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); display: none;
+  background: linear-gradient(to bottom, rgb(11 13 18 / 0), rgb(11 13 18 / 0.78) 35%, rgb(11 13 18 / 0.78)); /* readable over the background photo */
 }
 .vadli--grid:not(.vadli--editor):not(.vadli--open) .vadli-footer:not([hidden]) { display: block; }
 .vadli-footer p, .vadli-menu-about-body p { margin: 0 0 8px; }
@@ -271,8 +272,8 @@
 .vadli-menu-about-body { font-size: 13px; line-height: 1.45; color: rgb(255 255 255 / 0.78); }
 .vadli-menu-about-body .vadli-footer-links { justify-content: flex-start; }
 
-/* Photos scroll under the heading in the plain grid: a soft fade behind it keeps the text readable */
-.vadli--titled.vadli--grid:not(.vadli--editor):not(.vadli--open)::before {
+/* Photos pass under the heading (drifting in the cloud, scrolling in the grid): a soft fade behind it keeps the text readable */
+.vadli--titled:not(.vadli--editor):not(.vadli--open)::before {
   content: ''; position: absolute; z-index: 1040; left: 0; right: 0; top: 0; height: calc(var(--vadli-head, 0px) + 14px); pointer-events: none;
   background: linear-gradient(to bottom, rgb(11 13 18 / 0.92) 0%, rgb(11 13 18 / 0.86) 70%, rgb(11 13 18 / 0));
 }
