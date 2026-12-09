@@ -139,6 +139,21 @@ Click a drifting preview to expand it in place. If it is partly hidden behind an
 lifts it to the front** (outlined, fully visible) and the **second click expands** it. Previews that aren't
 covered expand on the first click, and in the grids (contact sheet, picks) there is no overlap, so one click expands.
 
+## Header icons, and the picks view's header
+
+The top-right has **quick icons** in front of the ☰ menu button, and which ones show depends on the screen width; the
+menu drops whatever is already an icon, so it stays short:
+
+| Screen width | Header icons | Left in the ☰ menu |
+|---|---|---|
+| 720 px and up | view switch (cloud ⇄ contact sheet), select photos, picks ♥ (with the count), play / pause music | share / download / clear picks, reset layout, about |
+| 480 – 719 px | select photos, picks ♥ | the view switch, music, and the rest |
+| under 480 px (phones) | picks ♥ (once you have picks) | everything else |
+
+The picks ♥ shows how many you have picked, opens **your picks**, and becomes a way back while you are there. In the
+picks view (and in a shared selection) the heading changes to **Your picks** (or **Shared selection**) with the
+album's title under it, and a **back arrow** beside it returns to all the photos.
+
 ## An occasion's details: header and footer
 
 For an album made for an occasion (a wedding, a trip), `header` puts a line under the title and `footer` adds a closing
@@ -148,12 +163,12 @@ note, both optional:
 createVadli(el, {
   apiKey, folders,
   header: { title: "Hetal & Brady's Wedding", subtitle: 'Saturday, September 19, 2026 · Asheville, North Carolina' },
-  footer: { text: 'Your presence is enough of a present to us!', links: [{ label: 'Our wedding website', href: 'https://withjoy.com/brady-and-hetal' }] },
+  footer: { links: [{ label: 'Our wedding website', href: 'https://withjoy.com/brady-and-hetal' }, { label: 'Photo album on Google Photos', href: 'https://photos.app.goo.gl/K2n7piUtZwePboKD6' }] },
 })
 ```
 
-The demo keeps its own wording in [`demo/site.ts`](demo/site.ts) (lifted from the couple's WithJoy site: the date and
-place, a sign-off and the link; the pre-wedding hotel block / RSVP text is left out). It applies only to the real
+The demo keeps its own wording in [`demo/site.ts`](demo/site.ts) (the date and place lifted from the couple's WithJoy site, and
+two links: the wedding website and the Google Photos album; the pre-wedding hotel block / RSVP text is left out). It applies only to the real
 album, not the generated sample tiles or a link to someone else's folders; `?subtitle=` overrides the subtitle.
 
 ## Picks: a fabric.js editor

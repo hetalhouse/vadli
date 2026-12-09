@@ -42,6 +42,11 @@ const ICONS = {
   share: '<path d="M12 15V3"/><path d="M8.5 6.5L12 3l3.5 3.5"/><path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H17"/>',
   download: '<path d="M12 3v12"/><path d="M7.5 11L12 15.5 16.5 11"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V17"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  cloud: '<path d="M7.5 18.5a4.25 4.25 0 0 1-.7-8.45A5.75 5.75 0 0 1 17.8 9a4.75 4.75 0 0 1-.3 9.5z"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  picks: '<path d="M12 20.5s-7.5-4.4-7.5-10.2A4.3 4.3 0 0 1 12 7.7a4.3 4.3 0 0 1 7.5 2.6c0 5.8-7.5 10.2-7.5 10.2z"/>',
+  music: '<path d="M9 18V6.5l10-2V16"/><circle cx="6.75" cy="18" r="2.25"/><circle cx="16.75" cy="16" r="2.25"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
 } as const
 
 /** A square icon button. The words live in aria-label / title, so it is still announced and hoverable. */
@@ -51,6 +56,12 @@ function iconBtn<K extends 'button' | 'a'>(tag: K, name: keyof typeof ICONS, lab
   b.setAttribute('aria-label', label)
   b.title = label
   return b
+}
+
+function setIcon(b: HTMLElement, name: keyof typeof ICONS, label: string) {
+  b.querySelector('svg')!.innerHTML = ICONS[name]
+  b.setAttribute('aria-label', label)
+  b.title = label
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) {
@@ -148,14 +159,39 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   menuBtn.setAttribute('aria-label', 'Menu')
   menuBtn.setAttribute('aria-haspopup', 'true')
   menuBtn.setAttribute('aria-expanded', 'false')
+  // Quick icons beside the menu button (which ones show depends on the screen width; the menu keeps the rest).
+  const tbView = iconBtn('button', 'grid', 'Contact sheet')
+  const tbSelect = iconBtn('button', 'select', 'Select photos')
+  const tbPicks = iconBtn('button', 'picks', 'View picks')
+  const tbMusic = iconBtn('button', 'music', 'Play music')
+  tbView.classList.add('vadli-tb', 'vadli-tb-view')
+  tbSelect.classList.add('vadli-tb', 'vadli-tb-select')
+  tbPicks.classList.add('vadli-tb', 'vadli-tb-picks')
+  tbMusic.classList.add('vadli-tb', 'vadli-tb-music')
+  tbPicks.hidden = tbMusic.hidden = true
+  tbSelect.hidden = !opts.selectable
+  tbSelect.setAttribute('aria-pressed', 'false')
+  const tbBadge = el('span', 'vadli-tb-badge')
+  tbBadge.hidden = true
+  tbPicks.append(tbBadge)
+  const toolbar = el('div', 'vadli-toolbar')
+  toolbar.append(tbView, tbSelect, tbPicks, tbMusic, menuBtn)
   const menu = el('div', 'vadli-menu')
   menu.setAttribute('role', 'group')
   menu.setAttribute('aria-label', 'Vadli menu')
   const scrim = el('div', 'vadli-scrim')
   const label = (t: string) => el('div', 'vadli-menu-label', t)
+  const viewLabel = label('View')
   const aboutEl = el('div', 'vadli-menu-about') // the footer's text and links, for every view
   aboutEl.hidden = true
-  menu.append(label('View'), cloudBtn, sheetBtn, selectModeBtn, menuReset, musicRow, selBar, aboutEl)
+  // What is already a header icon at this width is hidden in the menu (see the media queries in style.css).
+  viewLabel.classList.add('vadli-dup-view')
+  cloudBtn.classList.add('vadli-dup-view')
+  sheetBtn.classList.add('vadli-dup-view')
+  selectModeBtn.classList.add('vadli-dup-select')
+  musicBtn.classList.add('vadli-dup-music')
+  viewBtn.classList.add('vadli-dup-picks')
+  menu.append(viewLabel, cloudBtn, sheetBtn, selectModeBtn, menuReset, musicRow, selBar, aboutEl)
 
   // Shown while thumbnails are being retried (Google throttling): say so instead of leaving blanks unexplained.
   const hint = el('div', 'vadli-hint', 'Google is limiting image requests, retrying…')
@@ -170,8 +206,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   titleEl.hidden = true
   const subtitleEl = el('p', 'vadli-subheading') // a date and place, say
   subtitleEl.hidden = true
+  const backBtn = iconBtn('button', 'back', 'Back to all photos') // in a picks / shared view
+  backBtn.classList.add('vadli-back')
+  backBtn.hidden = true
+  const headRow = el('div', 'vadli-headrow')
+  headRow.append(backBtn, titleEl)
   const head = el('div', 'vadli-head')
-  head.append(titleEl, subtitleEl, countEl)
+  head.append(headRow, subtitleEl, countEl)
   // The closing note: at the end of the contact sheet (inside the scrolling field) and, so every view can reach it, in the menu.
   const footerEl = el('div', 'vadli-footer')
   footerEl.hidden = true
@@ -190,7 +231,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // Top-left stack: total count, Select-mode pill, and the retry note, one under the other so they never overlap.
   const corner = el('div', 'vadli-corner')
   corner.append(head, selectPill, hint)
-  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, menuBtn, bar, status)
+  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, bar, status)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -466,14 +507,26 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     }
   }
 
-  /** Lay the tiles out in rows of equal square cells, top to bottom. */
   function setHeader(h: VadliHeader | null) {
     headerState = { ...(h ?? {}) }
-    titleEl.textContent = headerState.title ?? ''
-    titleEl.hidden = !headerState.title
-    subtitleEl.textContent = headerState.subtitle ?? ''
-    subtitleEl.hidden = !headerState.subtitle
-    root.classList.toggle('vadli--titled', !!(headerState.title || headerState.subtitle))
+    applyHeader()
+  }
+
+  /**
+   * The heading. In the main view it is the album's title and subtitle. In a picks / shared view it says where you are
+   * ("Your picks", with the album's title under it) and a back arrow returns to all the photos.
+   */
+  function applyHeader() {
+    const sub = mode !== 'all'
+    const heading = sub ? (mode === 'shared' ? 'Shared selection' : 'Your picks') : (headerState.title ?? '')
+    const line = sub ? (headerState.title ?? '') : (headerState.subtitle ?? '')
+    titleEl.textContent = heading
+    titleEl.hidden = !heading
+    subtitleEl.textContent = line
+    subtitleEl.hidden = !line
+    backBtn.hidden = !sub
+    root.classList.toggle('vadli--titled', !!(heading || line))
+    root.classList.toggle('vadli--subview', sub)
     measureHead()
   }
 
@@ -524,6 +577,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     editor?.resize()
   }
 
+  /** Lay the tiles out in rows of equal square cells, top to bottom. */
   function layoutGrid() {
     const gap = 10
     const pad = 12
@@ -764,6 +818,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     menuBadge.textContent = String(selected.size)
     menuBadge.hidden = selected.size === 0
     menuBtn.setAttribute('aria-label', selected.size ? `Menu, ${selected.size} selected` : 'Menu')
+    syncToolbar()
   }
 
   // ---- menu, select mode, music
@@ -777,6 +832,21 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     menuBtn.setAttribute('aria-expanded', String(on))
   }
 
+  /** Keep the header icons in step with the view, Select mode, the picks and the music. */
+  function syncToolbar() {
+    setIcon(tbView, layout === 'cloud' ? 'grid' : 'cloud', layout === 'cloud' ? 'Contact sheet' : 'Cloud') // shows where a tap goes
+    tbSelect.classList.toggle('is-on', selectMode)
+    tbSelect.setAttribute('aria-pressed', String(selectMode))
+    setIcon(tbSelect, 'select', selectMode ? 'Done selecting' : 'Select photos')
+    const sub = mode !== 'all'
+    tbPicks.hidden = !opts.selectable || (!selected.size && !sub)
+    tbPicks.classList.toggle('is-on', sub)
+    setIcon(tbPicks, 'picks', sub ? 'Back to all photos' : 'View picks')
+    tbBadge.textContent = String(selected.size)
+    tbBadge.hidden = !selected.size
+    tbMusic.hidden = musicRow.hidden
+  }
+
   function setSelectMode(on: boolean) {
     if (!opts.selectable) return
     selectMode = on
@@ -784,6 +854,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     selectPill.hidden = !on
     selectModeBtn.textContent = on ? 'Done selecting' : 'Select photos'
     selectModeBtn.classList.toggle('is-on', on)
+    syncToolbar()
     editor?.setPickMode(on) // on the sheet: a tap toggles the photo's pick instead of selecting it for editing
     syncEditUi()
     if (on) setMenu(false)
@@ -802,6 +873,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   function onPlayerChange(st: PlayerState) {
     menuBtn.classList.toggle('is-playing', st.playing)
     const word = opts.soundtrackLabel ?? 'music'
+    tbMusic.classList.toggle('is-on', st.playing)
+    setIcon(tbMusic, 'music', st.failed ? 'Couldn’t play: tap to retry' : st.playing ? `Pause ${opts.soundtrackLabel ?? 'music'}` : `Play ${opts.soundtrackLabel ?? 'music'}`)
     musicBtn.textContent = st.failed ? '♪ Couldn’t play: tap to retry' : st.playing ? `♪ Pause ${word}` : `♪ Play ${word}`
     musicNow.textContent = st.track ? `${st.track.title} — ${st.track.artist}` : ''
     musicNext.hidden = !st.track
@@ -822,6 +895,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (destroyed || !list.length) return
     player = createPlayer(list, { onChange: onPlayerChange })
     musicRow.hidden = false
+    syncToolbar()
     if ('mediaSession' in navigator) {
       const ms = navigator.mediaSession
       ms.setActionHandler('play', () => player?.toggle())
@@ -863,6 +937,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     sheetBtn.setAttribute('aria-pressed', String(layout === 'sheet'))
     cloudBtn.classList.toggle('is-on', layout === 'cloud')
     sheetBtn.classList.toggle('is-on', layout === 'sheet')
+    syncToolbar()
     io = grid
       ? new IntersectionObserver(
           (entries) => {
@@ -1070,6 +1145,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (m === 'picks' && !selected.size) m = 'all'
     if (mode === 'shared' && m !== 'shared') dropSharedFromUrl()
     mode = m
+    applyHeader()
+    syncToolbar()
     rebuild()
   }
 
@@ -1184,6 +1261,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const onPop = () => opts.syncUrl && applyHash()
   const headRo = new ResizeObserver(() => measureHead()) // the title wraps differently as the window changes
   headRo.observe(head)
+  const tbRo = new ResizeObserver(() => root.style.setProperty('--vadli-tb-w', `${toolbar.offsetWidth + 32}px`)) // the heading stays clear of the icons (a gap each side, as the old fixed 76px)
+  tbRo.observe(toolbar)
   const ro = new ResizeObserver(() => {
     W = root.clientWidth
     H = root.clientHeight
@@ -1214,6 +1293,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   menuBtn.addEventListener('click', () => setMenu(!menuOpen))
   scrim.addEventListener('click', () => setMenu(false))
   selectModeBtn.addEventListener('click', () => setSelectMode(!selectMode))
+  tbView.addEventListener('click', () => setLayout(layout === 'cloud' ? 'sheet' : 'cloud'))
+  tbSelect.addEventListener('click', () => setSelectMode(!selectMode))
+  tbPicks.addEventListener('click', () => setMode(mode === 'all' ? 'picks' : 'all'))
+  tbMusic.addEventListener('click', () => musicBtn.click())
+  backBtn.addEventListener('click', () => setMode('all'))
   doneBtn.addEventListener('click', () => setSelectMode(false))
   musicBtn.addEventListener('click', () => {
     player?.toggle() // synchronous, inside the tap: browsers only start sound from a user gesture
@@ -1303,6 +1387,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       if (destroyed) return
       const asked = parseShare(location).view
       if (opts.syncUrl && asked === 'sheet') layout = 'sheet'
+      applyHeader() // a shared link opens in the "Shared selection" view
       setupGrid()
       view = computeView()
       queue = shuffle([...view])
@@ -1357,6 +1442,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       clearTimeout(noteTimer)
       ro.disconnect()
       headRo.disconnect()
+      tbRo.disconnect()
       removeEventListener('keydown', onKey)
       removeEventListener('popstate', onPop)
       root.classList.remove('vadli', 'vadli--open')
