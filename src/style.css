@@ -246,6 +246,34 @@
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.65), 0 0 18px rgb(0 0 0 / 0.5); /* readable over the drifting photos */
 }
 .vadli-heading[hidden] { display: none; }
-.vadli--open .vadli-heading { display: none; }
+.vadli--open .vadli-heading, .vadli--open .vadli-subheading { display: none; }
 .vadli--titled .vadli-count { padding: 0; background: none; font-size: 14px; opacity: 0.85; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); }
 .vadli--titled.vadli--editor .vadli-sheet { top: var(--vadli-head, 0px); }
+
+/* A line under the title (a date and place) */
+.vadli-subheading {
+  margin: 0; font-size: clamp(14px, 3.6vw, 17px); line-height: 1.3; color: var(--vadli-fg); opacity: 0.92;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.65), 0 0 14px rgb(0 0 0 / 0.5);
+}
+.vadli-subheading[hidden] { display: none; }
+
+/* The closing note: under the last row of the contact sheet, and in the menu */
+.vadli-footer {
+  position: absolute; left: 0; top: 0; right: 0; box-sizing: border-box; padding: 28px 20px 8px; text-align: center;
+  font-size: 14px; line-height: 1.5; color: var(--vadli-fg); text-shadow: 0 1px 3px rgb(0 0 0 / 0.8); display: none;
+  background: linear-gradient(to bottom, rgb(11 13 18 / 0), rgb(11 13 18 / 0.78) 35%, rgb(11 13 18 / 0.78)); /* readable over the background photo */
+}
+.vadli--grid:not(.vadli--editor):not(.vadli--open) .vadli-footer:not([hidden]) { display: block; }
+.vadli-footer p, .vadli-menu-about-body p { margin: 0 0 8px; }
+.vadli-footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; }
+.vadli-footer a, .vadli-menu-about a { color: var(--vadli-accent); text-underline-offset: 3px; }
+.vadli-menu-about { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.12); }
+.vadli-menu-about[hidden] { display: none; }
+.vadli-menu-about-body { font-size: 13px; line-height: 1.45; color: rgb(255 255 255 / 0.78); }
+.vadli-menu-about-body .vadli-footer-links { justify-content: flex-start; }
+
+/* Photos pass under the heading (drifting in the cloud, scrolling in the grid): a soft fade behind it keeps the text readable */
+.vadli--titled:not(.vadli--editor):not(.vadli--open)::before {
+  content: ''; position: absolute; z-index: 1040; left: 0; right: 0; top: 0; height: calc(var(--vadli-head, 0px) + 14px); pointer-events: none;
+  background: linear-gradient(to bottom, rgb(11 13 18 / 0.92) 0%, rgb(11 13 18 / 0.86) 70%, rgb(11 13 18 / 0));
+}

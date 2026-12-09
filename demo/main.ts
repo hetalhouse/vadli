@@ -1,4 +1,5 @@
 import { buildSharePage, createVadli, parseShare, type VadliItem } from '../src'
+import { site } from './site'
 
 const key = import.meta.env.VITE_DRIVE_API_KEY as string | undefined
 const defaults = ((import.meta.env.VITE_DRIVE_FOLDERS as string | undefined) ?? '').split(',').filter(Boolean)
@@ -23,6 +24,10 @@ const albumItems = album?.items?.length ? album.items : undefined
 // gets no title: it isn't ours to name.
 const titleParam = new URLSearchParams(location.search).get('title')
 const title = titleParam ?? (import.meta.env.VITE_TITLE as string | undefined) ?? (albumItems ? (album?.title ?? '') : '')
+
+// The occasion's details (demo/site.ts) go with OUR album only: not the generated samples, not a link to someone else's folders.
+const ours = !!(albumItems || (key && folders.length)) && !shared.length
+const subtitle = new URLSearchParams(location.search).get('subtitle') ?? (ours ? site.subtitle : undefined)
 
 /** No Drive key/folders configured: generated tiles so the cloud still runs. */
 const flaky = location.search.includes('flaky')
@@ -64,6 +69,8 @@ function sample(n: number): VadliItem[] {
 const instance = createVadli(document.getElementById('app')!, {
   background,
   ...(title ? { title } : {}),
+  ...(subtitle ? { header: { title, subtitle } } : {}),
+  ...(ours && site.footer ? { footer: site.footer } : {}),
   // `?editor=0` = the plain grid everywhere; `?editor=all` = the editor in the full contact sheet too (the e2e tests use it)
   ...(new URLSearchParams(location.search).get('editor') === '0' ? { editor: false } : new URLSearchParams(location.search).get('editor') === 'all' ? { editor: 'all' as const } : {}),
   ...(Number(new URLSearchParams(location.search).get('maxloaded')) ? { sheetMaxLoaded: Number(new URLSearchParams(location.search).get('maxloaded')) } : {}),

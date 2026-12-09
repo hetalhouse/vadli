@@ -108,6 +108,8 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 | `view` | `'cloud'` | `'cloud'` (drifting) or `'sheet'` (the contact sheet). Visitors switch from the ☰ menu; `?…#v=sheet` opens a link straight into the sheet. |
 | `imageConcurrency` / `imageRetries` / `imageRetryDelay` | `6` / `3` / `1500` | Thumbnail loading: most at once, extra tries per image, first retry delay in ms (doubles). See below. |
 | `title` | none | A heading for the page, like a photo-album title: large, top-left, with the photo count as a quiet line under it. The contact sheet and the still grid start below it. `setTitle(text)` changes it later (an empty string removes it). |
+| `header` | none | `{ title?, subtitle? }`: the heading and a line under it, e.g. the date and place of the occasion (`title` is shorthand for `header.title`). `setHeader(h)` changes it later, `setHeader(null)` removes it. |
+| `footer` | none | `{ text?, links? }`: a closing note. `text` is plain text (a blank line starts a new paragraph); `links` is `[{ label, href }]` (only `http(s):` and `mailto:` links are shown). It sits under the last row of the contact sheet and, so every view can reach it, in an **About** section of the ☰ menu. `setFooter(f)` / `setFooter(null)` change or remove it. |
 | `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
 | `soundtrack` / `soundtrackLink` / `soundtrackLabel` | | Music for the site: a list of tracks (or the URL of a JSON file of them) played from **Play music** in the menu; an Apple Music link for "Open the full playlist"; and the word used in the menu (default "music"). See below. |
@@ -136,6 +138,23 @@ validated (`[A-Za-z0-9_-]{10,}`) before it is placed in a Drive query.
 Click a drifting preview to expand it in place. If it is partly hidden behind another preview, the **first click
 lifts it to the front** (outlined, fully visible) and the **second click expands** it. Previews that aren't
 covered expand on the first click, and in the grids (contact sheet, picks) there is no overlap, so one click expands.
+
+## An occasion's details: header and footer
+
+For an album made for an occasion (a wedding, a trip), `header` puts a line under the title and `footer` adds a closing
+note, both optional:
+
+```ts
+createVadli(el, {
+  apiKey, folders,
+  header: { title: "Hetal & Brady's Wedding", subtitle: 'Saturday, September 19, 2026 · Asheville, North Carolina' },
+  footer: { text: 'Your presence is enough of a present to us!', links: [{ label: 'Our wedding website', href: 'https://withjoy.com/brady-and-hetal' }] },
+})
+```
+
+The demo keeps its own wording in [`demo/site.ts`](demo/site.ts) (lifted from the couple's WithJoy site: the date and
+place, a sign-off and the link; the pre-wedding hotel block / RSVP text is left out). It applies only to the real
+album, not the generated sample tiles or a link to someone else's folders; `?subtitle=` overrides the subtitle.
 
 ## Picks: a fabric.js editor
 

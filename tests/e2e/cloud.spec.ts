@@ -2498,3 +2498,114 @@ test('a shared selection is the plain grid too', async ({ page, browser }) => {
   await expect(friend.locator(tile)).toHaveCount(2)
   await friend.context().close()
 })
+
+// ---- header subtitle and footer (the occasion's details)
+
+type Api = { setHeader(h: unknown): void; setFooter(f: unknown): void }
+const callApi = (page: P, fn: 'setHeader' | 'setFooter', arg: unknown) =>
+  page.evaluate(([f, a]) => (window as unknown as { vadli: Api }).vadli[f as 'setHeader' | 'setFooter'](a), [fn, arg] as const)
+const FOOTER = {
+  text: 'Your presence is enough of a present to us!\n\nSecond paragraph.',
+  links: [
+    { label: 'Our wedding website', href: 'https://withjoy.com/brady-and-hetal' },
+    { label: 'Sneaky', href: 'javascript:alert(1)' },
+    { label: 'Mail us', href: 'mailto:hello@example.com' },
+  ],
+}
+
+test('a header subtitle sits between the title and the count, and goes away again', async ({ page }) => {
+  await page.goto('/?speed=0&editor=picks&title=My%20Album&subtitle=' + encodeURIComponent('Saturday, September 19, 2026 · Asheville'))
+  await page.locator(tile).first().waitFor()
+  const sub = page.locator('.vadli-subheading')
+  await expect(sub).toHaveText('Saturday, September 19, 2026 · Asheville')
+  const t = await box(titleEl(page))
+  const s = await box(sub)
+  const c = await box(page.locator('.vadli-count'))
+  expect(s.y).toBeGreaterThanOrEqual(t.y + t.height - 1)
+  expect(c.y).toBeGreaterThanOrEqual(s.y + s.height - 1)
+  await callApi(page, 'setHeader', null)
+  await expect(sub).toBeHidden()
+  await expect(titleEl(page)).toBeHidden()
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--titled/)
+})
+
+test('the contact sheet starts below title + subtitle', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=picks&title=My%20Album&subtitle=Somewhere')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  const head = await box(page.locator('.vadli-head'))
+  const first = await box(page.locator(tile).first())
+  expect(first.y).toBeGreaterThanOrEqual(head.y + head.height - 1)
+})
+
+test('the footer closes the contact sheet: paragraphs, safe links only, inside the scroll height', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 })
+  await page.goto('/?speed=0&editor=picks')
+  await page.locator(tile).first().waitFor()
+  await callApi(page, 'setFooter', FOOTER)
+  await expect(page.locator('.vadli-footer')).toBeHidden() // the drifting cloud has no end to put it at
+  await pick(page, 'Contact sheet')
+  await page.evaluate(() => { const f = document.querySelector('.vadli-field') as HTMLElement; f.scrollTop = f.scrollHeight })
+  const foot = page.locator('.vadli-footer')
+  await expect(foot).toBeVisible()
+  await expect(foot.locator('.vadli-footer-text')).toHaveText(['Your presence is enough of a present to us!', 'Second paragraph.'])
+  const links = foot.locator('a')
+  await expect(links).toHaveText(['Our wedding website', 'Mail us']) // the javascript: link was dropped
+  await expect(links.first()).toHaveAttribute('href', 'https://withjoy.com/brady-and-hetal')
+  await expect(links.first()).toHaveAttribute('target', '_blank')
+  expect(await links.first().getAttribute('rel')).toContain('noopener')
+  // it sits under the last photo and the page can scroll to it
+  const lastTile = await box(page.locator(tile).last())
+  const fb = await box(foot)
+  expect(fb.y).toBeGreaterThanOrEqual(lastTile.y + lastTile.height - 1)
+  const field = await box(page.locator('.vadli-field'))
+  expect(fb.y + fb.height).toBeLessThanOrEqual(field.y + field.height + 1)
+})
+
+test('the menu carries the footer in every view, and has no About without one', async ({ page }) => {
+  await page.goto('/?speed=0&editor=picks')
+  await page.locator(tile).first().waitFor()
+  await page.locator('.vadli-menu-btn').click()
+  await expect(page.locator('.vadli-menu-about')).toBeHidden()
+  await page.locator('.vadli-menu-btn').click()
+  await callApi(page, 'setFooter', FOOTER)
+  await page.locator('.vadli-menu-btn').click()
+  const about = page.locator('.vadli-menu-about')
+  await expect(about).toBeVisible()
+  await expect(about).toContainText('Your presence is enough of a present to us!')
+  await expect(about.getByRole('link', { name: 'Our wedding website' })).toHaveAttribute('href', 'https://withjoy.com/brady-and-hetal')
+  await callApi(page, 'setFooter', null)
+  await expect(about).toBeHidden()
+})
+
+test('the footer stays out of the picks editor (the canvas has no end for it) but the menu still has it', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=picks')
+  await page.locator(tile).first().waitFor()
+  await callApi(page, 'setFooter', FOOTER)
+  await pick(page, 'Contact sheet')
+  await tick(page, 2)
+  await pick(page, 'View picks')
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(2)
+  await expect(page.locator('.vadli-footer')).toBeHidden()
+  await page.locator('.vadli-menu-btn').click()
+  await expect(page.locator('.vadli-menu-about')).toBeVisible()
+})
+
+test.describe('footer on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  test('reachable at the end of the contact sheet, no sideways scroll, clear of the docked bar', async ({ page }) => {
+    await page.goto('/?speed=0&editor=picks&title=My%20Album&subtitle=' + encodeURIComponent('Saturday, September 19, 2026 · Asheville, North Carolina'))
+    await page.locator(tile).first().waitFor()
+    await callApi(page, 'setFooter', FOOTER)
+    await page.locator('.vadli-menu-btn').tap()
+    await page.locator('.vadli-menu').getByRole('button', { name: 'Contact sheet', exact: true }).tap()
+    await page.evaluate(() => { const f = document.querySelector('.vadli-field') as HTMLElement; f.scrollTop = f.scrollHeight })
+    await expect(page.locator('.vadli-footer')).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const sub = await box(page.locator('.vadli-subheading'))
+    const m = await box(page.locator('.vadli-menu-btn'))
+    expect(sub.x + sub.width).toBeLessThanOrEqual(m.x + 1) // the longer subtitle wraps instead of running under the menu button
+  })
+})
