@@ -2609,3 +2609,33 @@ test.describe('footer on a phone', () => {
     expect(sub.x + sub.width).toBeLessThanOrEqual(m.x + 1) // the longer subtitle wraps instead of running under the menu button
   })
 })
+
+// ---- expanding a photo while a title is showing (it used to snap back: the header collapsing re-laid the grid out)
+
+for (const where of ['contact sheet', 'picks view']) {
+  test(`a photo expands to full size in the plain ${where} even with a title, subtitle and footer`, async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await page.goto('/?speed=0&editor=0&title=My%20Album&subtitle=Somewhere%20nice')
+    await page.locator(tile).first().waitFor()
+    await callApi(page, 'setFooter', FOOTER)
+    if (where === 'picks view') {
+      await pick(page, 'Contact sheet')
+      await tick(page, 12)
+      await pick(page, 'View picks')
+    } else await pick(page, 'Contact sheet')
+    const t = page.locator(tile).nth(5)
+    await t.scrollIntoViewIfNeeded()
+    const before = (await t.boundingBox())!
+    await t.click({ position: { x: before.width * 0.6, y: before.height * 0.6 } })
+    const open = page.locator('.vadli-tile.is-open')
+    await expect(open).toHaveCount(1)
+    await page.waitForTimeout(500)
+    const box = (await open.boundingBox())!
+    expect(box.width).toBeGreaterThan(before.width * 2) // really big, not still sitting in its cell
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.y + box.height).toBeLessThanOrEqual(700)
+    await page.keyboard.press('Escape') // closing puts it back in its cell, and the heading is back
+    await expect(open).toHaveCount(0)
+    await expect(page.locator('.vadli-heading')).toBeVisible()
+  })
+}
