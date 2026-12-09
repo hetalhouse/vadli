@@ -18,8 +18,13 @@ test.beforeEach(({ page }) => {
   }) as typeof page.goto
 })
 
-/** Open the ☰ menu (if it isn't already) and press one of its items. */
+/** The header icons that stand in for menu items (by the item's name), when the screen is wide enough to show them. */
+const TB_LABEL: Record<string, string> = { 'Show all': 'Back to all photos', '♪ Play music': 'Play music', '♪ Pause music': 'Pause music' }
+
+/** Press one of the menu's items: its header icon if there is one on screen, else open the ☰ menu (if it isn't already) and press it. */
 async function pick(page: import('@playwright/test').Page, name: string) {
+  const icon = page.locator(`.vadli-tb[aria-label="${TB_LABEL[name] ?? name}"]`)
+  if (await icon.isVisible()) return void (await icon.click())
   const btn = page.locator('.vadli-menu-btn')
   if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click()
   await page.locator('.vadli-menu').getByRole('button', { name, exact: true }).click()
@@ -964,13 +969,15 @@ test('one menu button holds the controls; the menu is closed until you open it',
   await expect(menuBtn(page)).toBeVisible()
   await expect(menuBtn(page)).toHaveAttribute('aria-expanded', 'false')
   await expect(menuPanel(page)).toBeHidden()
-  // the old loose buttons are gone from the screen
-  await expect(page.getByRole('button', { name: 'Contact sheet' })).toBeHidden()
+  // no loose text buttons on the screen: what is not in the menu is a header icon (no words)
+  await expect(page.locator('button:visible', { hasText: 'Contact sheet' })).toHaveCount(0)
+  await expect(page.locator('.vadli-tb-view')).toBeVisible() // a wide screen shows the view switch as an icon...
+  await expect(page.locator('.vadli-tb-select')).toBeVisible()
   await menuBtn(page).click()
   await expect(menuBtn(page)).toHaveAttribute('aria-expanded', 'true')
   await expect(menuPanel(page)).toBeVisible()
   for (const name of ['Cloud', 'Contact sheet', 'Select photos'])
-    await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeVisible()
+    await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeHidden() // ...so the menu does not repeat it
   await expect(page.locator('.vadli-sel')).toBeHidden() // no picks yet, so no picks actions
   await expect(page.locator('.vadli-menu-music')).toBeHidden() // no soundtrack configured
 })
@@ -1008,19 +1015,23 @@ test('the menu steps aside while a photo is expanded and comes back after', asyn
   await expect(menuBtn(page)).toBeVisible()
 })
 
-test('picks: the button shows how many, and the picks actions live in the menu', async ({ page }) => {
+test('picks: the heart icon shows how many, and the share / download / clear actions live in the menu', async ({ page }) => {
   await page.goto('/')
   await page.locator(tile).first().waitFor()
   await expect(page.locator('.vadli-menu-badge')).toBeHidden()
+  await expect(page.locator('.vadli-tb-picks')).toBeHidden() // nothing picked yet: no heart
   await tick(page, 2)
   await expect(page.locator('.vadli-menu-badge')).toHaveText('2')
+  await expect(page.locator('.vadli-tb-picks')).toBeVisible()
+  await expect(page.locator('.vadli-tb-badge')).toHaveText('2')
   await menuBtn(page).click()
   await expect(page.locator('.vadli-sel')).toBeVisible()
   await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (2)')
-  for (const name of ['View picks', 'Share picks', 'Download .zip', 'Clear'])
-    await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeVisible()
+  for (const name of ['Share picks', 'Download .zip', 'Clear']) await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeVisible()
+  await expect(menuPanel(page).getByRole('button', { name: 'View picks', exact: true })).toBeHidden() // that is the heart
   await pick(page, 'Clear')
   await expect(page.locator('.vadli-menu-badge')).toBeHidden()
+  await expect(page.locator('.vadli-tb-picks')).toBeHidden()
 })
 
 test.describe('on a phone', () => {
@@ -1178,14 +1189,14 @@ test('one tap on Play music starts it, with no player on screen, and the menu ge
   await page.goto(SOUNDTRACK_URL)
   await page.locator(tile).first().waitFor()
   await menuBtn(page).click()
-  const play = menuPanel(page).getByRole('button', { name: '♪ Play music' })
+  const play = page.getByRole('button', { name: /Play music/ })
   await expect(play).toBeVisible()
   await play.click()
   await expect(menuPanel(page)).toBeHidden() // it does not stay open over the photos
   await expect(menuBtn(page)).toHaveClass(/is-playing/)
   await expect(page.locator('iframe')).toHaveCount(0) // no Apple player, nothing extra on screen
   await menuBtn(page).click()
-  await expect(menuPanel(page).getByRole('button', { name: '♪ Pause music' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Pause music/ })).toBeVisible()
   const now = (await nowPlaying(page).textContent())!
   expect(TRACKS.some((t) => now === `${t.title} — ${t.artist}`)).toBe(true)
 })
@@ -1209,7 +1220,7 @@ test('Pause stops it, Next track moves on, and the lock-screen "now playing" is 
   await pick(page, '♪ Pause music')
   await expect(menuBtn(page)).not.toHaveClass(/is-playing/)
   await menuBtn(page).click()
-  await expect(menuPanel(page).getByRole('button', { name: '♪ Play music' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Play music/ })).toBeVisible()
 })
 
 test('it moves to the next track by itself when one ends', async ({ page }) => {
@@ -1244,7 +1255,7 @@ test('when nothing will play it says so and offers a retry', async ({ page }) =>
   await page.locator(tile).first().waitFor()
   await pick(page, '♪ Play music')
   await menuBtn(page).click()
-  await expect(menuPanel(page).getByRole('button', { name: /Couldn.t play/ })).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByRole('button', { name: /Couldn.t play/ })).toBeVisible({ timeout: 10_000 })
   await expect(menuBtn(page)).not.toHaveClass(/is-playing/)
 })
 
@@ -2607,5 +2618,182 @@ test.describe('footer on a phone', () => {
     const sub = await box(page.locator('.vadli-subheading'))
     const m = await box(page.locator('.vadli-menu-btn'))
     expect(sub.x + sub.width).toBeLessThanOrEqual(m.x + 1) // the longer subtitle wraps instead of running under the menu button
+  })
+})
+
+// ---- expanding a photo while a title is showing (it used to snap back: the header collapsing re-laid the grid out)
+
+for (const where of ['contact sheet', 'picks view']) {
+  test(`a photo expands to full size in the plain ${where} even with a title, subtitle and footer`, async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await page.goto('/?speed=0&editor=0&title=My%20Album&subtitle=Somewhere%20nice')
+    await page.locator(tile).first().waitFor()
+    await callApi(page, 'setFooter', FOOTER)
+    if (where === 'picks view') {
+      await pick(page, 'Contact sheet')
+      await tick(page, 12)
+      await pick(page, 'View picks')
+    } else await pick(page, 'Contact sheet')
+    const t = page.locator(tile).nth(5)
+    await t.scrollIntoViewIfNeeded()
+    const before = (await t.boundingBox())!
+    await t.click({ position: { x: before.width * 0.6, y: before.height * 0.6 } })
+    const open = page.locator('.vadli-tile.is-open')
+    await expect(open).toHaveCount(1)
+    await page.waitForTimeout(500)
+    const box = (await open.boundingBox())!
+    expect(box.width).toBeGreaterThan(before.width * 2) // really big, not still sitting in its cell
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.y + box.height).toBeLessThanOrEqual(700)
+    await page.keyboard.press('Escape') // closing puts it back in its cell, and the heading is back
+    await expect(open).toHaveCount(0)
+    await expect(page.locator('.vadli-heading')).toBeVisible()
+  })
+}
+
+// ---- picks / shared view header (with a back arrow) and the header icons
+
+const tbIcon = (page: P, cls: string) => page.locator(`.vadli-tb-${cls}`)
+
+test('in the picks view the header says so, names the album, and a back arrow returns to all the photos', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0&title=My%20Album&subtitle=Somewhere')
+  await page.locator(tile).first().waitFor()
+  await expect(titleEl(page)).toHaveText('My Album')
+  await expect(page.locator('.vadli-back')).toBeHidden()
+  await pick(page, 'Contact sheet')
+  await tick(page, 3)
+  await pick(page, 'View picks')
+  await expect(titleEl(page)).toHaveText('Your picks')
+  await expect(page.locator('.vadli-subheading')).toHaveText('My Album') // the album's title moves under it
+  await expect(page.locator('.vadli-count')).toHaveText('3 of 60 photos')
+  await expect(page.locator('.vadli-back')).toBeVisible()
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--subview/)
+  await page.locator('.vadli-back').click()
+  await expect(titleEl(page)).toHaveText('My Album')
+  await expect(page.locator('.vadli-subheading')).toHaveText('Somewhere')
+  await expect(page.locator('.vadli-back')).toBeHidden()
+  await expect(page.locator(tile)).toHaveCount(60)
+})
+
+test('the picks header shows even when the album has no title, and the grid starts below it', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await expect(titleEl(page)).toBeHidden()
+  await pick(page, 'Contact sheet')
+  await tick(page, 2)
+  await pick(page, 'View picks')
+  await expect(titleEl(page)).toHaveText('Your picks')
+  await expect(page.locator('.vadli-subheading')).toBeHidden()
+  const head = await box(page.locator('.vadli-head'))
+  expect((await box(page.locator(tile).first())).y).toBeGreaterThanOrEqual(head.y + head.height - 1)
+  await page.locator('.vadli-back').click()
+  await expect(titleEl(page)).toBeHidden()
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--titled/)
+})
+
+test('the editor view of the picks has the same header and back arrow', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=picks&title=My%20Album')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  await tick(page, 3)
+  await pick(page, 'View picks')
+  await expect.poll(async () => (await sheetObjs(page)).length).toBe(3)
+  await expect(titleEl(page)).toHaveText('Your picks')
+  const head = await box(page.locator('.vadli-head'))
+  expect((await box(page.locator('.vadli-sheet'))).y).toBeGreaterThanOrEqual(head.y + head.height - 1)
+  await page.locator('.vadli-back').click()
+  await expect(page.locator('.vadli-sheet canvas')).toHaveCount(0)
+  await expect(titleEl(page)).toHaveText('My Album')
+})
+
+test('a shared selection says "Shared selection" and the back arrow goes to all the photos', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0&title=My%20Album#s=sample000001,sample000002,sample000003')
+  await page.locator(tile).first().waitFor()
+  await expect(titleEl(page)).toHaveText('Shared selection')
+  await expect(page.locator('.vadli-back')).toBeVisible()
+  await expect(page.locator(tile)).toHaveCount(3)
+  await page.locator('.vadli-back').click()
+  await expect(titleEl(page)).toHaveText('My Album')
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--subview/)
+  await expect(page.locator(tile)).toHaveCount(48) // back to the drifting cloud (which draws 48 at a time)
+})
+
+test('a wide screen shows the view, select and picks icons in the header and the menu does not repeat them', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await expect(tbIcon(page, 'view')).toBeVisible()
+  await expect(tbIcon(page, 'select')).toBeVisible()
+  await expect(tbIcon(page, 'picks')).toBeHidden() // nothing picked yet
+  await menuBtn(page).click()
+  for (const name of ['Cloud', 'Contact sheet', 'Select photos']) await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeHidden()
+  await menuBtn(page).click() // close
+  // the view icon says where it goes, and goes there
+  await expect(tbIcon(page, 'view')).toHaveAttribute('aria-label', 'Contact sheet')
+  await tbIcon(page, 'view').click()
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--sheet/)
+  await expect(tbIcon(page, 'view')).toHaveAttribute('aria-label', 'Cloud')
+  await tbIcon(page, 'view').click()
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--sheet/)
+  // select mode from the header
+  await tbIcon(page, 'select').click()
+  await expect(page.locator('.vadli-selectpill')).toBeVisible()
+  await expect(tbIcon(page, 'select')).toHaveClass(/is-on/)
+  await expect(tbIcon(page, 'select')).toHaveAttribute('aria-label', 'Done selecting')
+  await tbIcon(page, 'select').click()
+  await expect(page.locator('.vadli-selectpill')).toBeHidden()
+  // the heart shows the count, goes to the picks, and turns into a way back
+  await tick(page, 4)
+  await expect(tbIcon(page, 'picks')).toBeVisible()
+  await expect(page.locator('.vadli-tb-badge')).toHaveText('4')
+  await expect(tbIcon(page, 'picks')).toHaveAttribute('aria-label', 'View picks')
+  await tbIcon(page, 'picks').click()
+  await expect(titleEl(page)).toHaveText('Your picks')
+  await expect(tbIcon(page, 'picks')).toHaveClass(/is-on/)
+  await expect(tbIcon(page, 'picks')).toHaveAttribute('aria-label', 'Back to all photos')
+  await tbIcon(page, 'picks').click()
+  await expect(titleEl(page)).toBeHidden()
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--subview/)
+})
+
+test('a mid-size screen keeps the view switch in the menu; a phone shows only the picks icon and the menu', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 800 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await expect(tbIcon(page, 'view')).toBeHidden()
+  await expect(tbIcon(page, 'select')).toBeVisible()
+  await menuBtn(page).click()
+  await expect(menuPanel(page).getByRole('button', { name: 'Contact sheet', exact: true })).toBeVisible()
+  await expect(menuPanel(page).getByRole('button', { name: 'Select photos', exact: true })).toBeHidden() // that one is an icon here
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 390, height: 664 })
+  await expect(tbIcon(page, 'view')).toBeHidden()
+  await expect(tbIcon(page, 'select')).toBeHidden()
+  await menuBtn(page).click()
+  for (const name of ['Cloud', 'Contact sheet', 'Select photos']) await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeVisible()
+})
+
+test.describe('header icons on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  test('the picks heart and the back arrow work with a finger, and the heading stays clear of the icons', async ({ page }) => {
+    await page.goto('/?speed=0&editor=0&title=' + encodeURIComponent("Hetal & Brady's Wedding") + '&subtitle=' + encodeURIComponent('Saturday, September 19, 2026 · Asheville, North Carolina'))
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-menu-btn').tap()
+    await page.locator('.vadli-menu').getByRole('button', { name: 'Contact sheet', exact: true }).tap()
+    await tick(page, 3)
+    await tbIcon(page, 'picks').tap()
+    await expect(titleEl(page)).toHaveText('Your picks')
+    const back = await box(page.locator('.vadli-back'))
+    expect(back.width).toBeGreaterThanOrEqual(38)
+    const t = await box(titleEl(page))
+    const heart = await box(tbIcon(page, 'picks'))
+    expect(t.x + t.width).toBeLessThanOrEqual(heart.x + 1) // the heading never runs under the icons
+    await page.locator('.vadli-back').tap()
+    await expect(titleEl(page)).toHaveText("Hetal & Brady's Wedding")
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 })
