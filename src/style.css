@@ -141,7 +141,8 @@
   background: rgb(0 0 0 / 0.55); color: var(--vadli-fg); pointer-events: none;
 }
 .vadli-count[hidden] { display: none; }
-.vadli--open .vadli-count { display: none; }
+/* while a photo is expanded the heading, subtitle and count are hidden, but keep their space: if the header changed height the grid would lay out again and snap the expanding photo back into its cell */
+.vadli--open .vadli-count { visibility: hidden; }
 /* a drifting tile lifted by a click, waiting for a second click to expand */
 .vadli-tile.is-raised { outline: 2px solid var(--vadli-accent); outline-offset: -2px; box-shadow: 0 8px 26px rgb(0 0 0 / 0.65); }
 .vadli--grid .vadli-tile.is-raised { outline: none; }
@@ -246,7 +247,7 @@
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.65), 0 0 18px rgb(0 0 0 / 0.5); /* readable over the drifting photos */
 }
 .vadli-heading[hidden] { display: none; }
-.vadli--open .vadli-heading, .vadli--open .vadli-subheading { display: none; }
+.vadli--open .vadli-heading, .vadli--open .vadli-subheading { visibility: hidden; }
 .vadli--titled .vadli-count { padding: 0; background: none; font-size: 14px; opacity: 0.85; text-shadow: 0 1px 3px rgb(0 0 0 / 0.65); }
 .vadli--titled.vadli--editor .vadli-sheet { top: var(--vadli-head, 0px); }
 
