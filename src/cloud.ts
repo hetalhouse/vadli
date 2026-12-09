@@ -1,4 +1,4 @@
-import type { Vadli, VadliItem, VadliOptions } from './types'
+import type { Vadli, VadliFooter, VadliHeader, VadliItem, VadliOptions } from './types'
 import { MAX_SHARED_SELECTION, buildShare, isDriveId, parseShare } from './share'
 import { getFile, loadFolders, sizedThumb, thumbUrl } from './drive'
 import { makeZip } from './zip'
@@ -153,7 +153,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   menu.setAttribute('aria-label', 'Vadli menu')
   const scrim = el('div', 'vadli-scrim')
   const label = (t: string) => el('div', 'vadli-menu-label', t)
-  menu.append(label('View'), cloudBtn, sheetBtn, selectModeBtn, menuReset, musicRow, selBar)
+  const aboutEl = el('div', 'vadli-menu-about') // the footer's text and links, for every view
+  aboutEl.hidden = true
+  menu.append(label('View'), cloudBtn, sheetBtn, selectModeBtn, menuReset, musicRow, selBar, aboutEl)
 
   // Shown while thumbnails are being retried (Google throttling): say so instead of leaving blanks unexplained.
   const hint = el('div', 'vadli-hint', 'Google is limiting image requests, retrying…')
@@ -166,8 +168,16 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // The page title (an album heading); the count sits under it as its quiet subtitle.
   const titleEl = el('h1', 'vadli-heading')
   titleEl.hidden = true
+  const subtitleEl = el('p', 'vadli-subheading') // a date and place, say
+  subtitleEl.hidden = true
   const head = el('div', 'vadli-head')
-  head.append(titleEl, countEl)
+  head.append(titleEl, subtitleEl, countEl)
+  // The closing note: at the end of the contact sheet (inside the scrolling field) and, so every view can reach it, in the menu.
+  const footerEl = el('div', 'vadli-footer')
+  footerEl.hidden = true
+  field.append(footerEl)
+  let footerH = 0
+  let headerState: VadliHeader = {}
   /** Height taken by the title block at the top, so the sheet / grid start below it (0 without a title). */
   let headH = 0
   // Shown while Select mode is on.
@@ -457,16 +467,56 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   /** Lay the tiles out in rows of equal square cells, top to bottom. */
-  function setTitle(text: string) {
-    titleEl.textContent = text
-    titleEl.hidden = !text
-    root.classList.toggle('vadli--titled', !!text)
+  function setHeader(h: VadliHeader | null) {
+    headerState = { ...(h ?? {}) }
+    titleEl.textContent = headerState.title ?? ''
+    titleEl.hidden = !headerState.title
+    subtitleEl.textContent = headerState.subtitle ?? ''
+    subtitleEl.hidden = !headerState.subtitle
+    root.classList.toggle('vadli--titled', !!(headerState.title || headerState.subtitle))
     measureHead()
+  }
+
+  function setTitle(text: string) {
+    setHeader({ ...headerState, title: text })
+  }
+
+  /** Fill a container with the footer's paragraphs and links (text only, and only safe link schemes). */
+  function fillFooter(target: HTMLElement, f: VadliFooter) {
+    target.textContent = ''
+    for (const para of (f.text ?? '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)) target.append(el('p', 'vadli-footer-text', para))
+    const links = (f.links ?? []).filter((l) => l.label && /^(https?:|mailto:)/i.test(l.href))
+    if (links.length) {
+      const row = el('p', 'vadli-footer-links')
+      for (const l of links) {
+        const a = el('a', '', l.label) as HTMLAnchorElement
+        a.href = l.href
+        a.target = '_blank'
+        a.rel = 'noopener noreferrer'
+        row.append(a)
+      }
+      target.append(row)
+    }
+  }
+
+  function setFooter(f: VadliFooter | null) {
+    const has = !!f && (!!f.text?.trim() || !!f.links?.length)
+    footerEl.hidden = aboutEl.hidden = !has
+    footerEl.textContent = aboutEl.textContent = ''
+    if (f && has) {
+      fillFooter(footerEl, f)
+      aboutEl.append(label('About'))
+      const body = el('div', 'vadli-menu-about-body')
+      fillFooter(body, f)
+      aboutEl.append(body)
+    }
+    root.classList.toggle('vadli--footed', has)
+    if (grid && !editor) layoutGrid()
   }
 
   /** Keep the sheet / grid below the title block, and move them again when it changes height. */
   function measureHead() {
-    const h = titleEl.hidden ? 0 : Math.ceil(head.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 8)
+    const h = titleEl.hidden && subtitleEl.hidden ? 0 : Math.ceil(head.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 8)
     if (h === headH) return
     headH = h
     root.style.setProperty('--vadli-head', `${h}px`)
@@ -488,8 +538,12 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       place(t)
     })
     const rows = Math.ceil(tiles.length / cols)
-    // Room under the last row for the docked selection bar.
-    spacer.style.transform = `translate3d(0,${headH + pad + rows * (cell + gap) + 56}px,0)`
+    const end = headH + pad + rows * (cell + gap)
+    // The closing note sits under the last row (the editor's canvas has none; the menu carries it there)
+    footerEl.style.transform = `translate3d(0,${end}px,0)`
+    footerH = footerEl.hidden || editor ? 0 : footerEl.offsetHeight
+    // Room under the last row (and the note) for the docked selection bar.
+    spacer.style.transform = `translate3d(0,${end + footerH + 56}px,0)`
   }
 
   function recycle(t: Tile) {
@@ -1216,7 +1270,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   addEventListener('keydown', onKey)
   addEventListener('popstate', onPop)
   ro.observe(root)
-  if (opts.title) setTitle(opts.title)
+  if (opts.header || opts.title) setHeader({ ...opts.header, title: opts.header?.title ?? opts.title })
+  if (opts.footer) setFooter(opts.footer)
 
   async function boot() {
     try {
@@ -1285,6 +1340,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     },
     setView: (v) => setLayout(v),
     setTitle,
+    setHeader,
+    setFooter,
     get view() {
       return layout
     },

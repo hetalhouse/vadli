@@ -93,8 +93,12 @@ export interface VadliOptions {
   editor?: boolean | 'all'
   /** Most photos the sheet editor keeps loaded in memory at once; the farthest from the screen are released. Default 120. */
   sheetMaxLoaded?: number
-  /** A heading for the page, like a photo-album title: large, top-left, with the photo count as a quiet line under it. Default none. */
+  /** A heading for the page, like a photo-album title: large, top-left, with the photo count as a quiet line under it. Default none. Shorthand for `header.title`. */
   title?: string
+  /** The heading and a line under it, e.g. a wedding's date and place. Default none. */
+  header?: VadliHeader
+  /** A closing note shown at the end of the contact sheet, and in the ☰ menu (so it is reachable from every view). Default none. */
+  footer?: VadliFooter
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
   showCount?: boolean
   /** Let visitors tick photos and view/share/download just their picks. Default true. */
@@ -119,6 +123,19 @@ export interface VadliOptions {
   onError?: (error: Error) => void
 }
 
+/** The page heading: an album-style title, with a line under it (a date and place, say). All optional. */
+export interface VadliHeader {
+  title?: string
+  subtitle?: string
+}
+
+/** A closing note: some plain text (a blank line starts a new paragraph) and links. All optional. */
+export interface VadliFooter {
+  text?: string
+  /** Only http(s) and mailto links are shown. */
+  links?: { label: string; href: string }[]
+}
+
 export interface Vadli {
   /** Open an item by id (loads it from Drive if it isn't in the cloud). */
   expand(id: string): Promise<void>
@@ -137,6 +154,10 @@ export interface Vadli {
   readonly view: 'cloud' | 'sheet'
   /** Set (or, with an empty string, remove) the page title. */
   setTitle(title: string): void
+  /** Set the heading and its subtitle (`null` removes both). */
+  setHeader(header: VadliHeader | null): void
+  /** Set the closing note (`null` removes it). */
+  setFooter(footer: VadliFooter | null): void
   readonly items: readonly VadliItem[]
   /** The sheet editor while the contact sheet / picks view is showing, else null (also handy for tests). */
   readonly sheet: SheetEditor | null
