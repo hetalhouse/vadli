@@ -146,6 +146,16 @@ describe('<Vadli>', () => {
     expect(v.setHeader).toHaveBeenLastCalledWith(null)
   })
 
+  it('header and footer can be null to take them away', async () => {
+    await render(createElement(Vadli, { items: ITEMS, header: { title: 'A' }, footer: { text: 'f' } }))
+    const v = live()[0]
+    expect(v.opts.header).toEqual({ title: 'A' })
+    await render(createElement(Vadli, { items: ITEMS, header: null, footer: null }))
+    expect(made).toHaveLength(1)
+    expect(v.setHeader).toHaveBeenLastCalledWith(null)
+    expect(v.setFooter).toHaveBeenLastCalledWith(null)
+  })
+
   it('creates the control again when a structural option changes', async () => {
     await render(createElement(Vadli, { apiKey: 'k', folders: ['a'] }))
     await render(createElement(Vadli, { apiKey: 'k', folders: ['a'] })) // new array, same content: no restart

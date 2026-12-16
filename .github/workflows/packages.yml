@@ -18,6 +18,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build # the core: the packages build against its dist/
+      - run: npm run check:package # every file the manifest points at exists
       - name: React package
         working-directory: packages/react
         run: |
@@ -25,8 +26,10 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+          node ../../scripts/check-package.mjs .
       - name: Angular package
         working-directory: packages/angular
         run: |
           npm install --no-audit --no-fund
           npm run build
+          node ../../scripts/check-package.mjs dist

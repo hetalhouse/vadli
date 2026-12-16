@@ -1,15 +1,18 @@
 'use client'
 
 import { createElement, forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref, type RefObject } from 'react'
-import { createVadli, type Vadli as VadliControl, type VadliOptions } from '@hetalhouse/vadli'
+import { createVadli, type Vadli as VadliControl, type VadliFooter, type VadliHeader, type VadliOptions } from '@hetalhouse/vadli'
 
 /** The running control (what a `ref` gives you): `select`, `expand`, `setView`, ... */
 export type VadliInstance = VadliControl
 export type { VadliFooter, VadliHeader, VadliItem, VadliOptions } from '@hetalhouse/vadli'
 export { sampleItems } from '@hetalhouse/vadli'
 
+/** The options as props: `header` / `footer` may be `null` to take them away again. */
+export type VadliHookOptions = Omit<VadliOptions, 'header' | 'footer'> & { header?: VadliHeader | null; footer?: VadliFooter | null }
+
 /** Everything `createVadli` takes, as props, plus how the box it fills is styled. */
-export type VadliProps = VadliOptions & {
+export type VadliProps = VadliHookOptions & {
   className?: string
   style?: CSSProperties
 }
@@ -53,7 +56,7 @@ function structuralKey(opts: Record<string, unknown>): string {
  *
  * Returns the element ref to attach, and the running control (null until it exists, and on the server).
  */
-export function useVadli(options: VadliOptions = {}): { ref: RefObject<HTMLDivElement | null>; vadli: VadliControl | null } {
+export function useVadli(options: VadliHookOptions = {}): { ref: RefObject<HTMLDivElement | null>; vadli: VadliControl | null } {
   const ref = useRef<HTMLDivElement | null>(null)
   const [vadli, setVadli] = useState<VadliControl | null>(null)
   const latest = useRef(options)
@@ -72,7 +75,7 @@ export function useVadli(options: VadliOptions = {}): { ref: RefObject<HTMLDivEl
     const opts: Record<string, unknown> = {}
     for (const k of Object.keys(first)) {
       const v = first[k]
-      if (v !== undefined) opts[k] = typeof v === 'function' ? trampoline(k) : v
+      if (v !== undefined && v !== null) opts[k] = typeof v === 'function' ? trampoline(k) : v
     }
     for (const k of EVENT_KEYS) opts[k] = trampoline(k)
     const instance = createVadli(el, opts as VadliOptions)

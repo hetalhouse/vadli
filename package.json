@@ -30,10 +30,14 @@
       "import": "./dist/vadli.js",
       "require": "./dist/vadli.umd.cjs"
     },
-    "./style": "./dist/vadli.css"
+    "./style": {
+      "types": "./style.d.ts",
+      "default": "./dist/style.css"
+    }
   },
   "files": [
-    "dist"
+    "dist",
+    "style.d.ts"
   ],
   "scripts": {
     "dev": "vite",
@@ -45,7 +49,8 @@
     "build:packages": "npm --prefix packages/react run build && npm --prefix packages/angular run build",
     "test:packages": "npm --prefix packages/react test",
     "share-pages": "node scripts/build-share-pages.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "check:package": "node scripts/check-package.mjs"
   },
   "devDependencies": {
     "@hetalhouse/cathode": "^0.25.1",
