@@ -1,0 +1,32 @@
+name: Framework packages
+
+on:
+  pull_request:
+    paths: ['packages/**', 'src/**', 'package.json', '.github/workflows/packages.yml']
+  push:
+    branches: [main]
+    paths: ['packages/**', 'src/**', 'package.json', '.github/workflows/packages.yml']
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build # the core: the packages build against its dist/
+      - name: React package
+        working-directory: packages/react
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Angular package
+        working-directory: packages/angular
+        run: |
+          npm install --no-audit --no-fund
+          npm run build

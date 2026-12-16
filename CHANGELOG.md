@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- **Framework wrappers:** `@hetalhouse/vadli-react` (component + `useVadli()` hook; works in Next.js App Router as a client component) and `@hetalhouse/vadli-angular` (standalone component, signal inputs, runs outside the zone), in `packages/`, each peer-depending on the core. `sampleItems(n)` (exported from the core) gives placeholder photos with no Drive key
+- **Fix:** `destroy()` now removes the header icons (they were left behind and stacked up on every re-create) and every `vadli--*` class / custom property it set, so the element can be reused (what a framework re-mount does)
 - 3D contact sheet (prototype, `src/view3d.ts` + `demo/view3d.html`): the photos on a curved CRT panel in a cathode stage, with scroll, lens, a click-to-fly viewer panel and keyboard stepping; `VadliItem.texture` + `fetch-album.mjs --thumbs` give Google Photos albums same-origin textures; cathode, three and vue are optional peers; layout maths in `src/photowall.ts`
 - Google Photos shared albums as an alternative source to Drive folders (unofficial, build-time): `fetchAlbum(link)` + `scripts/fetch-album.mjs` write `album.json`; the demo, share pages and deploy workflow (`ALBUM_URL`) use it. Album photos display and download one at a time but can't go in the picks .zip (no CORS); `VadliItem.download` / `corsFetch`; `sizedThumb` resizes Photos URLs; share-page preview images come from the item
 - Drifting cloud of photos and videos from one or more public Google Drive folders

@@ -2797,3 +2797,24 @@ test.describe('header icons on a phone', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 })
+
+// ---- create / destroy / create again in the same element (what a framework wrapper does)
+
+test('destroy leaves the element exactly as it was, so it can be created in again (no stacked icons)', async ({ page }) => {
+  await page.goto('/lifecycle.html')
+  const state = () =>
+    page.evaluate(() => {
+      const h = document.getElementById('host')!
+      return { children: h.children.length, cls: [...h.classList].join(' '), style: h.getAttribute('style') ?? '', toolbars: document.querySelectorAll('.vadli-toolbar').length, menus: document.querySelectorAll('.vadli-menu').length }
+    })
+  const before = await state()
+  expect(before).toEqual({ children: 0, cls: '', style: '', toolbars: 0, menus: 0 })
+  for (let cycle = 0; cycle < 3; cycle++) {
+    await page.evaluate(() => (window as unknown as { make(o?: unknown): void }).make({ header: { title: 'T', subtitle: 'S' }, footer: { text: 'f' } }))
+    await expect(page.locator('.vadli-tile').first()).toBeVisible()
+    await expect(page.locator('.vadli-toolbar')).toHaveCount(1) // one set of header icons, never a pile
+    await expect(page.locator('.vadli-menu')).toHaveCount(1)
+    await page.evaluate(() => (window as unknown as { destroy(): void }).destroy())
+    expect(await state()).toEqual(before)
+  }
+})

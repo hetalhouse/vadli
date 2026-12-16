@@ -1,4 +1,4 @@
-import { buildSharePage, createVadli, parseShare, type VadliItem } from '../src'
+import { buildSharePage, createVadli, parseShare, sampleItems, type VadliItem } from '../src'
 import { site } from './site'
 
 const key = import.meta.env.VITE_DRIVE_API_KEY as string | undefined
@@ -43,26 +43,13 @@ const sharePages = import.meta.env.VITE_SHARE_PAGES === '1' || location.search.i
 const speedParam = new URLSearchParams(location.search).get('speed')
 
 function sample(n: number): VadliItem[] {
-  return Array.from({ length: n }, (_, i) => {
-    const w = [400, 300, 500][i % 3]
-    const h = [300, 400, 300][(i + 1) % 3]
-    const hue = (i * 47) % 360
-    const svg =
-      `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'>` +
-      `<rect width='100%' height='100%' fill='hsl(${hue} 60% 45%)'/>` +
-      `<text x='50%' y='50%' fill='white' font-family='sans-serif' font-size='48' text-anchor='middle' dominant-baseline='middle'>${i + 1}</text></svg>`
-    const data = `data:image/svg+xml,${encodeURIComponent(svg)}`
+  return sampleItems(n).map((item, i) => ({
+    ...item,
     // `?flaky` points thumbnails at a URL the e2e tests answer with 429s, to exercise the retry/back-off path.
-    const url = flaky ? `${location.origin}/__thumb/${i}.svg` : data
-    const id = `sample${String(i).padStart(6, '0')}`
+    ...(flaky ? { thumb: `${location.origin}/__thumb/${i}.svg` } : {}),
     // `?videos` makes every 5th sample a video (the source 404s on purpose: it exercises the player + fallback).
-    const video = location.search.includes('videos') && i % 5 === 0
-    return {
-      id, kind: video ? ('video' as const) : ('image' as const), name: `Sample ${i + 1}`,
-      width: w, height: h, thumb: url, full: data,
-      ...(video ? { video: './missing.mp4', embed: 'about:blank' } : {}),
-    }
-  })
+    ...(location.search.includes('videos') && i % 5 === 0 ? { kind: 'video' as const, video: './missing.mp4', embed: 'about:blank' } : {}),
+  }))
 }
 
 // `window.vadli` is for the tests and for poking at it in the console. `?editor=0` shows the plain still grid instead of the fabric editor.

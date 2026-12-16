@@ -25,7 +25,32 @@ createVadli(document.getElementById('app')!, {
 })
 ```
 
-The container needs a size (e.g. `height: 100vh`).
+The container needs a size (e.g. `height: 100vh`). No Drive key yet? `items: sampleItems(40)` (also exported) gives it
+generated placeholder photos to run on.
+
+## React, Next.js and Angular
+
+The control is framework-free; thin wrappers for the three big frameworks live in [`packages/`](packages), each its own npm
+package (peer-depending on this one), and each with a live example in the
+[fiddles gallery](https://bradyhouse.github.io/fiddles/).
+
+| Framework | Package | Use |
+|---|---|---|
+| React 18 / 19 | [`@hetalhouse/vadli-react`](packages/react) | `<Vadli items={…} header={…} />` or the `useVadli()` hook |
+| Next.js (App Router) | the React package | a client component: it renders an empty box on the server and starts in the browser |
+| Angular 19+ | [`@hetalhouse/vadli-angular`](packages/angular) | `<vadli [options]="…" (expand)="…" />` (standalone component, signal inputs, runs outside the zone) |
+
+```tsx
+import { Vadli, sampleItems } from '@hetalhouse/vadli-react'
+import '@hetalhouse/vadli/style'
+
+const items = sampleItems(40) // or: apiKey + folders
+export const Album = () => <Vadli items={items} header={{ title: 'My album' }} style={{ height: 480 }} onExpand={(item) => console.log(item.name)} />
+```
+
+The wrappers keep the control in step with their props: `header` / `title` / `footer` / `view` change the running control,
+event callbacks always call the latest function, any other option change creates it again (so keep `items` / `folders`
+stable), and it is destroyed on unmount (safe under React StrictMode).
 
 ## Drive setup
 
@@ -337,9 +362,11 @@ npm run build:demo       # demo   -> demo-dist/
 
 `?videos` on the demo makes some sample tiles videos.
 
+The framework wrappers (`packages/react`, `packages/angular`) each have their own `npm install`; from the repo root, `npm run build:packages` builds both (after `npm run build`) and `npm run test:packages` runs the React tests.
+
 ## Roadmap
 
 - Private folders via Google sign-in (OAuth, `drive.file` / Picker)
-- Vue wrapper component
+- Vue wrapper component (React, Next.js and Angular wrappers are in `packages/`)
 - Prev/next while expanded
 - iOS app (Capacitor shell) once the web library is stable
