@@ -29,7 +29,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      # Only the core package's dependencies (plus the workspace root's): the React and Angular packages are not part of the site.
+      - run: npm ci -w @hetalhouse/vadli --include-workspace-root
       - run: npm test
       - run: npm run build # the library: the share-page script reuses its Drive code
       # Optional: a Google Photos album instead of Drive folders (repo variable ALBUM_URL). Not wrapped in continue-on-error

@@ -1,8 +1,8 @@
 // The 3D contact sheet prototype (src/view3d.ts). Photos come from album.json next to the page (a Google Photos album: see
 // scripts/fetch-album.mjs, add --thumbs so the images can be WebGL textures), else from Drive (VITE_DRIVE_API_KEY / VITE_DRIVE_FOLDERS).
 // `?curv=<-45..45>` bends the panels; `?magnify=0` turns the lens off.
-import { loadFolders, type VadliItem } from '../src'
-import { createView3D } from '../src/view3d'
+import { loadFolders, type VadliItem } from '../packages/vadli/src'
+import { createView3D } from '../packages/vadli/src/view3d'
 
 const q = new URLSearchParams(location.search)
 const msg = document.getElementById('msg')!

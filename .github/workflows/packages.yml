@@ -1,11 +1,13 @@
-name: Framework packages
+name: Packages
+
+# Builds, type-checks and tests every package in packages/ (the core, the React wrapper, the Angular wrapper).
 
 on:
   pull_request:
-    paths: ['packages/**', 'src/**', 'package.json', '.github/workflows/packages.yml']
+    paths: ['packages/**', 'scripts/check-package.mjs', 'package.json', 'package-lock.json', '.github/workflows/packages.yml']
   push:
     branches: [main]
-    paths: ['packages/**', 'src/**', 'package.json', '.github/workflows/packages.yml']
+    paths: ['packages/**', 'scripts/check-package.mjs', 'package.json', 'package-lock.json', '.github/workflows/packages.yml']
 
 jobs:
   packages:
@@ -17,19 +19,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build # the core: the packages build against its dist/
-      - run: npm run check:package # every file the manifest points at exists
-      - name: React package
-        working-directory: packages/react
-        run: |
-          npm install --no-audit --no-fund
-          npm run typecheck
-          npm test
-          npm run build
-          node ../../scripts/check-package.mjs .
-      - name: Angular package
-        working-directory: packages/angular
-        run: |
-          npm install --no-audit --no-fund
-          npm run build
-          node ../../scripts/check-package.mjs dist
+      - run: npm run build # the core first: the wrappers build against its dist/
+      - run: npm run build:packages
+      - run: npm run check:package # every file each manifest points at exists
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:packages

@@ -1,6 +1,6 @@
 # @hetalhouse/vadli-angular
 
-Angular component for [Vadli](../../README.md): a Google Drive / Photos album as a drifting, clickable, shareable cloud.
+Angular component for [Vadli](../vadli/README.md): a Google Drive / Photos album as a drifting, clickable, shareable cloud.
 Standalone component, signal inputs; needs Angular 19 or later.
 
 ```bash
@@ -44,7 +44,8 @@ export class AlbumComponent {
 
 ## Build
 
+From the repo root, after `npm install` and `npm run build` (the core):
+
 ```bash
-npm install
-npm run build        # -> dist/ (publish that folder: npm publish ./dist)
+npm run build -w @hetalhouse/vadli-angular   # -> packages/vadli-angular/dist (publish that folder: npm publish ./dist)
 ```

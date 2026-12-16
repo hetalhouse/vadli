@@ -1,4 +1,4 @@
-import type { VadliFooter } from '../src'
+import type { VadliFooter } from '../packages/vadli/src'
 
 /**
  * The details of this album's occasion: the line under the title and the closing note. All optional; the demo shows

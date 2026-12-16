@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { renderSharePage } from '../../src/share-pages'
+import { renderSharePage } from '../../packages/vadli/src/share-pages'
 
 const tile = '.vadli-tile'
 

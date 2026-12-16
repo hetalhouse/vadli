@@ -12,7 +12,8 @@
   ],
   "scripts": {
     "build": "ng-packagr -p ng-package.json -c tsconfig.lib.prod.json",
-    "pack": "npm run build && cd dist && npm pack"
+    "pack": "npm run build && cd dist && npm pack",
+    "check": "node ../../scripts/check-package.mjs dist"
   },
   "peerDependencies": {
     "@angular/core": ">=19.0.0",
@@ -26,10 +27,19 @@
     "@angular/compiler": "^19.2.0",
     "@angular/compiler-cli": "^19.2.0",
     "@angular/core": "^19.2.0",
-    "@hetalhouse/vadli": "file:../..",
+    "@hetalhouse/vadli": "^0.1.0",
     "ng-packagr": "^19.2.0",
     "rxjs": "^7.8.0",
     "typescript": "~5.7.0",
     "zone.js": "^0.15.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hetalhouse/vadli.git",
+    "directory": "packages/vadli-angular"
+  },
+  "homepage": "https://github.com/hetalhouse/vadli#readme",
+  "bugs": {
+    "url": "https://github.com/hetalhouse/vadli/issues"
   }
 }

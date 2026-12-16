@@ -1,87 +1,30 @@
 {
-  "name": "@hetalhouse/vadli",
-  "version": "0.1.0",
-  "description": "Turn a Google Drive folder of photos and videos into a drifting, clickable, shareable cloud",
-  "license": "MIT",
-  "author": "Brady House <bradyhouse@gmail.com>",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/hetalhouse/vadli.git"
-  },
-  "bugs": {
-    "url": "https://github.com/hetalhouse/vadli/issues"
-  },
-  "homepage": "https://github.com/hetalhouse/vadli#readme",
-  "keywords": [
-    "google-drive",
-    "photo-gallery",
-    "photo-cloud",
-    "video",
-    "share-link",
-    "hetalhouse"
-  ],
+  "name": "vadli-monorepo",
+  "version": "0.0.0",
+  "private": true,
   "type": "module",
-  "main": "dist/vadli.umd.cjs",
-  "module": "dist/vadli.js",
-  "types": "dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/vadli.js",
-      "require": "./dist/vadli.umd.cjs"
-    },
-    "./style": {
-      "types": "./style.d.ts",
-      "default": "./dist/style.css"
-    }
-  },
-  "files": [
-    "dist",
-    "style.d.ts"
+  "description": "Vadli: a photo album as a drifting, clickable, shareable cloud. Packages in packages/, the live demo in demo/.",
+  "workspaces": [
+    "packages/*"
   ],
   "scripts": {
     "dev": "vite",
-    "build": "vite build --config vite.lib.config.ts && tsc -p tsconfig.lib.json",
+    "build": "npm run build -w @hetalhouse/vadli",
+    "build:packages": "npm run build -w @hetalhouse/vadli-react -w @hetalhouse/vadli-angular",
+    "build:all": "npm run build && npm run build:packages",
     "build:demo": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "build:packages": "npm --prefix packages/react run build && npm --prefix packages/angular run build",
-    "test:packages": "npm --prefix packages/react test",
-    "share-pages": "node scripts/build-share-pages.mjs",
+    "typecheck": "tsc --noEmit && npm run typecheck -ws --if-present",
+    "test": "npm test -w @hetalhouse/vadli",
+    "test:packages": "npm test -w @hetalhouse/vadli-react",
     "test:e2e": "playwright test",
-    "check:package": "node scripts/check-package.mjs"
+    "check:package": "npm run check -ws --if-present",
+    "share-pages": "node scripts/build-share-pages.mjs"
   },
   "devDependencies": {
-    "@hetalhouse/cathode": "^0.25.1",
     "@playwright/test": "1.59.1",
     "@types/node": "^22.20.7",
-    "@types/three": "^0.170.0",
-    "fabric": "^7.4.0",
-    "three": "^0.170.0",
     "typescript": "^5.6.0",
-    "vite": "^5.4.0",
-    "vitest": "^2.1.0",
-    "vue": "^3.5.47"
-  },
-  "peerDependencies": {
-    "fabric": "^7.0.0",
-    "@hetalhouse/cathode": "^0.25.1",
-    "three": "^0.170.0",
-    "vue": "^3.4.0"
-  },
-  "peerDependenciesMeta": {
-    "fabric": {
-      "optional": true
-    },
-    "@hetalhouse/cathode": {
-      "optional": true
-    },
-    "three": {
-      "optional": true
-    },
-    "vue": {
-      "optional": true
-    }
+    "vite": "^5.4.0"
   }
 }

@@ -1,6 +1,6 @@
 # @hetalhouse/vadli-react
 
-React (and Next.js) component and hook for [Vadli](../../README.md): a Google Drive / Photos album as a drifting, clickable,
+React (and Next.js) component and hook for [Vadli](../vadli/README.md): a Google Drive / Photos album as a drifting, clickable,
 shareable cloud.
 
 ```bash

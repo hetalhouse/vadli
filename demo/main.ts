@@ -1,4 +1,4 @@
-import { buildSharePage, createVadli, parseShare, sampleItems, type VadliItem } from '../src'
+import { buildSharePage, createVadli, parseShare, sampleItems, type VadliItem } from '../packages/vadli/src'
 import { site } from './site'
 
 const key = import.meta.env.VITE_DRIVE_API_KEY as string | undefined
