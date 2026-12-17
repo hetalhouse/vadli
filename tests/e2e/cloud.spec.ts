@@ -2818,3 +2818,49 @@ test('destroy leaves the element exactly as it was, so it can be created in agai
     expect(await state()).toEqual(before)
   }
 })
+
+// ---- a JSON feed as the photo source (?feed=)
+
+const svgPic = (hue: number) => `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><rect width='100%' height='100%' fill='hsl(${hue} 60% 45%)'/></svg>`
+const FEED = {
+  rss: {
+    channel: {
+      item: [0, 1, 2, 3, 4].map((i) => ({ title: `pic-${i}.svg`, 'media:group': { 'media:content': { $: { url: `pics/p${i}.svg`, width: '400', height: '400' } } } })),
+    },
+  },
+}
+
+test('photos come from a JSON feed: Media RSS as JSON, pictures resolved against the feed address', async ({ page }) => {
+  const requested: string[] = []
+  await page.route((u) => u.pathname === '/albums/feed.json', (r) => r.fulfill({ json: FEED, headers: { 'access-control-allow-origin': '*' } }))
+  await page.route((u) => /^\/albums\/pics\/p\d\.svg$/.test(u.pathname), (r) => {
+    requested.push(new URL(r.request().url()).pathname)
+    return r.fulfill({ contentType: 'image/svg+xml', body: svgPic(requested.length * 50) })
+  })
+  await page.goto('/?speed=0&editor=0&feed=/albums/feed.json')
+  await expect(page.locator(tile).first()).toBeVisible()
+  await expect(page.locator('.vadli-count')).toHaveText('5 photos')
+  await expect.poll(() => requested.length).toBeGreaterThan(0)
+  expect(requested.every((p) => /^\/albums\/pics\/p[0-4]\.svg$/.test(p))).toBe(true) // relative to the feed, not to the page
+  // names come from the feed
+  expect(await page.locator(tile).first().evaluate((e) => e.querySelector('img')?.getAttribute('alt') ?? e.getAttribute('aria-label') ?? '')).toMatch(/pic-\d\.svg/)
+})
+
+test('picks from a feed survive a reload (the feed gives stable ids)', async ({ page }) => {
+  await page.route((u) => u.pathname === '/albums/feed.json', (r) => r.fulfill({ json: FEED }))
+  await page.route((u) => /^\/albums\/pics\/p\d\.svg$/.test(u.pathname), (r) => r.fulfill({ contentType: 'image/svg+xml', body: svgPic(120) }))
+  await page.goto('/?speed=0&feed=/albums/feed.json')
+  await expect(page.locator(tile).first()).toBeVisible()
+  const ids = await page.evaluate(() => (window as unknown as { vadli: { items: { id: string }[] } }).vadli.items.map((i) => i.id))
+  expect(new Set(ids).size).toBe(5)
+  await page.evaluate((id) => (window as unknown as { vadli: { select(id: string): void } }).vadli.select(id), ids[2])
+  await page.reload()
+  await expect(page.locator(tile).first()).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { vadli: { selection(): string[] } }).vadli.selection())).toEqual([ids[2]])
+})
+
+test('a feed that cannot be loaded says so instead of sitting empty', async ({ page }) => {
+  await page.route((u) => u.pathname === '/albums/missing.json', (r) => r.fulfill({ status: 404, body: 'nope' }))
+  await page.goto('/?speed=0&feed=/albums/missing.json')
+  await expect(page.locator('.vadli-status')).toContainText(/Couldn.t load the photo feed \(404\)/)
+})

@@ -41,6 +41,8 @@ const soundtrack = soundtrackParam || (soundtrackLink ? new URL('soundtrack.json
 // `?sharepages` turns that on locally (the e2e tests use it).
 const sharePages = import.meta.env.VITE_SHARE_PAGES === '1' || location.search.includes('sharepages')
 const speedParam = new URLSearchParams(location.search).get('speed')
+// `?feed=<url of a JSON photo feed>` loads the photos from that JSON (Media RSS as JSON, or a plain list) instead of Drive / samples.
+const feedParam = new URLSearchParams(location.search).get('feed')
 
 function sample(n: number): VadliItem[] {
   return sampleItems(n).map((item, i) => ({
@@ -70,7 +72,7 @@ const instance = createVadli(document.getElementById('app')!, {
   ...(flaky ? { imageRetryDelay: 60 } : {}),
   // `?speed=N` speeds up the drift (the e2e tests use it to force tiles to recycle quickly).
   ...(speedParam !== null && speedParam !== '' && !Number.isNaN(Number(speedParam)) ? { speed: Number(speedParam) } : {}),
-  ...(albumItems ? { items: albumItems } : key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),
+  ...(feedParam ? { feed: feedParam } : albumItems ? { items: albumItems } : key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),
 })
 ;(window as unknown as { vadli: unknown }).vadli = instance
 

@@ -1,6 +1,7 @@
 import type { Vadli, VadliFooter, VadliHeader, VadliItem, VadliOptions } from './types'
 import { MAX_SHARED_SELECTION, buildShare, isDriveId, parseShare } from './share'
 import { getFile, loadFolders, sizedThumb, thumbUrl } from './drive'
+import { fetchFeed } from './feed'
 import { makeZip } from './zip'
 import { createQueue, type LoadResult } from './queue'
 import { appleMusicEmbed } from './soundtrack'
@@ -250,7 +251,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let mode: 'all' | 'picks' | 'shared' = 'all'
   let sharedIds: string[] = []
   const selected = new Set<string>()
-  const storeKey = `vadli:sel:${[...(opts.folders ?? [])].sort().join(',') || 'items'}`
+  // what the saved picks and the saved sheet layouts belong to: the folders, else the feed's address, else the bare items
+  const sourceKey = [...(opts.folders ?? [])].sort().join(',') || opts.feed || 'items'
+  const storeKey = `vadli:sel:${sourceKey}`
   let busy = false
   let menuOpen = false
   let editor: SheetEditor | null = null
@@ -984,7 +987,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   const sheetKey = () =>
-    mode === 'shared' ? null : `vadli:${mode === 'picks' ? 'sheet-picks' : 'sheet'}:${[...(opts.folders ?? [])].sort().join(',') || 'items'}`
+    mode === 'shared' ? null : `vadli:${mode === 'picks' ? 'sheet-picks' : 'sheet'}:${sourceKey}`
 
   function stopEditor() {
     editorGen++
@@ -1362,7 +1365,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       if (opts.items) items = [...opts.items]
       else if (opts.apiKey && opts.folders?.length) {
         items = await loadFolders(opts.folders, { apiKey: opts.apiKey, recursive: opts.recursive })
-      } else throw new Error('Vadli needs `items`, or `apiKey` + `folders`')
+      } else if (opts.feed) items = await fetchFeed(opts.feed)
+      else throw new Error('Vadli needs `items`, `feed`, or `apiKey` + `folders`')
       if (destroyed) return
       if (bgId) items = items.filter((i) => i.id !== bgId)
       if (!items.length) throw new Error('No photos or videos found in those folders')
