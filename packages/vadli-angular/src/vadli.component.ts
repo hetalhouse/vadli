@@ -35,8 +35,7 @@ function structuralKey(opts: VadliOptions): string {
  * <vadli [options]="{ items: photos }" [header]="{ title: 'My album' }" style="height: 480px" (expand)="onOpen($event)" />
  * ```
  *
- * Add the stylesheet once (`@import '@hetalhouse/vadli/dist/vadli.css';` in your global styles, or list the file under
- * `styles` in angular.json). The control animates every frame, so it runs outside Angular's zone; the outputs come back in.
+ * Add the stylesheet once (`@import '@hetalhouse/vadli/style';` in your global styles). The control animates every frame, so it runs outside Angular's zone; the outputs come back in.
  */
 @Component({
   selector: 'vadli',

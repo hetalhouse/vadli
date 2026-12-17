@@ -41,7 +41,8 @@ package (peer-depending on this one), and each with a live example in the
 | Angular 19+ | [`@hetalhouse/vadli-angular`](../vadli-angular) | `<vadli [options]="…" (expand)="…" />` (standalone component, signal inputs, runs outside the zone) |
 
 ```tsx
-import { Vadli, sampleItems } from '@hetalhouse/vadli-react'
+import { sampleItems } from '@hetalhouse/vadli'
+import { Vadli } from '@hetalhouse/vadli-react'
 import '@hetalhouse/vadli/style'
 
 const items = sampleItems(40) // or: apiKey + folders

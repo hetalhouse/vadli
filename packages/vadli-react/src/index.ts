@@ -6,7 +6,8 @@ import { createVadli, type Vadli as VadliControl, type VadliFooter, type VadliHe
 /** The running control (what a `ref` gives you): `select`, `expand`, `setView`, ... */
 export type VadliInstance = VadliControl
 export type { VadliFooter, VadliHeader, VadliItem, VadliOptions } from '@hetalhouse/vadli'
-export { sampleItems } from '@hetalhouse/vadli'
+// Plain helpers such as `sampleItems` are deliberately NOT re-exported: this file is a client module ('use client'), so in the
+// Next.js App Router everything it exports becomes client-only and a Server Component could not call them. Import them from '@hetalhouse/vadli'.
 
 /** The options as props: `header` / `footer` may be `null` to take them away again. */
 export type VadliHookOptions = Omit<VadliOptions, 'header' | 'footer'> & { header?: VadliHeader | null; footer?: VadliFooter | null }
@@ -52,7 +53,7 @@ function structuralKey(opts: Record<string, unknown>): string {
  * - Event callbacks (`onExpand`, `onSelectionChange`, ...) can change, appear or disappear without restarting anything.
  * - `title`, `header`, `footer` and `view` change the running control.
  * - Any other option change creates it again (so keep `items` / `folders` stable, e.g. with `useMemo`).
- * - It is destroyed on unmount, and safe under React StrictMode's mount, unmount, mount.
+ * - It is destroyed on unmount, and safe under React StrictMode's mount, unmount, mount (the throwaway first mount builds nothing).
  *
  * Returns the element ref to attach, and the running control (null until it exists, and on the server).
  */
@@ -66,25 +67,35 @@ export function useVadli(options: VadliHookOptions = {}): { ref: RefObject<HTMLD
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    // Functions are handed over once, as trampolines to whatever the latest props say.
-    const first = latest.current as Record<string, unknown>
-    let alive = true // an instance that has been destroyed (StrictMode does this on purpose) must not report anything
-    const trampoline = (k: string) => (...args: unknown[]) => {
-      const f = (latest.current as Record<string, unknown>)[k]
-      return alive && typeof f === 'function' ? f(...args) : undefined
-    }
-    const opts: Record<string, unknown> = {}
-    for (const k of Object.keys(first)) {
-      const v = first[k]
-      if (v !== undefined && v !== null) opts[k] = typeof v === 'function' ? trampoline(k) : v
-    }
-    for (const k of EVENT_KEYS) opts[k] = trampoline(k)
-    const instance = createVadli(el, opts as VadliOptions)
-    setVadli(instance)
+    let instance: VadliControl | null = null
+    let cancelled = false
+    let alive = true // a control that has been destroyed must not report anything
+    // Created a microtask later: React's StrictMode runs this effect, cleans it up and runs it again straight away, and
+    // that first run should never get as far as building a control (and loading photos, and announcing it is ready).
+    queueMicrotask(() => {
+      if (cancelled) return
+      // Functions are handed over once, as trampolines to whatever the latest props say.
+      const first = latest.current as Record<string, unknown>
+      const trampoline = (k: string) => (...args: unknown[]) => {
+        const f = (latest.current as Record<string, unknown>)[k]
+        return alive && typeof f === 'function' ? f(...args) : undefined
+      }
+      const opts: Record<string, unknown> = {}
+      for (const k of Object.keys(first)) {
+        const v = first[k]
+        if (v !== undefined && v !== null) opts[k] = typeof v === 'function' ? trampoline(k) : v
+      }
+      for (const k of EVENT_KEYS) opts[k] = trampoline(k)
+      instance = createVadli(el, opts as VadliOptions)
+      setVadli(instance)
+    })
     return () => {
+      cancelled = true
       alive = false
-      instance.destroy()
-      setVadli(null)
+      if (instance) {
+        instance.destroy()
+        setVadli(null)
+      }
     }
   }, [key])
 

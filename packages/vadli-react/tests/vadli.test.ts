@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const made: Fake[] = []
 type Fake = { opts: Record<string, any>; el: HTMLElement; destroyed: boolean; view: string; setHeader: any; setFooter: any; setView: any; destroy: any; select: any }
 vi.mock('@hetalhouse/vadli', () => ({
-  sampleItems: (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i}` })),
   createVadli: vi.fn((el: HTMLElement, opts: Record<string, any>) => {
     const f: Fake = {
       opts,
@@ -37,7 +36,8 @@ import { Vadli, useVadli, type VadliProps } from '../src'
 const ITEMS: any = [] // one array, as a real app would keep it (a new array means new photos)
 let host: HTMLDivElement
 let root: Root
-const render = (el: any) => act(() => root.render(el))
+// async act: the control is created a microtask after mount (see useVadli), and act flushes that
+const render = (el: any) => act(async () => root.render(el))
 const live = () => made.filter((m) => !m.destroyed)
 
 beforeEach(() => {
@@ -58,25 +58,26 @@ describe('<Vadli>', () => {
     expect(live()).toHaveLength(1)
     expect(live()[0].el).toBe(host.firstElementChild)
     expect(live()[0].opts.speed).toBe(0)
-    await act(() => root.unmount())
+    await act(async () => root.unmount())
     expect(made[0].destroy).toHaveBeenCalledTimes(1)
     root = createRoot(host)
   })
 
-  it('survives StrictMode (mount, unmount, mount): exactly one live control', async () => {
+  it('survives StrictMode (mount, unmount, mount): exactly one control is ever built', async () => {
     await render(createElement(StrictMode, null, createElement(Vadli, { items: ITEMS })))
     expect(live()).toHaveLength(1)
-    expect(made.length).toBe(2) // the first one was destroyed by StrictMode's probe
-    expect(made[0].destroyed).toBe(true)
+    expect(made).toHaveLength(1) // the throwaway first mount built nothing: no wasted work, no early "ready"
   })
 
-  it('events from a control that has been destroyed are not forwarded (StrictMode destroys the first one at once)', async () => {
+  it('events from a control that has been destroyed are not forwarded', async () => {
     const onReady = vi.fn()
-    await render(createElement(StrictMode, null, createElement(Vadli, { items: ITEMS, onReady })))
-    expect(made.length).toBe(2)
-    made[0].opts.onReady(['late']) // the destroyed one reports in late
+    await render(createElement(Vadli, { items: ITEMS, onReady }))
+    const old = live()[0]
+    await render(createElement(Vadli, { apiKey: 'changed', onReady })) // a structural change: the old control is destroyed
+    expect(old.destroyed).toBe(true)
+    old.opts.onReady(['late']) // the destroyed one reports in late
     expect(onReady).not.toHaveBeenCalled()
-    made[1].opts.onReady(['real'])
+    live()[0].opts.onReady(['real'])
     expect(onReady).toHaveBeenCalledTimes(1)
     expect(onReady).toHaveBeenCalledWith(['real'])
   })

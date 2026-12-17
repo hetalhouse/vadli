@@ -9,7 +9,8 @@ npm install @hetalhouse/vadli @hetalhouse/vadli-react
 ```
 
 ```tsx
-import { Vadli, sampleItems } from '@hetalhouse/vadli-react'
+import { sampleItems } from '@hetalhouse/vadli'
+import { Vadli } from '@hetalhouse/vadli-react'
 import '@hetalhouse/vadli/style' // once, anywhere
 
 const items = sampleItems(40) // or: apiKey + folders
@@ -45,3 +46,7 @@ import { Album } from './album' // or import { Vadli } from '@hetalhouse/vadli-r
 
 Import the stylesheet in `app/layout.tsx` (`import '@hetalhouse/vadli/style'`). Props that cross the server/client boundary
 must be serializable, so pass `items` / `folders` / `header` (not functions) from a Server Component, and handlers from a client one.
+
+Because the whole package is a client module, a Server Component can't *call* anything it exports. Plain helpers such as
+`sampleItems()` therefore come from the core package (`import { sampleItems } from '@hetalhouse/vadli'`), which is not marked
+`'use client'` and so runs on the server too.

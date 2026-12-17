@@ -11,7 +11,7 @@ npm install @hetalhouse/vadli @hetalhouse/vadli-angular
 Add the stylesheet once, in your global `styles.css`:
 
 ```css
-@import '@hetalhouse/vadli/dist/style.css';
+@import '@hetalhouse/vadli/style';
 ```
 
 ```ts
