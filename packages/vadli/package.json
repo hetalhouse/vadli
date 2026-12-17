@@ -1,0 +1,80 @@
+{
+  "name": "@hetalhouse/vadli",
+  "version": "0.1.0",
+  "description": "Turn a Google Drive folder of photos and videos into a drifting, clickable, shareable cloud",
+  "license": "MIT",
+  "author": "Brady House <bradyhouse@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hetalhouse/vadli.git",
+    "directory": "packages/vadli"
+  },
+  "bugs": {
+    "url": "https://github.com/hetalhouse/vadli/issues"
+  },
+  "homepage": "https://github.com/hetalhouse/vadli#readme",
+  "keywords": [
+    "google-drive",
+    "photo-gallery",
+    "photo-cloud",
+    "video",
+    "share-link",
+    "hetalhouse"
+  ],
+  "type": "module",
+  "main": "dist/vadli.umd.cjs",
+  "module": "dist/vadli.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/vadli.js",
+      "require": "./dist/vadli.umd.cjs"
+    },
+    "./style": {
+      "types": "./style.d.ts",
+      "default": "./dist/style.css"
+    }
+  },
+  "files": [
+    "dist",
+    "style.d.ts"
+  ],
+  "scripts": {
+    "build": "vite build --config vite.lib.config.ts && tsc -p tsconfig.lib.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "node ../../scripts/check-package.mjs ."
+  },
+  "devDependencies": {
+    "@hetalhouse/cathode": "^0.25.1",
+    "@types/node": "^22.20.7",
+    "@types/three": "^0.170.0",
+    "fabric": "^7.4.0",
+    "three": "^0.170.0",
+    "typescript": "^5.6.0",
+    "vite": "^5.4.0",
+    "vitest": "^2.1.0",
+    "vue": "^3.5.47"
+  },
+  "peerDependencies": {
+    "fabric": "^7.0.0",
+    "@hetalhouse/cathode": "^0.25.1",
+    "three": "^0.170.0",
+    "vue": "^3.4.0"
+  },
+  "peerDependenciesMeta": {
+    "fabric": {
+      "optional": true
+    },
+    "@hetalhouse/cathode": {
+      "optional": true
+    },
+    "three": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  }
+}

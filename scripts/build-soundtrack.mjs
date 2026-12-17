@@ -10,7 +10,7 @@
 // Options also read env vars: --playlist VITE_SOUNDTRACK, --out SOUNDTRACK_OUT.
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { appleMusicEmbed, extractPlaylistSongIds, tracksFromLookup } from '../dist/vadli.js'
+import { appleMusicEmbed, extractPlaylistSongIds, tracksFromLookup } from '../packages/vadli/dist/vadli.js'
 
 const arg = (name, env) => {
   const i = process.argv.indexOf(`--${name}`)

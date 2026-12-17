@@ -12,7 +12,7 @@
 // photos.app.goo.gl link or the long photos.google.com/share/... link); the album must be shared "anyone with the link".
 import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { fetchAlbum } from '../dist/vadli.js'
+import { fetchAlbum } from '../packages/vadli/dist/vadli.js'
 
 const arg = (name, env) => {
   const i = process.argv.indexOf(`--${name}`)

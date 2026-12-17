@@ -1,0 +1,27 @@
+name: Packages
+
+# Builds, type-checks and tests every package in packages/ (the core, the React wrapper, the Angular wrapper).
+
+on:
+  pull_request:
+    paths: ['packages/**', 'scripts/check-package.mjs', 'package.json', 'package-lock.json', '.github/workflows/packages.yml']
+  push:
+    branches: [main]
+    paths: ['packages/**', 'scripts/check-package.mjs', 'package.json', 'package-lock.json', '.github/workflows/packages.yml']
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build # the core first: the wrappers build against its dist/
+      - run: npm run build:packages
+      - run: npm run check:package # every file each manifest points at exists
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:packages

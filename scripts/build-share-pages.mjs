@@ -11,7 +11,7 @@
 // --key VITE_DRIVE_API_KEY, --title SHARE_TITLE, --description SHARE_DESCRIPTION, --referer SHARE_REFERER.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { buildSharePages, loadFolders } from '../dist/vadli.js'
+import { buildSharePages, loadFolders } from '../packages/vadli/dist/vadli.js'
 
 const arg = (name, env) => {
   const i = process.argv.indexOf(`--${name}`)
