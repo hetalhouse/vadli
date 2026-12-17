@@ -70,6 +70,17 @@ describe('<Vadli>', () => {
     expect(made[0].destroyed).toBe(true)
   })
 
+  it('events from a control that has been destroyed are not forwarded (StrictMode destroys the first one at once)', async () => {
+    const onReady = vi.fn()
+    await render(createElement(StrictMode, null, createElement(Vadli, { items: ITEMS, onReady })))
+    expect(made.length).toBe(2)
+    made[0].opts.onReady(['late']) // the destroyed one reports in late
+    expect(onReady).not.toHaveBeenCalled()
+    made[1].opts.onReady(['real'])
+    expect(onReady).toHaveBeenCalledTimes(1)
+    expect(onReady).toHaveBeenCalledWith(['real'])
+  })
+
   it('gives the box a size to fill, and passes className and style through', async () => {
     await render(createElement(Vadli, { items: ITEMS, className: 'album', style: { height: 480 } }))
     const div = host.firstElementChild as HTMLElement

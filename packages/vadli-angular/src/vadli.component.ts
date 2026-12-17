@@ -73,6 +73,7 @@ export class VadliComponent {
   private readonly browser = signal(false)
   private readonly instance = signal<Vadli | null>(null)
   private key = ''
+  private token = { alive: false } // the running control's: a destroyed one must not report anything
 
   /** The running control (null until it exists, and on the server): `vadli()?.select(id)`, `.expand(id)`, ... */
   readonly vadli = this.instance.asReadonly()
@@ -80,6 +81,7 @@ export class VadliComponent {
   constructor() {
     afterNextRender(() => this.browser.set(true)) // never on the server
     inject(DestroyRef).onDestroy(() => {
+      this.token.alive = false
       this.instance()?.destroy()
       this.instance.set(null)
     })
@@ -92,11 +94,14 @@ export class VadliComponent {
       untracked(() => {
         if (key === this.key && this.instance()) return
         this.key = key
+        this.token.alive = false
         this.instance()?.destroy()
+        const token = (this.token = { alive: true })
         // Events come back into Angular's zone (so change detection runs); a callback also given in `options` is still called.
         const inside =
           <A extends unknown[]>(emit: (...a: A) => void, user?: (...a: A) => void) =>
           (...a: A) => {
+            if (!token.alive) return
             user?.(...a)
             this.zone.run(() => emit(...a))
           }

@@ -68,9 +68,10 @@ export function useVadli(options: VadliHookOptions = {}): { ref: RefObject<HTMLD
     if (!el) return
     // Functions are handed over once, as trampolines to whatever the latest props say.
     const first = latest.current as Record<string, unknown>
+    let alive = true // an instance that has been destroyed (StrictMode does this on purpose) must not report anything
     const trampoline = (k: string) => (...args: unknown[]) => {
       const f = (latest.current as Record<string, unknown>)[k]
-      return typeof f === 'function' ? f(...args) : undefined
+      return alive && typeof f === 'function' ? f(...args) : undefined
     }
     const opts: Record<string, unknown> = {}
     for (const k of Object.keys(first)) {
@@ -81,6 +82,7 @@ export function useVadli(options: VadliHookOptions = {}): { ref: RefObject<HTMLD
     const instance = createVadli(el, opts as VadliOptions)
     setVadli(instance)
     return () => {
+      alive = false
       instance.destroy()
       setVadli(null)
     }
