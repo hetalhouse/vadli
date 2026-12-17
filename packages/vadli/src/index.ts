@@ -2,6 +2,7 @@ import './style.css'
 
 export { createVadli } from './cloud'
 export { sampleItems } from './sample'
+export { fetchFeed, parseFeed, feedId } from './feed'
 export { buildShare, buildSharePage, parseShare, parseSharePagePath, isDriveId } from './share'
 export { renderSharePage, buildSharePages } from './share-pages'
 export { appleMusicEmbed, extractPlaylistSongIds, tracksFromLookup } from './soundtrack'

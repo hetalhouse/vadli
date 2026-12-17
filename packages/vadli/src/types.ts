@@ -41,6 +41,12 @@ export interface VadliOptions {
   folders?: string[]
   /** Skip Drive and use these items directly (tests, demos, other sources). */
   items?: VadliItem[]
+  /**
+   * Take the photos from a JSON file instead: a URL to Media-RSS-as-JSON (`rss.channel.item[]` with `media:content`) or a plain
+   * list of `{ url, title, width, height }`. Relative picture URLs resolve against the JSON file's address. The file must be
+   * same-origin or send CORS headers. (`items`, or `apiKey` + `folders`, win if given.) See `parseFeed` for the shapes.
+   */
+  feed?: string
   /** Also read subfolders (up to 5 levels deep). Default false. */
   recursive?: boolean
   /** Most tiles in the DOM at once; the rest cycle in as tiles leave. Default 48. */

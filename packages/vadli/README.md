@@ -63,6 +63,29 @@ stable), and it is destroyed on unmount (safe under React StrictMode).
 
 Private folders are not supported yet (see Roadmap).
 
+## A JSON photo feed (another alternative to Drive)
+
+Point `feed` at a JSON file and the photos come from it, with no Drive key:
+
+```ts
+createVadli(el, { feed: 'https://example.com/album/photo-album.json' })
+```
+
+Two shapes are understood, and relative picture URLs resolve against the JSON file's own address, so a feed and its pictures
+can sit side by side:
+
+- **Media RSS as JSON** (a Picasa / Google Photos album feed after an XML-to-JSON pass): `rss.channel.item[]`, each with a
+  `title` and `media:group` → `media:content` whose `$` holds `url`, `width`, `height` (a `media:thumbnail` is used for the
+  small tile if there is one). This is the shape of the ImageCloud fiddle's
+  [`photo-album.json`](https://bradyhouse.github.io/fiddles/f/svg/fiddle-0027-ImageCloud/photo-album.json), and the
+  framework examples in the fiddles gallery load that very file.
+- **A plain list:** an array (or `{ items }` / `{ photos }` / `{ images }` / `{ entries }`) of `{ url, title?, width?, height?, thumb? }`.
+
+The file must be same-origin or send CORS headers (GitHub Pages does). The same parser is exported for other uses:
+`parseFeed(json, baseUrl)` and `fetchFeed(url)` return `VadliItem[]` (handy to prepare data on a server, e.g. in a Next.js
+Server Component). Ids are made from the picture's URL, so they stay the same between visits and picks and share links keep working.
+The demo takes `?feed=<url>` to try one.
+
 ## Google Photos album (alternative to Drive)
 
 Most people's photos are in Google Photos, not a Drive folder. Vadli can read a **shared album** instead. Google closed
@@ -123,6 +146,7 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 |---|---|---|
 | `apiKey`, `folders` | | Drive source. Several folders are merged and de-duplicated. |
 | `items` | | Skip Drive and pass `VadliItem[]` directly (tests, other sources). |
+| `feed` | | A URL to a **JSON photo feed** (see below): the photos come from that file. |
 | `recursive` | `false` | Include subfolders, up to 5 levels. |
 | `maxTiles` | `48` | Most tiles in the DOM at once; the rest cycle in as tiles drift off. |
 | `speed` | `1` | Drift multiplier; `0` freezes. `prefers-reduced-motion` forces `0`. |

@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- **JSON photo feed as a source:** `feed: '<url>'` loads the photos from a JSON file: Media RSS as JSON (the ImageCloud fiddle's `photo-album.json`) or a plain list; relative picture URLs resolve against the file; stable ids. `parseFeed()` / `fetchFeed()` are exported. The demo takes `?feed=`
 - **Monorepo, like ag-grid's `packages/`:** npm workspaces with one folder per npm package, named after it: `packages/vadli` (the core), `packages/vadli-react`, `packages/vadli-angular`. The demo, the Playwright tests, the scripts and the workflows stay at the root. The Pages deploy installs only the core's dependencies
 - **Framework wrappers:** `@hetalhouse/vadli-react` (component + `useVadli()` hook; works in Next.js App Router as a client component) and `@hetalhouse/vadli-angular` (standalone component, signal inputs, runs outside the zone), in `packages/`, each peer-depending on the core. `sampleItems(n)` (exported from the core) gives placeholder photos with no Drive key
 - **Fix:** `import '@hetalhouse/vadli/style'` pointed at `dist/vadli.css`, which the build never wrote (it writes `dist/style.css`), so it would have failed for every user after publishing; the manifest now points at the real file, ships a type declaration for the subpath, and `npm run check:package` (run in CI) fails if any manifest path is missing
