@@ -81,3 +81,48 @@ describe('buildSharePages', () => {
     expect(pages[1].html).toContain('1AnotherFileIdAnotherFile=w1200')
   })
 })
+
+describe('the album (contact sheet) share page', async () => {
+  const { renderAlbumSharePage } = await import('../src/share-pages')
+  const { buildViewSharePage } = await import('../src/share')
+  const FOLDER = '1PoxP3BEzQvYrAg5suIIwMhW7VQxOQW1u'
+  const item = (n: number): VadliItem => ({ id: `photo${String(n).padStart(8, '0')}`, kind: 'image', name: `p${n}.jpg`, width: 400, height: 300, thumb: `https://lh3.googleusercontent.com/d/photo${n}=w400`, full: `https://lh3.googleusercontent.com/d/photo${n}=w1600` })
+  const o = { site: 'https://you.github.io/vadli/', folders: [FOLDER] }
+
+  it('links to its own page under s/sheet/, carrying the folders for the 404 fallback', () => {
+    expect(buildViewSharePage('https://you.github.io/vadli/', { folders: [FOLDER], view: 'sheet' })).toBe(`https://you.github.io/vadli/s/sheet/?f=${FOLDER}`)
+    expect(buildViewSharePage('https://you.github.io/vadli', { folders: [], view: 'sheet' })).toBe('https://you.github.io/vadli/s/sheet/')
+    expect(buildViewSharePage('https://you.github.io/vadli/', { folders: [FOLDER] })).toBe(`https://you.github.io/vadli/?f=${FOLDER}`) // the cloud: the site itself
+    expect(buildViewSharePage('https://you.github.io/vadli/', { folders: ['x"><script>'], view: 'sheet' })).toBe('https://you.github.io/vadli/s/sheet/') // an id that is not an id is dropped
+  })
+
+  it('has Open Graph and Twitter tags: the title, how many photos, and a picture', () => {
+    const html = renderAlbumSharePage([item(1), item(2), item(3)], { ...o, albumTitle: "Hetal & Brady's Wedding" })
+    expect(html).toContain('<meta property="og:title" content="Hetal &amp; Brady&#39;s Wedding">')
+    expect(html).toContain('<meta property="og:description" content="3 photos: the contact sheet. Tap one to open it.">')
+    expect(html).toContain('<meta property="og:image" content="https://lh3.googleusercontent.com/d/photo1=w1200">') // the first photo, sized for a preview
+    expect(html).toContain('<meta property="og:url" content="https://you.github.io/vadli/s/sheet/?f=' + FOLDER + '">')
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">')
+  })
+
+  it('sends people on into the contact sheet', () => {
+    const html = renderAlbumSharePage([item(1)], o)
+    expect(html).toContain(`<meta http-equiv="refresh" content="0; url=https://you.github.io/vadli/?f=${FOLDER}#v=sheet">`)
+    expect(html).toContain('location.replace(')
+    expect(html).toContain('#v=sheet')
+  })
+
+  it('uses the picture it is given, a plural only when there are several, and escapes what it prints', () => {
+    const html = renderAlbumSharePage([item(1)], { ...o, albumTitle: '<b>"x"</b>', image: 'https://x.test/hero.jpg?a=1&b=2' })
+    expect(html).toContain('content="1 photo: the contact sheet.')
+    expect(html).toContain('content="https://x.test/hero.jpg?a=1&amp;b=2"')
+    expect(html).not.toContain('<b>"x"</b>')
+    expect(html).toContain('&lt;b&gt;&quot;x&quot;&lt;/b&gt;')
+  })
+
+  it('still makes a page for an empty album (the site\'s icon as the picture)', () => {
+    const html = renderAlbumSharePage([], o)
+    expect(html).toContain('0 photos')
+    expect(html).toContain('https://you.github.io/vadli/apple-touch-icon.png')
+  })
+})

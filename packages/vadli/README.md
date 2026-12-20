@@ -160,6 +160,8 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 | `title` | none | A heading for the page, like a photo-album title: large, top-left, with the photo count as a quiet line under it. The contact sheet and the still grid start below it. `setTitle(text)` changes it later (an empty string removes it). |
 | `header` | none | `{ title?, subtitle? }`: the heading and a line under it, e.g. the date and place of the occasion (`title` is shorthand for `header.title`). `setHeader(h)` changes it later, `setHeader(null)` removes it. |
 | `footer` | none | `{ text?, links? }`: a closing note. `text` is plain text (a blank line starts a new paragraph); `links` is `[{ label, href }]` (only `http(s):` and `mailto:` links are shown). It sits under the last row of the contact sheet and, so every view can reach it, in an **About** section of the ☰ menu. `setFooter(f)` / `setFooter(null)` change or remove it. |
+| `handle` | `true` | On touch screens: dragging the cloud pans it, a "448 photos ▲" handle at the bottom opens the contact sheet, pulling down at the top of the sheet comes back, and a one-time hint says so. `false` turns it off. Does nothing on mouse-and-keyboard screens. |
+| `shareViewLink` | | `(view) => url`: the link "Share this view" / "Share album" copies. Give it a share page (below) and the link unfurls with a picture. |
 | `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
 | `soundtrack` / `soundtrackLink` / `soundtrackLabel` | | Music for the site: a list of tracks (or the URL of a JSON file of them) played from **Play music** in the menu; an Apple Music link for "Open the full playlist"; and the word used in the menu (default "music"). See below. |
@@ -182,6 +184,24 @@ Opening it loads the same folders and expands that item. If the file isn't in
 those folders, it is fetched directly by id. The **Share** button uses the
 native share sheet where available, otherwise copies the link. Every id is
 validated (`[A-Za-z0-9_-]{10,}`) before it is placed in a Drive query.
+
+## Exploring on a phone
+
+Out of the box a phone shows a drifting cloud, and a first-time visitor's instinct is to drag it. So:
+
+- **Drag the cloud** and it follows your finger (nearer, bigger photos travel further, for depth); a flick keeps gliding and slows to a stop. A drag never opens the photo it started on; a tap still does.
+- **The handle at the bottom**, "448 photos ▲": tap it, or drag it up, and the contact sheet slides in. **Pull down** at the very top of the sheet to come back to the cloud.
+- **A one-time hint** ("Drag to explore · swipe up for all photos") shows on the first visit and is gone at the first touch.
+
+These are for touch screens only (`(hover: none)`); `handle: false` turns them off.
+
+## The expanded photo fills the screen
+
+Tapping or clicking a photo opens it on a black backdrop, as large as the screen allows without cropping it (edge to edge on a phone; a tall photo uses the screen's height), under the bar with its buttons. **Swipe left / right** (or the ‹ › buttons, or the arrow keys) for the previous / next photo, in the order the grid shows. Tap the backdrop, press Escape, or ✕ to close.
+
+## The end of the contact sheet
+
+The grids (contact sheet, picks, a shared selection) are in the album's order and end with the menu's links, so the bottom of the page is not a dead end: **Cloud view** (or **‹ All photos**), **Select photos**, **Your picks (n)**, **Share picks**, **Download .zip**, **♪ Play music**, and **Share album**; then the footer's note and links.
 
 ## Clicking in the cloud
 
@@ -314,6 +334,23 @@ pages. Until a new photo has its page, its link (`404.html` handles it) still op
 Need to know: previews fetch the photo from Google's servers, so it must stay shared "Anyone with the link", and
 chat apps cache previews (they won't update if you swap the photo). Picks links (`#s=…`) and the contact-sheet view
 link don't carry a preview image.
+
+### A preview for the contact sheet (and the site itself)
+
+**Share album** (and the menu's **Share this view**) copy a link to the contact sheet. As with photos, the link is only useful if
+it is a real page: `…/s/sheet/`, an Open Graph page whose title is the album's, whose description counts the photos
+("448 photos: the contact sheet. Tap one to open it.") and whose picture is one you choose, and which sends people on into the
+sheet. `build-share-pages.mjs` writes it together with the photo pages, **and adds the same preview tags to the site's own
+`index.html`**, so a plain link to the site unfurls too:
+
+```bash
+VITE_TITLE="My album" VITE_BACKGROUND=<driveFileIdOfThePicture> node scripts/build-share-pages.mjs --out demo-dist --site https://you.github.io/vadli/ …
+```
+
+(`--album-title` / `--image-id` do the same; the picture defaults to the first photo.) Hand the link to the control with
+`shareViewLink: (view) => buildViewSharePage(site, { folders, view: view === 'sheet' ? 'sheet' : undefined })`; without it
+the link is the page's own address with the view after the `#`, which works but has no preview. The 404 page also forwards
+`…/s/sheet/` to `#v=sheet`, for a deploy that hasn't generated the page.
 
 ## The menu and Select mode
 

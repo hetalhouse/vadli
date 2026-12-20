@@ -2,6 +2,11 @@
 
 ## 0.1.0 (unreleased)
 
+- **A phone's first minute** (from a first-time visitor who dragged and found nothing): dragging the drifting cloud pans it with depth and a glide; a "448 photos ▲" handle at the bottom (tap, or drag up) opens the contact sheet, pulling down at its top returns; a one-time hint says so (touch screens only; `handle: false` turns it off)
+- **The expanded photo fills the screen:** an opaque backdrop, the photo as large as it can be uncropped (edge to edge on a phone), swipe left / right, ‹ › buttons and the arrow keys for the previous / next photo
+- **The end of the contact sheet carries the menu's links** (Cloud view, Select photos, Your picks, Share picks, Download .zip, Play music, Share album), then the footer note
+- **Share album / Share this view**, and a **link preview for the contact sheet**: `buildViewSharePage`, `renderAlbumSharePage`, the `shareViewLink` option, `shareViewUrl()`; `build-share-pages.mjs` writes `s/sheet/` and adds preview tags to the site's own `index.html`
+- **The plain contact sheet is now in the album's order** (it was shuffled on every visit, like the cloud)
 - **JSON photo feed as a source:** `feed: '<url>'` loads the photos from a JSON file: Media RSS as JSON (the ImageCloud fiddle's `photo-album.json`) or a plain list; relative picture URLs resolve against the file; stable ids. `parseFeed()` / `fetchFeed()` are exported. The demo takes `?feed=`
 - **Monorepo, like ag-grid's `packages/`:** npm workspaces with one folder per npm package, named after it: `packages/vadli` (the core), `packages/vadli-react`, `packages/vadli-angular`. The demo, the Playwright tests, the scripts and the workflows stay at the root. The Pages deploy installs only the core's dependencies
 - **Framework wrappers:** `@hetalhouse/vadli-react` (component + `useVadli()` hook; works in Next.js App Router as a client component) and `@hetalhouse/vadli-angular` (standalone component, signal inputs, runs outside the zone), in `packages/`, each peer-depending on the core. `sampleItems(n)` (exported from the core) gives placeholder photos with no Drive key

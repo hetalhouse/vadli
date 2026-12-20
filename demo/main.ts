@@ -1,4 +1,4 @@
-import { buildSharePage, createVadli, parseShare, sampleItems, type VadliItem } from '../packages/vadli/src'
+import { buildSharePage, buildViewSharePage, createVadli, parseShare, sampleItems, type VadliItem } from '../packages/vadli/src'
 import { site } from './site'
 
 const key = import.meta.env.VITE_DRIVE_API_KEY as string | undefined
@@ -67,11 +67,17 @@ const instance = createVadli(document.getElementById('app')!, {
   ...(soundtrackLink ? { soundtrackLink } : {}),
   onError: (e) => console.warn('[vadli]', e.message),
   ...(sharePages
-    ? { shareLink: (item: VadliItem) => buildSharePage(location.origin + location.pathname.replace(/[^/]*$/, ''), { file: item.id, folders }) }
+    ? {
+        shareLink: (item: VadliItem) => buildSharePage(location.origin + location.pathname.replace(/[^/]*$/, ''), { file: item.id, folders }),
+        // "Share this view": the contact sheet gets its own share page, so the link unfurls with a picture
+        shareViewLink: (v: 'cloud' | 'sheet') => buildViewSharePage(location.origin + location.pathname.replace(/[^/]*$/, ''), { folders, view: v === 'sheet' ? ('sheet' as const) : undefined }),
+      }
     : {}),
   ...(flaky ? { imageRetryDelay: 60 } : {}),
   // `?speed=N` speeds up the drift (the e2e tests use it to force tiles to recycle quickly).
   ...(speedParam !== null && speedParam !== '' && !Number.isNaN(Number(speedParam)) ? { speed: Number(speedParam) } : {}),
+  // `?handle=0` turns the touch explore helpers off (most of the e2e tests use it; the ones for the helpers don't)
+  ...(new URLSearchParams(location.search).get('handle') === '0' ? { handle: false } : {}),
   ...(feedParam ? { feed: feedParam } : albumItems ? { items: albumItems } : key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),
 })
 ;(window as unknown as { vadli: unknown }).vadli = instance

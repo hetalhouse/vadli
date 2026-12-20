@@ -63,3 +63,19 @@ export function parseSharePagePath(pathname: string): { base: string; file: stri
   const m = /^(.*\/)s\/([A-Za-z0-9_-]{10,})\/?$/.exec(pathname)
   return m ? { base: m[1], file: m[2] } : null
 }
+
+/**
+ * Link to the album's *share page* for a view: `<base>s/sheet/?f=<folders>`. Like a photo's page, it is a real page whose Open
+ * Graph tags give the link a preview (a link's `#v=sheet` is invisible to link-preview crawlers), and which sends people on
+ * into the app in that view. The `f` copy is for the 404 fallback.
+ */
+export function buildViewSharePage(base: string, state: { folders: string[]; view?: 'sheet' }): string {
+  const url = new URL(base)
+  if (!url.pathname.endsWith('/')) url.pathname += '/'
+  if (state.view === 'sheet') url.pathname += 's/sheet/'
+  url.search = ''
+  url.hash = ''
+  const folders = state.folders.filter(isDriveId)
+  if (folders.length) url.searchParams.set('f', folders.join(','))
+  return url.toString()
+}
