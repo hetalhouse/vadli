@@ -13,6 +13,13 @@
 // GitHub Pages serves this for any path it has no file for. A share link to a photo whose page hasn't been
 // generated yet (added to Drive since the last deploy) still opens it, just without a link preview.
 (function () {
+  var sheet = /^(.*\/)s\/sheet\/?$/.exec(location.pathname)
+  if (sheet) {
+    document.getElementById('msg').textContent = 'Opening…'
+    var sf = new URLSearchParams(location.search).get('f')
+    location.replace(sheet[1] + (sf && /^[A-Za-z0-9_,-]+$/.test(sf) ? '?f=' + sf : '') + '#v=sheet')
+    return
+  }
   var m = /^(.*\/)s\/([A-Za-z0-9_-]{10,})\/?$/.exec(location.pathname)
   if (m) {
     document.getElementById('msg').textContent = 'Opening…'

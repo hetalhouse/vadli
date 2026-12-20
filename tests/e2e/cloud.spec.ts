@@ -10,9 +10,11 @@ const tile = '.vadli-tile'
 test.beforeEach(({ page }) => {
   const go = page.goto.bind(page)
   page.goto = ((url: string, options?: Parameters<typeof go>[1]) => {
-    if (!/[?&]editor=/.test(url) && url.split(/[?#]/)[0] === '/') {
+    if (url.split(/[?#]/)[0] === '/') {
+      // the tests that are not about them opt out of the touch explore helpers (`handle=0`) and use the editor on the full sheet
+      const add = [/[?&]editor=/.test(url) ? '' : 'editor=all', /[?&]handle=/.test(url) ? '' : 'handle=0'].filter(Boolean).join('&')
       const [base, hash] = url.split('#')
-      url = `${base}${base.includes('?') ? '&' : '?'}editor=all${hash === undefined ? '' : `#${hash}`}`
+      if (add) url = `${base}${base.includes('?') ? '&' : '?'}${add}${hash === undefined ? '' : `#${hash}`}`
     }
     return go(url, options)
   }) as typeof page.goto
@@ -1825,7 +1827,7 @@ for (const width of [320, 375, 390, 430]) {
     await page.evaluate((id) => (document.querySelector(`[data-id="${id}"]`) as HTMLElement | null)?.click(), id)
     await page.evaluate(async (id) => (window as unknown as { vadli: { expand(id: string): Promise<void> } }).vadli.expand(id), id)
     await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
-    await expect(page.locator('.vadli-icon-btn:visible')).toHaveCount(4)
+    await expect(page.locator('.vadli-bar .vadli-icon-btn:visible')).toHaveCount(4)
     const boxes = await page.locator('.vadli-bar .vadli-icon-btn').evaluateAll((bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, w: r.width, h: r.height } }))
     for (const b of boxes) {
       expect(b.w).toBeGreaterThanOrEqual(44) // finger-sized
@@ -2863,4 +2865,330 @@ test('a feed that cannot be loaded says so instead of sitting empty', async ({ p
   await page.route((u) => u.pathname === '/albums/missing.json', (r) => r.fulfill({ status: 404, body: 'nope' }))
   await page.goto('/?speed=0&feed=/albums/missing.json')
   await expect(page.locator('.vadli-status')).toContainText(/Couldn.t load the photo feed \(404\)/)
+})
+
+// ---- touch explore: drag pans the cloud, a handle opens the contact sheet, pull down returns, a one-time hint
+
+type Pt = { x: number; y: number }
+/** A real touch drag (CDP touch events). `hold` waits before lifting, so there is no fling. */
+async function touchDrag(page: P, from: Pt, to: Pt, opts: { steps?: number; hold?: number; stepMs?: number } = {}) {
+  const { steps = 8, hold = 140, stepMs = 16 } = opts
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }] })
+    await page.waitForTimeout(stepMs)
+  }
+  if (hold) await page.waitForTimeout(hold)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+const tilePositions = (page: P) =>
+  page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.vadli-tile')].map((t) => { const r = t.getBoundingClientRect(); return { id: t.dataset.id!, x: r.left, y: r.top, depth: Number(t.style.zIndex) } }))
+const handleEl = (page: P) => page.locator('.vadli-handle')
+const view = (page: P) => page.evaluate(() => (window as unknown as { vadli: { view: string } }).vadli.view)
+
+test.describe('touch explore (a phone)', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  const open = async (page: P, q = '') => {
+    await page.goto(`/?speed=0&editor=0&handle=1${q}`)
+    await page.locator(tile).first().waitFor()
+  }
+
+  test('dragging the cloud pans it, nearer tiles travel further, and the drag does not open a photo', async ({ page }) => {
+    await open(page)
+    const before = await tilePositions(page)
+    await touchDrag(page, { x: 200, y: 300 }, { x: 80, y: 300 }) // 120px to the left, then hold (no fling)
+    await page.waitForTimeout(150)
+    const after = await tilePositions(page)
+    const moved = before
+      .map((b, i) => ({ depth: b.depth, dx: after[i].x - b.x }))
+      .filter((m) => Math.abs(m.dx) < 150) // not the ones that wrapped round the edge
+    expect(moved.length).toBeGreaterThan(10)
+    expect(moved.every((m) => m.dx < -30)).toBe(true) // they all followed the finger
+    const far = moved.filter((m) => m.depth >= 75)
+    const near = moved.filter((m) => m.depth <= 25)
+    const mean = (a: { dx: number }[]) => a.reduce((s, m) => s + m.dx, 0) / a.length
+    expect(far.length && near.length).toBeTruthy()
+    expect(Math.abs(mean(far))).toBeGreaterThan(Math.abs(mean(near)) * 1.3) // bigger (nearer) tiles went further: depth
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0) // the drag started on photos but opened none
+  })
+
+  test('a flick glides on and then comes to rest; a tap still opens a photo', async ({ page }) => {
+    await open(page)
+    const before = await tilePositions(page)
+    await touchDrag(page, { x: 300, y: 300 }, { x: 200, y: 300 }, { steps: 4, hold: 0, stepMs: 12 }) // quick, no pause: a flick
+    await page.waitForTimeout(250)
+    const mid = await tilePositions(page)
+    const dxMid = mid.map((m, i) => m.x - before[i].x).filter((d) => Math.abs(d) < 300)
+    expect(dxMid.some((d) => d < -130)).toBe(true) // it travelled further than the 100px the finger moved
+    await page.waitForTimeout(2200)
+    const rest1 = await tilePositions(page)
+    await page.waitForTimeout(400)
+    const rest2 = await tilePositions(page)
+    expect(rest2.every((r, i) => Math.abs(r.x - rest1[i].x) < 1 && Math.abs(r.y - rest1[i].y) < 1)).toBe(true) // and it stopped
+    // a tap on a tile that is clear of the others still opens it
+    const spot = await page.evaluate(() => {
+      // a tile whose centre really is the topmost thing there (not under another tile, the header icons or the handle)
+      for (const t of document.querySelectorAll<HTMLElement>('.vadli-tile')) {
+        const r = t.getBoundingClientRect()
+        const x = r.left + r.width / 2
+        const y = r.top + r.height / 2
+        if (x > 10 && x < 380 && y > 90 && y < 560 && document.elementFromPoint(x, y) === t.querySelector('img')) return { x, y }
+      }
+      return null
+    })
+    expect(spot).not.toBeNull()
+    await page.touchscreen.tap(spot!.x, spot!.y)
+    // (a tile partly hidden behind another comes to the front on the first tap and opens on the second: the cloud's usual rule)
+    if ((await page.locator('.vadli-tile.is-open').count()) === 0) {
+      await page.waitForTimeout(250)
+      await page.touchscreen.tap(spot!.x, spot!.y)
+    }
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+  })
+
+  test('the handle says how many photos there are, and tapping it opens the contact sheet', async ({ page }) => {
+    await open(page)
+    await expect(handleEl(page)).toBeVisible()
+    await expect(page.locator('.vadli-handle-label')).toHaveText('60 photos')
+    const box = (await handleEl(page).boundingBox())!
+    expect(box.y + box.height).toBeLessThanOrEqual(664)
+    expect(box.height).toBeGreaterThanOrEqual(44) // a finger-sized target
+    await handleEl(page).tap()
+    await expect.poll(() => view(page)).toBe('sheet')
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--grid/)
+    await expect(handleEl(page)).toBeHidden() // it is a way into the sheet, not part of it
+    await page.waitForTimeout(600)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0) // and the tap's click did not open the photo that appeared under it
+  })
+
+  test('dragging the handle up opens the sheet; a short nudge does not', async ({ page }) => {
+    await open(page)
+    const b = (await handleEl(page).boundingBox())!
+    const c = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+    await touchDrag(page, c, { x: c.x, y: c.y - 18 }, { steps: 3, hold: 60 }) // too short
+    expect(await view(page)).toBe('cloud')
+    await expect(handleEl(page)).toBeVisible() // it springs back
+    await touchDrag(page, c, { x: c.x, y: c.y - 90 }, { steps: 6, hold: 60 })
+    await expect.poll(() => view(page)).toBe('sheet')
+  })
+
+  test('the handle works from the keyboard too', async ({ page }) => {
+    await open(page)
+    await handleEl(page).focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => view(page)).toBe('sheet')
+  })
+
+  test('pull down at the top of the sheet to go back to the cloud, but not from further down or with a short pull', async ({ page }) => {
+    await open(page)
+    await handleEl(page).tap()
+    await expect.poll(() => view(page)).toBe('sheet')
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0) // the tap that opened the sheet did not also open a photo under it
+    const field = page.locator('.vadli-field')
+    await touchDrag(page, { x: 200, y: 200 }, { x: 200, y: 245 }, { steps: 4, hold: 60 }) // a short pull
+    expect(await view(page)).toBe('sheet')
+    await field.evaluate((e) => (e.scrollTop = 400)) // scrolled down: a downward drag just scrolls back up
+    await touchDrag(page, { x: 200, y: 150 }, { x: 200, y: 330 }, { steps: 8, hold: 60 })
+    expect(await view(page)).toBe('sheet')
+    await field.evaluate((e) => (e.scrollTop = 0))
+    await touchDrag(page, { x: 200, y: 150 }, { x: 200, y: 330 }, { steps: 8, hold: 60 }) // at the top: a real pull
+    await expect.poll(() => view(page)).toBe('cloud')
+    await expect(handleEl(page)).toBeVisible()
+  })
+
+  test('a one-time hint explains how to explore; a touch dismisses it and it does not come back', async ({ page }) => {
+    await open(page)
+    const coach = page.locator('.vadli-coach')
+    await expect(coach).toBeVisible()
+    await expect(coach).toContainText('Drag to explore')
+    await touchDrag(page, { x: 200, y: 300 }, { x: 160, y: 300 }, { steps: 3, hold: 40 })
+    await expect(coach).toBeHidden()
+    await page.reload()
+    await page.locator(tile).first().waitFor()
+    await page.waitForTimeout(1800)
+    await expect(coach).toBeHidden() // seen once: not again
+  })
+
+  test('handle=0 turns all of it off', async ({ page }) => {
+    await page.goto('/?speed=0&editor=0&handle=0')
+    await page.locator(tile).first().waitFor()
+    await page.waitForTimeout(1600)
+    await expect(page.locator('.vadli-handle')).toHaveCount(0)
+    await expect(page.locator('.vadli-coach')).toHaveCount(0)
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--touch/)
+  })
+
+  test('the handle steps aside for the menu, a photo, Select mode and the picks view', async ({ page }) => {
+    await open(page)
+    await page.locator('.vadli-menu-btn').tap()
+    await expect(handleEl(page)).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(handleEl(page)).toBeVisible()
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { expand(id: string): void } }).vadli; v.expand('sample000003') })
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await expect(handleEl(page)).toBeHidden()
+  })
+})
+
+test('a mouse-and-keyboard screen has no handle and no hint (the header icons do that job)', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0&handle=1')
+  await page.locator(tile).first().waitFor()
+  await page.waitForTimeout(1600)
+  await expect(page.locator('.vadli-handle')).toHaveCount(0)
+  await expect(page.locator('.vadli-coach')).toHaveCount(0)
+})
+
+// ---- an expanded photo fills the screen; prev / next; the menu's links at the end of the contact sheet; sharing the album
+
+const PORTRAIT_FEED = {
+  rss: { channel: { item: [0, 1, 2, 3, 4, 5].map((i) => ({ title: `tall-${i}`, 'media:group': { 'media:content': { $: { url: `tall/p${i}.svg`, width: '300', height: '600' } } } })) } },
+}
+const routeTall = async (page: P) => {
+  await page.route((u) => u.pathname === '/albums/tall.json', (r) => r.fulfill({ json: PORTRAIT_FEED }))
+  await page.route((u) => /^\/albums\/tall\/p\d\.svg$/.test(u.pathname), (r) =>
+    r.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns='http://www.w3.org/2000/svg' width='300' height='600'><rect width='100%' height='100%' fill='hsl(200 60% 45%)'/></svg>` }),
+  )
+}
+const openRect = (page: P) => page.evaluate(() => { const r = document.querySelector('.vadli-tile.is-open')!.getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight } })
+const openId = (page: P) => page.evaluate(() => (document.querySelector('.vadli-tile.is-open') as HTMLElement | null)?.dataset.id ?? null)
+
+test.describe('an expanded photo fills the screen (phone)', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+
+  test('a tall photo uses the screen\'s height, a wide one its full width, over an opaque backdrop', async ({ page }) => {
+    await routeTall(page)
+    await page.goto('/?speed=0&editor=0&feed=/albums/tall.json')
+    await page.locator(tile).first().waitFor()
+    await pick(page, 'Contact sheet')
+    const t = page.locator(tile).nth(2)
+    await t.scrollIntoViewIfNeeded()
+    await t.tap()
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await page.waitForTimeout(500)
+    const r = await openRect(page)
+    expect(r.h).toBeGreaterThan(r.vh * 0.78) // 300x600: limited by height, so it takes nearly all of it
+    expect(r.t).toBeGreaterThanOrEqual(50) // clear of the bar with the buttons
+    expect(r.t + r.h).toBeLessThanOrEqual(r.vh)
+    const backdrop = await page.evaluate(() => getComputedStyle(document.querySelector('.vadli')!, '::after').backgroundColor)
+    expect(backdrop).toMatch(/rgba\(0, 0, 0, 0\.9\d*\)/) // not a see-through dim: the grid behind is gone
+    expect(await page.evaluate(() => Number(getComputedStyle([...document.querySelectorAll('.vadli-tile:not(.is-open)')][0]).opacity))).toBe(0)
+  })
+
+  test('a wide photo goes edge to edge', async ({ page }) => {
+    await page.goto('/?speed=0&editor=0')
+    await page.locator(tile).first().waitFor()
+    await pick(page, 'Contact sheet')
+    await page.locator(tile).nth(5).tap() // a sample tile: 4:3 or square
+    await page.waitForTimeout(500)
+    const r = await openRect(page)
+    expect(r.w).toBeGreaterThanOrEqual(r.vw - 1)
+    expect(r.l).toBeLessThanOrEqual(1)
+  })
+
+  test('swipe left / right goes to the next / previous photo; an up-down drag does not', async ({ page }) => {
+    await page.goto('/?speed=0&editor=0')
+    await page.locator(tile).first().waitFor()
+    await pick(page, 'Contact sheet')
+    await page.locator(tile).nth(4).tap()
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    const first = await openId(page)
+    await touchDrag(page, { x: 300, y: 330 }, { x: 90, y: 340 }, { steps: 6, hold: 30 }) // swipe left
+    await expect.poll(() => openId(page)).not.toBe(first)
+    const second = await openId(page)
+    expect(await page.locator('.vadli-tile.is-open').count()).toBe(1)
+    await touchDrag(page, { x: 90, y: 330 }, { x: 300, y: 335 }, { steps: 6, hold: 30 }) // swipe right: back
+    await expect.poll(() => openId(page)).toBe(first)
+    await touchDrag(page, { x: 200, y: 200 }, { x: 215, y: 480 }, { steps: 6, hold: 30 }) // mostly vertical: stays
+    expect(await openId(page)).toBe(first)
+    expect(second).not.toBeNull()
+  })
+})
+
+test('prev / next buttons and the arrow keys step through the photos, round the ends, and are absent for a single photo', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  const ids = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.vadli-tile')].map((t) => t.dataset.id!))
+  await page.locator(tile).nth(0).click()
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+  expect(await openId(page)).toBe(ids[0])
+  await page.getByRole('button', { name: 'Next photo' }).click()
+  await expect.poll(() => openId(page)).toBe(ids[1])
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => openId(page)).toBe(ids[2])
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => openId(page)).toBe(ids[1])
+  await page.getByRole('button', { name: 'Previous photo' }).click()
+  await page.getByRole('button', { name: 'Previous photo' }).click()
+  await expect.poll(() => openId(page)).toBe(ids[ids.length - 1]) // wraps round
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.vadli-nav:visible')).toHaveCount(0)
+  // one photo: nothing to step to
+  await page.goto('/?speed=0&editor=0&feed=/albums/one.json')
+  await page.route((u) => u.pathname === '/albums/one.json', (r) => r.fulfill({ json: { items: [{ url: 'one.svg', title: 'only', width: 400, height: 300 }] } }))
+  await page.route((u) => u.pathname === '/albums/one.svg', (r) => r.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'/>` }))
+  await page.reload()
+  await page.locator(tile).first().waitFor()
+  await page.locator(tile).first().click()
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+  await expect(page.locator('.vadli-nav:visible')).toHaveCount(0)
+})
+
+test('the end of the contact sheet carries the menu\'s links', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  await page.evaluate(() => { const f = document.querySelector('.vadli-field') as HTMLElement; f.scrollTop = f.scrollHeight })
+  const acts = page.locator('.vadli-footer-actions .vadli-footer-act')
+  await expect(acts).toHaveText(['Cloud view', 'Select photos', 'Share album']) // no picks yet: no picks actions
+  await expect(page.locator('.vadli-footer-actions')).toBeInViewport()
+  const last = await box(page.locator(tile).last())
+  expect((await box(page.locator('.vadli-footer-actions'))).y).toBeGreaterThanOrEqual(last.y + last.height - 1) // under the last row
+  // with picks: the picks actions appear
+  await tick(page, 3)
+  await expect(acts).toHaveText(['Cloud view', 'Select photos', 'Your picks (3)', 'Share picks', 'Download .zip', 'Share album'])
+  // and they work: the picks view, and back
+  await acts.filter({ hasText: 'Your picks' }).click()
+  await expect(titleEl(page)).toHaveText('Your picks')
+  await page.evaluate(() => { const f = document.querySelector('.vadli-field') as HTMLElement; f.scrollTop = f.scrollHeight })
+  await expect(acts.first()).toHaveText('‹ All photos')
+  await acts.first().click()
+  await expect(page.locator('.vadli-tile')).toHaveCount(60)
+  await page.evaluate(() => { const f = document.querySelector('.vadli-field') as HTMLElement; f.scrollTop = f.scrollHeight })
+  await page.locator('.vadli-footer-act', { hasText: 'Cloud view' }).click() // the cloud
+  await expect.poll(() => view(page)).toBe('cloud')
+  // Select photos from down there takes you to the top, where the "tap photos" pill is
+  await pick(page, 'Contact sheet')
+  await page.evaluate(() => { const f = document.querySelector('.vadli-field') as HTMLElement; f.scrollTop = f.scrollHeight })
+  await page.locator('.vadli-footer-act', { hasText: 'Select photos' }).click()
+  await expect(page.locator('.vadli-selectpill')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (document.querySelector('.vadli-field') as HTMLElement).scrollTop)).toBeLessThan(5)
+})
+
+test('Share album copies a link to the current view, with a preview page when the page provides one', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  await page.evaluate(() => { const f = document.querySelector('.vadli-field') as HTMLElement; f.scrollTop = f.scrollHeight })
+  const share = page.locator('.vadli-footer-act[data-act="album"]')
+  await share.click()
+  await expect(share).toHaveText('Link copied')
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+  expect(link).toContain('#v=sheet') // the plain link: the view in the fragment
+  await expect(share).toHaveText('Share album', { timeout: 4000 })
+  // a site that has share pages (?sharepages in the demo) gets a link to the sheet's own page
+  await page.goto('/?speed=0&editor=0&sharepages')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  expect(await page.evaluate(() => (window as unknown as { vadli: { shareViewUrl(v?: string): string } }).vadli.shareViewUrl())).toMatch(/\/s\/sheet\/$/)
+  expect(await page.evaluate(() => (window as unknown as { vadli: { shareViewUrl(v?: string): string } }).vadli.shareViewUrl('cloud'))).not.toContain('/s/sheet/')
+  // and the menu has it too
+  await page.locator('.vadli-menu-btn').click()
+  await page.getByRole('button', { name: 'Share this view' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/s\/sheet\/$/)
 })

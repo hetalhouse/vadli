@@ -9,9 +9,11 @@
 //
 // Each option also reads an env var: --out SHARE_OUT, --site SITE_URL, --folders VITE_DRIVE_FOLDERS,
 // --key VITE_DRIVE_API_KEY, --title SHARE_TITLE, --description SHARE_DESCRIPTION, --referer SHARE_REFERER.
+// The album's own preview (a link to the contact sheet, and to the site itself): --album-title VITE_TITLE and
+// --image-id VITE_BACKGROUND (the Drive file id of the picture to show; default: the first photo).
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { buildSharePages, loadFolders } from '../packages/vadli/dist/vadli.js'
+import { buildSharePages, loadFolders, renderAlbumSharePage, thumbUrl } from '../packages/vadli/dist/vadli.js'
 
 const arg = (name, env) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -51,3 +53,37 @@ for (const { path, html } of pages) {
   await writeFile(file, html)
 }
 console.log(`Wrote ${pages.length} share pages to ${join(out, 's')}/`)
+
+// The album's own preview: a page for the contact sheet (`<site>s/sheet/`), and the same tags on the site's own page, so a
+// link to either unfurls with a title, how many photos there are, and a picture.
+const background = arg('image-id', 'VITE_BACKGROUND')
+const albumTitle = arg('album-title', 'VITE_TITLE') || undefined
+const shown = items.filter((i) => i.id !== background) // the background picture is not one of the album's photos
+const image = background ? thumbUrl(background, 1200) : undefined
+const albumHtml = renderAlbumSharePage(shown, { site, folders, albumTitle, image })
+await mkdir(join(out, 's', 'sheet'), { recursive: true })
+await writeFile(join(out, 's', 'sheet', 'index.html'), albumHtml)
+
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const pick = (name) => albumHtml.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)">`))?.[1] ?? ''
+try {
+  const indexPath = join(out, 'index.html')
+  const html = await readFile(indexPath, 'utf8')
+  if (!html.includes('og:title')) {
+    const tags = [
+      ['meta', 'property="og:type" content="website"'],
+      ['meta', `property="og:title" content="${pick('og:title')}"`],
+      ['meta', `property="og:description" content="${esc(`${shown.length.toLocaleString('en-US')} photos. Tap one to open it.`)}"`],
+      ['meta', `property="og:url" content="${esc(site)}"`],
+      ['meta', `property="og:image" content="${pick('og:image')}"`],
+      ['meta', 'name="twitter:card" content="summary_large_image"'],
+      ['meta', `name="twitter:title" content="${pick('og:title')}"`],
+      ['meta', `name="twitter:image" content="${pick('og:image')}"`],
+    ].map(([t, a]) => `<${t} ${a}>`).join('\n  ')
+    await writeFile(indexPath, html.replace('</head>', `  ${tags}\n</head>`))
+    console.log('Added link-preview tags to index.html')
+  }
+} catch (e) {
+  console.warn(`Could not add link-preview tags to index.html: ${e.message}`)
+}
+console.log(`Wrote ${join(out, 's', 'sheet', 'index.html')}`)

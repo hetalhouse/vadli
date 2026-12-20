@@ -48,6 +48,7 @@ const ICONS = {
   picks: '<path d="M12 20.5s-7.5-4.4-7.5-10.2A4.3 4.3 0 0 1 12 7.7a4.3 4.3 0 0 1 7.5 2.6c0 5.8-7.5 10.2-7.5 10.2z"/>',
   music: '<path d="M9 18V6.5l10-2V16"/><circle cx="6.75" cy="18" r="2.25"/><circle cx="16.75" cy="16" r="2.25"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
+  next: '<path d="M9 5l7 7-7 7"/>',
 } as const
 
 /** A square icon button. The words live in aria-label / title, so it is still announced and hoverable. */
@@ -78,6 +79,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const speed = reduced ? 0 : opts.speed
 
   root.classList.add('vadli')
+  // Touch screens get the explore helpers (a bottom handle, a first-visit hint, pull-down to return); see `handle` in types.ts.
+  const touchUi = opts.handle !== false && typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
+  root.classList.toggle('vadli--touch', touchUi)
   const bg = el('div', 'vadli-bg')
   const sheetHost = el('div', 'vadli-sheet') // the fabric canvas lives here (contact sheet / picks view)
   const field = el('div', 'vadli-field')
@@ -117,6 +121,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // Select mode: taps on photos toggle them instead of expanding (the obvious way to pick on a phone).
   const selectModeBtn = el('button', 'vadli-btn', 'Select photos')
   selectModeBtn.type = 'button'
+  const shareViewBtn = el('button', 'vadli-btn', 'Share this view')
+  shareViewBtn.type = 'button'
   selectModeBtn.hidden = !opts.selectable
 
   // Music: one tap plays, nothing else appears on screen.
@@ -192,7 +198,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   selectModeBtn.classList.add('vadli-dup-select')
   musicBtn.classList.add('vadli-dup-music')
   viewBtn.classList.add('vadli-dup-picks')
-  menu.append(viewLabel, cloudBtn, sheetBtn, selectModeBtn, menuReset, musicRow, selBar, aboutEl)
+  menu.append(viewLabel, cloudBtn, sheetBtn, selectModeBtn, shareViewBtn, menuReset, musicRow, selBar, aboutEl)
 
   // Shown while thumbnails are being retried (Google throttling): say so instead of leaving blanks unexplained.
   const hint = el('div', 'vadli-hint', 'Google is limiting image requests, retrying…')
@@ -207,6 +213,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   titleEl.hidden = true
   const subtitleEl = el('p', 'vadli-subheading') // a date and place, say
   subtitleEl.hidden = true
+  const prevBtn = iconBtn('button', 'back', 'Previous photo') // beside an expanded photo
+  const nextBtn = iconBtn('button', 'next', 'Next photo')
+  prevBtn.classList.add('vadli-nav', 'vadli-nav-prev')
+  nextBtn.classList.add('vadli-nav', 'vadli-nav-next')
   const backBtn = iconBtn('button', 'back', 'Back to all photos') // in a picks / shared view
   backBtn.classList.add('vadli-back')
   backBtn.hidden = true
@@ -215,8 +225,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const head = el('div', 'vadli-head')
   head.append(headRow, subtitleEl, countEl)
   // The closing note: at the end of the contact sheet (inside the scrolling field) and, so every view can reach it, in the menu.
-  const footerEl = el('div', 'vadli-footer')
-  footerEl.hidden = true
+  const footerEl = el('div', 'vadli-footer') // the end of the contact sheet: the menu's links, then the note
+  const footerActions = el('div', 'vadli-footer-actions')
+  const footerBody = el('div', 'vadli-footer-body')
+  footerEl.append(footerActions, footerBody)
   field.append(footerEl)
   let footerH = 0
   let headerState: VadliHeader = {}
@@ -232,7 +244,19 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // Top-left stack: total count, Select-mode pill, and the retry note, one under the other so they never overlap.
   const corner = el('div', 'vadli-corner')
   corner.append(head, selectPill, hint)
-  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, bar, status)
+  // The bottom handle ("448 photos ▲"): tap it, or drag it up, to open the contact sheet.
+  const handle = el('button', 'vadli-handle')
+  handle.type = 'button'
+  handle.setAttribute('aria-label', 'Show all photos')
+  const handleLabel = el('span', 'vadli-handle-label')
+  handle.append(el('span', 'vadli-handle-grip'), handleLabel)
+  const coach = el('div', 'vadli-coach') // a one-time hint, over the handle
+  coach.hidden = true
+  coach.setAttribute('role', 'status')
+  const pullHint = el('div', 'vadli-pullhint', 'Release for the cloud') // while pulling down at the top of the sheet
+  pullHint.hidden = true
+  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, bar, status, prevBtn, nextBtn)
+  if (touchUi) root.append(handle, coach, pullHint)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -557,10 +581,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   function setFooter(f: VadliFooter | null) {
     const has = !!f && (!!f.text?.trim() || !!f.links?.length)
-    footerEl.hidden = aboutEl.hidden = !has
-    footerEl.textContent = aboutEl.textContent = ''
+    aboutEl.hidden = !has
+    footerBody.textContent = aboutEl.textContent = ''
     if (f && has) {
-      fillFooter(footerEl, f)
+      fillFooter(footerBody, f)
       aboutEl.append(label('About'))
       const body = el('div', 'vadli-menu-about-body')
       fillFooter(body, f)
@@ -568,6 +592,55 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     }
     root.classList.toggle('vadli--footed', has)
     if (grid && !editor) layoutGrid()
+  }
+
+  // ---- the end of the contact sheet: the menu's links (so the bottom of the page is not a dead end), and sharing the album
+  /** The link for the album's current view: its share page when the page provides one (so the link unfurls with a picture). */
+  function albumUrl(v: 'cloud' | 'sheet' = layout): string {
+    if (opts.shareViewLink) return opts.shareViewLink(v)
+    const base = opts.shareBase ?? location.origin + location.pathname
+    return buildShare(base, { folders: opts.folders ?? [], view: v === 'sheet' ? 'sheet' : undefined })
+  }
+  async function shareAlbum() {
+    const btn = footerActions.querySelector<HTMLElement>('[data-act="album"]')
+    await send(headerState.title || document.title || 'Photo album', albumUrl(), (m) => {
+      saySel(m)
+      if (btn) {
+        btn.textContent = m.length > 28 ? 'Link copied' : m
+        window.setTimeout(() => (btn.textContent = 'Share album'), 2200)
+      }
+    })
+  }
+  let actionsSig = ''
+  function syncFooterActions() {
+    const acts: [string, string, () => void][] = []
+    if (mode !== 'all') acts.push(['back', '‹ All photos', () => setMode('all')])
+    else if (layout === 'sheet') acts.push(['cloud', 'Cloud view', () => setLayout('cloud')])
+    if (opts.selectable) {
+      acts.push(['select', selectMode ? 'Done selecting' : 'Select photos', () => {
+        setSelectMode(!selectMode)
+        field.scrollTo({ top: 0, behavior: 'smooth' }) // the "tap photos to select" pill is up there
+      }])
+      if (selected.size && mode === 'all') acts.push(['picks', `Your picks (${selected.size})`, () => setMode('picks')])
+      if (selected.size) {
+        acts.push(['share', 'Share picks', () => void shareSelection()])
+        acts.push(['zip', 'Download .zip', () => void downloadZip()])
+      }
+    }
+    if (!musicRow.hidden) acts.push(['music', musicBtn.textContent || '♪ Play music', () => musicBtn.click()])
+    acts.push(['album', 'Share album', () => void shareAlbum()])
+    const sig = JSON.stringify(acts.map((a) => a.slice(0, 2)))
+    if (sig === actionsSig) return
+    actionsSig = sig
+    footerActions.textContent = ''
+    for (const [key, label, run] of acts) {
+      const b = el('button', 'vadli-footer-act', label)
+      b.type = 'button'
+      b.dataset.act = key
+      b.addEventListener('click', run)
+      footerActions.append(b)
+    }
+    if (grid && !editor) layoutGrid() // the footer's height may have changed
   }
 
   /** Keep the sheet / grid below the title block, and move them again when it changes height. */
@@ -598,7 +671,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const end = headH + pad + rows * (cell + gap)
     // The closing note sits under the last row (the editor's canvas has none; the menu carries it there)
     footerEl.style.transform = `translate3d(0,${end}px,0)`
-    footerH = footerEl.hidden || editor ? 0 : footerEl.offsetHeight
+    footerH = editor ? 0 : footerEl.offsetHeight
     // Room under the last row (and the note) for the docked selection bar.
     spacer.style.transform = `translate3d(0,${end + footerH + 56}px,0)`
   }
@@ -607,18 +680,45 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (view.length > tiles.length) setItem(t, nextItem())
   }
 
+  /** A tile that has left the screen comes back in from the opposite side (with the next photo). */
+  function wrap(t: Tile) {
+    if (t.x > W) (t.x = -t.w), recycle(t)
+    else if (t.x + t.w < 0) (t.x = W), recycle(t)
+    if (t.y > H) (t.y = -t.h), recycle(t)
+    else if (t.y + t.h < 0) (t.y = H), recycle(t)
+  }
+
+  // ---- dragging the cloud: it follows the finger (nearer, bigger tiles travel further, for depth) and a flick keeps gliding
+  let flingX = 0
+  let flingY = 0
+  /** How far a tile travels for a given drag: from about half to a bit over one times, by depth. */
+  const parallax = (t: Tile) => 0.45 + t.depth * 0.9
+  function panBy(dx: number, dy: number) {
+    for (const t of tiles) {
+      t.x += dx * parallax(t)
+      t.y += dy * parallax(t)
+      wrap(t)
+      place(t)
+    }
+  }
+
   function frame(now: number) {
     raf = requestAnimationFrame(frame)
     const dt = Math.min((now - last) / 1000, 0.1)
     last = now
-    if (open || !speed || grid) return
+    if (open || grid) return
+    if (flingX || flingY) {
+      panBy(flingX * dt, flingY * dt)
+      const decay = Math.exp(-3.2 * dt)
+      flingX *= decay
+      flingY *= decay
+      if (Math.hypot(flingX, flingY) < 12) flingX = flingY = 0
+    }
+    if (!speed) return
     for (const t of tiles) {
       t.x += t.vx * dt
       t.y += t.vy * dt
-      if (t.x > W) (t.x = -t.w), recycle(t)
-      else if (t.x + t.w < 0) (t.x = W), recycle(t)
-      if (t.y > H) (t.y = -t.h), recycle(t)
-      else if (t.y + t.h < 0) (t.y = H), recycle(t)
+      wrap(t)
       place(t)
     }
   }
@@ -683,24 +783,29 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       setItem(t, item)
     }
     open = t
+    dismissCoach()
     root.classList.add('vadli--open')
     t.el.classList.add('is-open')
-
-    const ar = item.width / item.height
-    const boxW = W * 0.92
-    const boxH = H * 0.76
-    const w = Math.min(boxW, boxH * ar)
-    const h = w / ar
-    t.el.style.width = `${w}px`
-    t.el.style.height = `${h}px`
-    // In the scrolling grid, centre on what's currently in view.
-    t.el.style.transform = `translate3d(${field.scrollLeft + (W - w) / 2}px,${field.scrollTop + (H - h) / 2 + 20}px,0)`
 
     title.textContent = item.name
     dlLink.href = item.download ?? `https://drive.google.com/uc?export=download&id=${item.id}`
     dlLink.hidden = !(item.download ?? item.page)
     syncPickBtn()
     bar.classList.add('is-on')
+
+    // Fill the screen: the photo as big as it can be without being cropped, on a black backdrop, below the bar with its buttons
+    // (edge to edge on a phone, a hair of margin on a big screen).
+    const ar = item.width / item.height
+    const top = Math.max(56, Math.ceil(bar.getBoundingClientRect().bottom) + 6)
+    const availH = Math.max(120, H - top - 10)
+    const availW = W <= 640 ? W : W * 0.96
+    const w = Math.min(availW, availH * ar)
+    const h = w / ar
+    t.el.style.width = `${w}px`
+    t.el.style.height = `${h}px`
+    // In the scrolling grid, centre on what's currently in view.
+    t.el.style.transform = `translate3d(${field.scrollLeft + (W - w) / 2}px,${field.scrollTop + top + (availH - h) / 2}px,0)`
+    syncNav()
 
     const big = new Image()
     big.onload = () => {
@@ -737,6 +842,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const t = open
     if (!t) return
     open = null
+    syncNav()
     t.el.querySelectorAll('.vadli-video').forEach((v) => {
       if (v instanceof HTMLVideoElement) v.pause()
       v.remove()
@@ -751,6 +857,20 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (sync) setHash(null)
     opts.onCollapse?.()
   }
+
+  /** Previous / next photo while one is open, in the order of the view that is showing. */
+  function step(dir: 1 | -1) {
+    if (!open || view.length < 2) return
+    const i = view.findIndex((x) => x.id === open!.item.id)
+    const next = view[(i + dir + view.length) % view.length]
+    if (next) void expand(next.id)
+  }
+  function syncNav() {
+    const on = !!open && view.length > 1
+    prevBtn.hidden = nextBtn.hidden = !on
+  }
+  prevBtn.addEventListener('click', () => step(-1))
+  nextBtn.addEventListener('click', () => step(1))
 
   // ---- selection
 
@@ -799,11 +919,12 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   /** "449 photos" (or videos / items), or "8 of 449 photos" in a picks / shared view. */
   function syncCount() {
     const total = items.length
-    countEl.hidden = !opts.showCount || !total
-    if (countEl.hidden) return
     const videos = items.filter((i) => i.kind === 'video').length
     const noun = videos === 0 ? (total === 1 ? 'photo' : 'photos') : videos === total ? (total === 1 ? 'video' : 'videos') : total === 1 ? 'item' : 'items'
     const n = total.toLocaleString()
+    handleLabel.textContent = total ? `${n} ${noun}` : 'Photos'
+    countEl.hidden = !opts.showCount || !total
+    if (countEl.hidden) return
     const shown = editor ? editor.shown : view.length
     countEl.textContent = mode === 'all' && shown === total ? `${n} ${noun}` : `${shown.toLocaleString()} of ${n} ${noun}`
   }
@@ -829,6 +950,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   function setMenu(on: boolean) {
     if (on && open) return // the expanded photo has its own bar
     menuOpen = on
+    root.classList.toggle('vadli--menuopen', on)
     menu.classList.toggle('is-open', on)
     scrim.classList.toggle('is-open', on)
     menuBtn.classList.toggle('is-on', on)
@@ -848,6 +970,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     tbBadge.textContent = String(selected.size)
     tbBadge.hidden = !selected.size
     tbMusic.hidden = musicRow.hidden
+    syncFooterActions()
   }
 
   function setSelectMode(on: boolean) {
@@ -877,6 +1000,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     menuBtn.classList.toggle('is-playing', st.playing)
     const word = opts.soundtrackLabel ?? 'music'
     tbMusic.classList.toggle('is-on', st.playing)
+    window.setTimeout(syncFooterActions, 0) // after the music button's own label has changed
     setIcon(tbMusic, 'music', st.failed ? 'Couldn’t play: tap to retry' : st.playing ? `Pause ${opts.soundtrackLabel ?? 'music'}` : `Play ${opts.soundtrackLabel ?? 'music'}`)
     musicBtn.textContent = st.failed ? '♪ Couldn’t play: tap to retry' : st.playing ? `♪ Pause ${word}` : `♪ Play ${word}`
     musicNow.textContent = st.track ? `${st.track.title} — ${st.track.artist}` : ''
@@ -1123,7 +1247,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     setupGrid()
     field.scrollTop = 0
     view = computeView()
-    queue = shuffle([...view])
+    queue = grid ? [...view].reverse() : shuffle([...view]) // the cloud is shuffled; a grid keeps the album's order (next / previous follow it)
     populate()
     syncSelBar()
   }
@@ -1255,6 +1379,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   const onKey = (e: KeyboardEvent) => {
+    if (open && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) {
+      e.preventDefault()
+      step(e.key === 'ArrowRight' ? 1 : -1)
+      return
+    }
     if (e.key !== 'Escape') return
     if (menuOpen) setMenu(false)
     else if (open) collapse()
@@ -1296,6 +1425,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   menuBtn.addEventListener('click', () => setMenu(!menuOpen))
   scrim.addEventListener('click', () => setMenu(false))
   selectModeBtn.addEventListener('click', () => setSelectMode(!selectMode))
+  shareViewBtn.addEventListener('click', () => {
+    void shareAlbum()
+    setMenu(false)
+  })
   tbView.addEventListener('click', () => setLayout(layout === 'cloud' ? 'sheet' : 'cloud'))
   tbSelect.addEventListener('click', () => setSelectMode(!selectMode))
   tbPicks.addEventListener('click', () => setMode(mode === 'all' ? 'picks' : 'all'))
@@ -1354,6 +1487,172 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   field.addEventListener('click', (e) => {
     if (open && e.target === field) collapse()
   })
+
+  // ---- touch explore: drag to pan the cloud, a handle to open the sheet, pull down to come back, and a one-time hint
+  let pan: { id: number; x: number; y: number; moved: boolean; samples: { t: number; x: number; y: number }[] } | null = null
+  /** Until this time (ms, performance.now) clicks are swallowed: the click that ends a drag, or lands where a handle just vanished. */
+  let clickGuardUntil = 0
+  // Swipe left / right on an open photo for the next / previous one.
+  let swipe: { id: number; x: number; y: number } | null = null
+  field.addEventListener('pointerdown', (e) => {
+    if (open && e.isPrimary && e.pointerType !== 'mouse' && !(e.target as Element).closest('video, iframe, button, a')) swipe = { id: e.pointerId, x: e.clientX, y: e.clientY }
+  })
+  field.addEventListener('pointerup', (e) => {
+    const sw = swipe
+    swipe = null
+    if (!sw || sw.id !== e.pointerId || !open) return
+    const dx = e.clientX - sw.x
+    const dy = e.clientY - sw.y
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      clickGuardUntil = performance.now() + 120 // the swipe's own click must not close the photo
+      step(dx < 0 ? 1 : -1)
+    }
+  })
+  field.addEventListener('pointercancel', () => (swipe = null))
+  field.addEventListener('pointerdown', (e) => {
+    if (grid || open || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return
+    pan = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, samples: [{ t: e.timeStamp, x: e.clientX, y: e.clientY }] }
+    flingX = flingY = 0 // a touch stops a glide
+    dismissCoach()
+  })
+  field.addEventListener('pointermove', (e) => {
+    if (!pan || e.pointerId !== pan.id) return
+    if (!pan.moved) {
+      if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) < 8) return // still a tap
+      pan.moved = true
+      field.setPointerCapture(e.pointerId)
+      root.classList.add('vadli--panning')
+    }
+    panBy(e.clientX - pan.x, e.clientY - pan.y)
+    pan.x = e.clientX
+    pan.y = e.clientY
+    pan.samples.push({ t: e.timeStamp, x: e.clientX, y: e.clientY })
+    if (pan.samples.length > 6) pan.samples.shift()
+  })
+  const endPan = (e: PointerEvent) => {
+    if (!pan || e.pointerId !== pan.id) return
+    const p = pan
+    pan = null
+    root.classList.remove('vadli--panning')
+    if (!p.moved) return
+    clickGuardUntil = performance.now() + 80
+    // A flick glides on, at the speed the finger had over the last moments (nothing if motion is reduced, or the finger had stopped).
+    const a = p.samples[0]
+    const b = p.samples[p.samples.length - 1]
+    const dt = (b.t - a.t) / 1000
+    if (!reduced && dt > 0 && e.timeStamp - b.t < 90 && e.type === 'pointerup') {
+      const cap = (v: number) => Math.max(-2400, Math.min(2400, v))
+      flingX = cap((b.x - a.x) / dt)
+      flingY = cap((b.y - a.y) / dt)
+    }
+  }
+  field.addEventListener('pointerup', endPan)
+  field.addEventListener('pointercancel', endPan)
+  // the click that follows a drag must not open the tile the finger happened to start on (nor one under a vanished handle)
+  root.addEventListener(
+    'click',
+    (e) => {
+      if (performance.now() < clickGuardUntil) {
+        e.stopPropagation()
+        e.preventDefault()
+      }
+    },
+    true,
+  )
+
+  // The hint: shown once per browser (the key remembers it), gone at the first touch or after a few seconds.
+  let coachTimer = 0
+  function showCoach(text: string, key: string, ms = 7000, where: 'bottom' | 'top' = 'bottom') {
+    if (!touchUi || destroyed) return
+    try {
+      if (localStorage.getItem(key)) return
+    } catch {
+      /* storage blocked: the hint just shows each visit */
+    }
+    coach.textContent = text
+    coach.dataset.key = key
+    coach.classList.toggle('vadli-coach--top', where === 'top') // the pull-down hint belongs where the pulling happens
+    coach.hidden = false
+    clearTimeout(coachTimer)
+    coachTimer = window.setTimeout(dismissCoach, ms)
+  }
+  function dismissCoach() {
+    if (coach.hidden) return
+    coach.hidden = true
+    clearTimeout(coachTimer)
+    try {
+      localStorage.setItem(coach.dataset.key ?? 'vadli:coach', '1')
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function openSheetFromHandle() {
+    if (layout === 'sheet') return
+    clickGuardUntil = performance.now() + 450 // the finger's own click must not land on a photo that appears under the handle
+    dismissCoach()
+    root.classList.add('vadli--rise') // the sheet slides up
+    window.setTimeout(() => root.classList.remove('vadli--rise'), 450)
+    setLayout('sheet')
+    window.setTimeout(() => showCoach('Pull down at the top to come back to the cloud', 'vadli:coach-pull', 6000, 'top'), 600)
+  }
+  let hdrag: { id: number; y: number } | null = null
+  handle.addEventListener('pointerdown', (e) => {
+    hdrag = { id: e.pointerId, y: e.clientY }
+    handle.setPointerCapture(e.pointerId)
+    dismissCoach()
+  })
+  handle.addEventListener('pointermove', (e) => {
+    if (!hdrag || e.pointerId !== hdrag.id) return
+    const dy = Math.min(0, e.clientY - hdrag.y)
+    handle.style.transform = dy < -4 ? `translate(-50%, ${Math.max(dy, -120)}px)` : '' // it follows the finger up
+  })
+  const endHandle = (e: PointerEvent) => {
+    if (!hdrag || e.pointerId !== hdrag.id) return
+    const dy = e.clientY - hdrag.y
+    hdrag = null
+    handle.style.transform = ''
+    if (e.type === 'pointerup' && dy < -36) openSheetFromHandle() // dragged up; a tap opens it through `click` below
+  }
+  handle.addEventListener('pointerup', endHandle)
+  handle.addEventListener('pointercancel', endHandle)
+  handle.addEventListener('click', () => openSheetFromHandle()) // a tap, or the keyboard (Enter / Space)
+
+  // Pull down at the very top of the contact sheet to go back to the cloud.
+  const PULL = 90
+  let pull: { y: number; dy: number } | null = null
+  const pullable = () => touchUi && layout === 'sheet' && mode === 'all' && !open && !editor && !selectMode
+  field.addEventListener(
+    'touchstart',
+    (e) => {
+      pull = pullable() && field.scrollTop <= 0 && e.touches.length === 1 ? { y: e.touches[0].clientY, dy: 0 } : null
+    },
+    { passive: true },
+  )
+  field.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!pull) return
+      if (field.scrollTop > 0 || e.touches.length !== 1) {
+        pull = null
+        pullHint.hidden = true
+        return
+      }
+      pull.dy = e.touches[0].clientY - pull.y
+      pullHint.hidden = pull.dy < 24
+      pullHint.classList.toggle('is-ready', pull.dy >= PULL)
+    },
+    { passive: true },
+  )
+  const endPull = () => {
+    const ready = pull && pull.dy >= PULL && field.scrollTop <= 0 && pullable()
+    pull = null
+    pullHint.hidden = true
+    pullHint.classList.remove('is-ready')
+    if (ready) setLayout('cloud')
+  }
+  field.addEventListener('touchend', endPull)
+  field.addEventListener('touchcancel', endPull)
   addEventListener('keydown', onKey)
   addEventListener('popstate', onPop)
   ro.observe(root)
@@ -1394,12 +1693,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       applyHeader() // a shared link opens in the "Shared selection" view
       setupGrid()
       view = computeView()
-      queue = shuffle([...view])
+      queue = grid ? [...view].reverse() : shuffle([...view])
       status.hidden = true
       populate()
       syncSelBar()
       opts.onReady?.(items)
       raf = requestAnimationFrame((n) => ((last = n), frame(n)))
+      if (layout === 'cloud') window.setTimeout(() => layout === 'cloud' && !open && showCoach('Drag to explore · swipe up for all photos', 'vadli:coach'), 1200)
       if (opts.syncUrl && parseShare(location).file) applyHash()
     } catch (e) {
       fail(e)
@@ -1429,6 +1729,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     },
     setView: (v) => setLayout(v),
     setTitle,
+    shareViewUrl: (v) => albumUrl(v ?? layout),
     setHeader,
     setFooter,
     get view() {
@@ -1468,6 +1769,12 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       io?.disconnect()
       clearTimeout(selTimer)
       status.remove()
+      handle.remove()
+      coach.remove()
+      pullHint.remove()
+      prevBtn.remove()
+      nextBtn.remove()
+      clearTimeout(coachTimer)
     },
   }
 }

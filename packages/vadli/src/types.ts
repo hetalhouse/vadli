@@ -105,12 +105,25 @@ export interface VadliOptions {
   header?: VadliHeader
   /** A closing note shown at the end of the contact sheet, and in the ☰ menu (so it is reachable from every view). Default none. */
   footer?: VadliFooter
+  /**
+   * On touch screens, help a first-time visitor find their way: dragging the drifting cloud pans it (and a flick keeps gliding),
+   * a "448 photos ▲" handle at the bottom opens the contact sheet when tapped or dragged up, pulling down at the top of the
+   * sheet returns to the cloud, and a one-time hint says so. Default true; it does nothing on mouse-and-keyboard screens
+   * (where the header icons do the same job). `false` turns the handle, the hint and the pull-down off.
+   */
+  handle?: boolean
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
   showCount?: boolean
   /** Let visitors tick photos and view/share/download just their picks. Default true. */
   selectable?: boolean
   /** Zip downloads use full-resolution originals instead of the 1600px rendition. Default false. */
   zipOriginals?: boolean
+  /**
+   * Build the link "Share this view" copies for the album's cloud or contact sheet. Default: the page's own address with the view
+   * in the `#`, which works but shows no preview; give it a link to a share page (see `buildViewSharePage` and `renderAlbumSharePage`)
+   * so the link unfurls with a picture.
+   */
+  shareViewLink?: (view: 'cloud' | 'sheet') => string
   /**
    * Build the link the Share button copies for a photo. Default: `<page>#m=<id>`, which opens the photo
    * but can't show a preview image when pasted into a chat. Supply a URL of a generated share page
@@ -148,6 +161,8 @@ export interface Vadli {
   collapse(): void
   /** Share link that reopens this item directly. */
   shareUrl(id: string): string
+  /** The link "Share this view" would copy, for the cloud or the contact sheet (default: the one showing). */
+  shareViewUrl(view?: 'cloud' | 'sheet'): string
   /** Ids of the visitor's picks. */
   selection(): string[]
   select(id: string): void

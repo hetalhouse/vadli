@@ -60,6 +60,8 @@ jobs:
         env:
           VITE_DRIVE_API_KEY: ${{ vars.VITE_DRIVE_API_KEY }}
           VITE_DRIVE_FOLDERS: ${{ vars.VITE_DRIVE_FOLDERS }}
+          VITE_TITLE: ${{ vars.VITE_TITLE }} # the preview's title, for the contact sheet's page and the site's own
+          VITE_BACKGROUND: ${{ vars.VITE_BACKGROUND }} # the preview's picture
           ALBUM_JSON: ${{ vars.ALBUM_URL != '' && 'demo/public/album.json' || '' }}
       # The soundtrack: turn the Apple Music playlist into a list of 30-second previews the menu can play. Not fatal:
       # without it the menu just has no "Play music".
