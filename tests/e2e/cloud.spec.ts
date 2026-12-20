@@ -3246,3 +3246,61 @@ test('anything that changes the end of the sheet while a photo is open leaves th
   const after = await openRect(page)
   expect([after.l, after.t, after.w, after.h].map(Math.round)).toEqual([before.l, before.t, before.w, before.h].map(Math.round))
 })
+
+// ---- an expanded photo is SEEN, not just present: it must be above the black backdrop whatever state it is in (picked, ...)
+
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+const { PNG } = createRequire(import.meta.url)(join(dirname(createRequire(import.meta.url).resolve('playwright-core/package.json')), 'lib/utilsBundle.js')) as {
+  PNG: { sync: { read(b: Buffer): { data: Uint8Array } } }
+}
+/** Mean brightness (0-255) of the middle of the open photo, from a real screenshot (the backdrop ignores clicks, so elementFromPoint cannot see it). */
+async function openPhotoBrightness(page: P) {
+  const box = await page.evaluate(() => {
+    const r = document.querySelector('.vadli-tile.is-open')!.getBoundingClientRect()
+    return { x: r.left + r.width * 0.3, y: r.top + r.height * 0.3, width: r.width * 0.4, height: r.height * 0.4 }
+  })
+  const png = PNG.sync.read(await page.screenshot({ clip: box }))
+  let sum = 0
+  for (let i = 0; i < png.data.length; i += 4) sum += (png.data[i] + png.data[i + 1] + png.data[i + 2]) / 3
+  return sum / (png.data.length / 4)
+}
+const openZ = (page: P) => page.evaluate(() => ({ tile: Number(getComputedStyle(document.querySelector('.vadli-tile.is-open')!).zIndex), backdrop: Number(getComputedStyle(document.querySelector('.vadli')!, '::after').zIndex) }))
+
+for (const [where, setup] of [
+  ['the drifting cloud', async (page: P) => { await page.goto('/?speed=0&editor=0'); await page.locator(tile).first().waitFor() }],
+  ['the contact sheet', async (page: P) => { await page.goto('/?speed=0&editor=0'); await page.locator(tile).first().waitFor(); await pick(page, 'Contact sheet') }],
+] as const) {
+  test(`an expanded photo stays bright and above the backdrop when it is picked and unpicked (${where})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await setup(page)
+    const id = (await page.locator(tile).nth(3).getAttribute('data-id'))! // one that is on screen (the cloud draws 48 of the 60)
+    await expandTile(page, id)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await page.waitForTimeout(500)
+    const plain = await openPhotoBrightness(page)
+    expect(plain).toBeGreaterThan(40) // a coloured sample photo: clearly not black
+    const tick = page.locator('.vadli-bar button[aria-label="Select"], .vadli-bar button[aria-label="Selected"]').first()
+    for (const picked of [true, false, true]) {
+      await tick.click()
+      await page.waitForTimeout(450)
+      expect(await page.evaluate((id) => (window as unknown as { vadli: { selection(): string[] } }).vadli.selection().includes(id), id)).toBe(picked)
+      const z = await openZ(page)
+      expect(z.tile).toBeGreaterThan(z.backdrop) // above the backdrop...
+      expect(await openPhotoBrightness(page)).toBeGreaterThan(plain * 0.7) // ...so it is not dimmed to nothing
+    }
+  })
+}
+
+test('a photo that was picked before it was opened is not dimmed either', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await page.evaluate(() => (window as unknown as { vadli: { select(id: string): void } }).vadli.select('sample000011'))
+  await expandTile(page, 'sample000011')
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+  await page.waitForTimeout(500)
+  expect(await openPhotoBrightness(page)).toBeGreaterThan(40)
+  const z = await openZ(page)
+  expect(z.tile).toBeGreaterThan(z.backdrop)
+})
