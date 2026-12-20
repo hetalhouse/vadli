@@ -3192,3 +3192,57 @@ test('Share album copies a link to the current view, with a preview page when th
   await page.getByRole('button', { name: 'Share this view' }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/s\/sheet\/$/)
 })
+
+// ---- things that change while a photo is open must not touch the open photo (picking it with the ✓ used to shrink it into its cell)
+
+test.describe('selecting an expanded photo in the contact sheet', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  test('the photo stays open, at the same size, and visible, however many times it is picked and unpicked', async ({ page }) => {
+    await page.goto('/?speed=0&editor=0')
+    await page.locator(tile).first().waitFor()
+    await pick(page, 'Contact sheet')
+    await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = 500))
+    await page.waitForTimeout(200)
+    const spot = await page.evaluate(() => {
+      for (const t of document.querySelectorAll<HTMLElement>('.vadli-tile')) {
+        const r = t.getBoundingClientRect()
+        const x = r.left + r.width / 2
+        const y = r.top + r.height / 2
+        const hit = document.elementFromPoint(x, y)
+        if (y > 220 && y < 450 && hit && t.contains(hit)) return { x, y }
+      }
+      return null
+    })
+    await page.touchscreen.tap(spot!.x, spot!.y)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await page.waitForTimeout(500)
+    const before = await openRect(page)
+    const centreIsPhoto = () => page.evaluate(() => { const o = document.querySelector('.vadli-tile.is-open')!; const r = o.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && o.contains(h) })
+    for (const picks of [1, 0, 1]) {
+      await page.locator('.vadli-bar button[aria-label="Select"], .vadli-bar button[aria-label="Selected"]').first().tap()
+      await page.waitForTimeout(450)
+      const after = await openRect(page)
+      expect([after.l, after.t, after.w, after.h].map(Math.round)).toEqual([before.l, before.t, before.w, before.h].map(Math.round)) // not moved, not shrunk
+      expect(await centreIsPhoto()).toBe(true)
+      expect(await page.evaluate(() => (window as unknown as { vadli: { selection(): string[] } }).vadli.selection().length)).toBe(picks)
+    }
+    await page.keyboard.press('Escape') // and closing still puts it back in its cell
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  })
+})
+
+test('anything that changes the end of the sheet while a photo is open leaves the photo alone (desktop)', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await pick(page, 'Contact sheet')
+  await page.locator(tile).nth(7).click()
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+  await page.waitForTimeout(500)
+  const before = await openRect(page)
+  await callApi(page, 'setFooter', FOOTER) // the note under the sheet changes height
+  await page.evaluate(() => { const v = (window as unknown as { vadli: { select(id: string): void } }).vadli; ['sample000001', 'sample000002', 'sample000003'].forEach((id) => v.select(id)) }) // and the buttons there
+  await page.waitForTimeout(450)
+  const after = await openRect(page)
+  expect([after.l, after.t, after.w, after.h].map(Math.round)).toEqual([before.l, before.t, before.w, before.h].map(Math.round))
+})

@@ -664,6 +664,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     tiles.forEach((t, i) => {
       t.x = pad + (i % cols) * (cell + gap)
       t.y = headH + pad + Math.floor(i / cols) * (cell + gap)
+      // The photo that is open is not in its cell: leave it be (collapse() puts it back at the new t.x / t.y). Laying it out
+      // here shrank it into its cell under the black backdrop the moment anything changed, e.g. picking it with the ✓.
+      if (t === open) return
       dims(t)
       place(t)
     })

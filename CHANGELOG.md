@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- **Fix:** picking an expanded photo with its ✓ (or anything else that changes the end of the contact sheet) shrank the open photo into its grid cell under the black backdrop: black screen, photo gone. The grid layout now leaves the open photo alone
 - **A phone's first minute** (from a first-time visitor who dragged and found nothing): dragging the drifting cloud pans it with depth and a glide; a "448 photos ▲" handle at the bottom (tap, or drag up) opens the contact sheet, pulling down at its top returns; a one-time hint says so (touch screens only; `handle: false` turns it off)
 - **The expanded photo fills the screen:** an opaque backdrop, the photo as large as it can be uncropped (edge to edge on a phone), swipe left / right, ‹ › buttons and the arrow keys for the previous / next photo
 - **The end of the contact sheet carries the menu's links** (Cloud view, Select photos, Your picks, Share picks, Download .zip, Play music, Share album), then the footer note
