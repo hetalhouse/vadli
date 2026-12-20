@@ -339,6 +339,9 @@
 .vadli--open::after { content: ''; position: absolute; inset: 0; z-index: 900; background: rgb(0 0 0 / 0.95); pointer-events: none; animation: vadli-fade 0.22s ease both; }
 @keyframes vadli-fade { from { opacity: 0; } to { opacity: 1; } }
 .vadli--open .vadli-tile:not(.is-open) { opacity: 0 !important; }
+/* The open photo is always above the backdrop, whatever else it is: a picked photo's own z-index (500) would otherwise win over
+   .is-open's 1000 (same specificity, later in the file) and put it under the black backdrop, dimmed to nothing. */
+.vadli--open .vadli-tile.is-open { z-index: 1000 !important; opacity: 1 !important; }
 .vadli:not(.vadli--grid).vadli--open .vadli-field, .vadli--open .vadli-field { touch-action: pinch-zoom; }
 .vadli-nav { position: absolute; z-index: 1110; top: 50%; transform: translateY(-50%); display: none !important; background: rgb(0 0 0 / 0.5); border-radius: 50%; width: 46px; height: 46px; }
 .vadli-nav-prev { left: max(8px, env(safe-area-inset-left)); }
