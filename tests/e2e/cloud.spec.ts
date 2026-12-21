@@ -12,7 +12,7 @@ test.beforeEach(({ page }) => {
   page.goto = ((url: string, options?: Parameters<typeof go>[1]) => {
     if (url.split(/[?#]/)[0] === '/') {
       // the tests that are not about them opt out of the touch explore helpers (`handle=0`) and use the editor on the full sheet
-      const add = [/[?&]editor=/.test(url) ? '' : 'editor=all', /[?&]handle=/.test(url) ? '' : 'handle=0'].filter(Boolean).join('&')
+      const add = [/[?&]editor=/.test(url) ? '' : 'editor=all', /[?&]handle=/.test(url) ? '' : 'handle=0', /[?&]tabs=/.test(url) ? '' : 'tabs=0'].filter(Boolean).join('&')
       const [base, hash] = url.split('#')
       if (add) url = `${base}${base.includes('?') ? '&' : '?'}${add}${hash === undefined ? '' : `#${hash}`}`
     }
@@ -1126,8 +1126,7 @@ test('a finger tap works in Select mode on a phone', async ({ browser }) => {
   const page = await ctx.newPage()
   await page.goto('/?speed=0')
   await page.locator(tile).first().waitFor()
-  await menuBtn(page).tap()
-  await page.locator('.vadli-menu').getByRole('button', { name: 'Select photos', exact: true }).tap()
+  await page.getByRole('button', { name: 'Select photos', exact: true }).tap() // the Select tab of the bottom bar (the menu does not repeat it)
   const spot = (await freeTilePoint(page))!
   await page.touchscreen.tap(spot.x, spot.y)
   await expect(page.locator(`[data-id="${spot.id}"]`)).toHaveClass(/is-selected/)
@@ -3303,4 +3302,149 @@ test('a photo that was picked before it was opened is not dimmed either', async 
   expect(await openPhotoBrightness(page)).toBeGreaterThan(40)
   const z = await openZ(page)
   expect(z.tile).toBeGreaterThan(z.backdrop)
+})
+
+// ---- the bottom bar (touch screens): the quick actions where a thumb reaches, each with a word under its icon
+
+const rect = async (page: P, sel: string) => (await page.locator(sel).first().boundingBox())!
+
+test.describe('the bottom bar (a phone)', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  const open = async (page: P, q = '') => {
+    await page.goto(`/?speed=0&editor=0&handle=1&tabs=1${q}`)
+    await page.locator(tile).first().waitFor()
+    await page.waitForTimeout(250)
+  }
+  const bar = '.vadli-toolbar'
+  const labels = (page: P) => page.locator(`${bar} .vadli-tb-label:visible`).allTextContents()
+
+  test('the quick actions are a full-width bar along the bottom, with a word under each icon and thumb-sized targets', async ({ page }) => {
+    await open(page)
+    const b = await rect(page, bar)
+    expect(Math.round(b.x)).toBe(0)
+    expect(Math.round(b.width)).toBe(390)
+    expect(Math.round(b.y + b.height)).toBe(664) // flush with the bottom edge
+    expect(await labels(page)).toEqual(['Sheet', 'Select', 'More']) // no picks yet, no music: those two are not there, the rest share the width
+    for (const t of await page.locator(`${bar} > .vadli-btn:visible`).all()) {
+      const r = (await t.boundingBox())!
+      expect(r.width).toBeGreaterThanOrEqual(44)
+      expect(r.height).toBeGreaterThanOrEqual(44)
+    }
+    // the icons are not up in the corner any more, so the heading has the whole width
+    await expect(page.locator('.vadli-menu-btn')).toBeVisible()
+    expect((await rect(page, '.vadli-menu-btn')).y).toBeGreaterThan(600)
+  })
+
+  test('the Sheet / Cloud tab switches the view and says where the next tap goes', async ({ page }) => {
+    await open(page)
+    await page.locator('.vadli-tb-view').tap()
+    await expect.poll(() => view(page)).toBe('sheet')
+    expect(await labels(page)).toContain('Cloud')
+    await expect(page.locator('.vadli-coach')).toBeHidden() // using the bar answers the first-visit hint
+    await page.locator('.vadli-tb-view').tap()
+    await expect.poll(() => view(page)).toBe('cloud')
+    expect(await labels(page)).toContain('Sheet')
+  })
+
+  test('Select turns on picking ("Done" to stop); a Picks tab with a count appears once something is picked, and opens just the picks', async ({ page }) => {
+    await open(page)
+    await page.locator('.vadli-tb-view').tap()
+    await expect.poll(() => view(page)).toBe('sheet')
+    await page.locator('.vadli-tb-select').tap()
+    expect(await labels(page)).toContain('Done')
+    expect(await page.locator('.vadli-tb-select circle').evaluate((c) => getComputedStyle(c).fill)).toBe('none') // the tick stays visible (a filled circle would swallow it)
+    for (const id of ['sample000004', 'sample000005']) await page.locator(`.vadli-tile[data-id="${id}"]`).tap() // (the first row is under the Select pill)
+    await expect(page.locator('.vadli-tb-picks')).toBeVisible()
+    await expect(page.locator('.vadli-tb-badge')).toHaveText('2')
+    expect(await labels(page)).toEqual(['Cloud', 'Done', 'Picks', 'More'])
+    await page.locator('.vadli-tb-picks').tap()
+    await expect(page.locator('.vadli-tile:visible')).toHaveCount(2)
+    expect(await labels(page)).toContain('All') // the way back
+    await page.locator('.vadli-tb-select').tap()
+    expect(await labels(page)).toContain('Select')
+  })
+
+  test('nothing docked at the bottom is hidden under the bar: the handle, the hint, the end of the sheet', async ({ page }) => {
+    await open(page)
+    const barTop = (await rect(page, bar)).y
+    const handle = await rect(page, '.vadli-handle')
+    expect(handle.y + handle.height).toBeLessThanOrEqual(barTop - 4)
+    await page.locator('.vadli-handle').tap() // into the sheet (this is the other way in)
+    await expect.poll(() => view(page)).toBe('sheet')
+    await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
+    await page.waitForTimeout(600)
+    const last = page.locator('.vadli-footer-act').last()
+    await expect(last).toBeVisible()
+    const l = (await last.boundingBox())!
+    expect(l.y + l.height).toBeLessThanOrEqual(barTop + 0.5) // the last button of the sheet can be reached
+    await last.tap().catch(() => {}) // and it takes the tap, rather than the bar
+    await expect(page.locator(bar)).toBeVisible()
+  })
+
+  test('More opens the menu as a sheet just above the bar (not from the top corner) and a second tap closes it', async ({ page }) => {
+    await open(page)
+    const barTop = (await rect(page, bar)).y
+    await page.locator('.vadli-menu-btn').tap()
+    await page.waitForTimeout(350) // it slides up
+    const m = await rect(page, '.vadli-menu')
+    expect(m.y + m.height).toBeLessThanOrEqual(barTop) // sits on the bar
+    expect(m.y).toBeGreaterThan(0)
+    expect(m.x).toBeGreaterThanOrEqual(0)
+    expect(m.x + m.width).toBeLessThanOrEqual(390)
+    await expect(page.locator('.vadli-menu .vadli-dup-select')).toBeHidden() // what the bar does is not repeated
+    await expect(page.locator('.vadli-menu-btn')).toHaveAttribute('aria-expanded', 'true')
+    await page.locator('.vadli-menu-btn').tap()
+    await expect(page.locator('.vadli-menu')).toBeHidden()
+  })
+
+  test('an expanded photo has the screen to itself: the bar steps aside and comes back when it closes', async ({ page }) => {
+    await open(page)
+    await page.locator('.vadli-tb-view').tap()
+    await expect.poll(() => view(page)).toBe('sheet')
+    await page.locator(`${tile}[data-id="sample000003"]`).tap()
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await expect(page.locator(bar)).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+    await expect(page.locator(bar)).toBeVisible()
+  })
+
+  test('the heading keeps the whole width, and the picks editor\'s buttons sit above the bar', async ({ page }) => {
+    await page.goto('/?speed=0&handle=1&tabs=1&editor=all')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-tb-view').tap()
+    await expect.poll(() => view(page)).toBe('sheet')
+    await page.waitForTimeout(600)
+    const barTop = (await rect(page, bar)).y
+    const eb = await rect(page, '.vadli-editbar')
+    expect(eb.y + eb.height).toBeLessThanOrEqual(barTop + 0.5)
+    const room = await page.locator('.vadli-corner').evaluate((e) => { // how wide it may grow (a long title)
+      const el = e as HTMLElement
+      el.style.width = '9999px'
+      const w = el.getBoundingClientRect().width
+      el.style.width = ''
+      return w
+    })
+    expect(room).toBeGreaterThan(360) // not squeezed to leave room for icons that are not there
+  })
+
+  test('tabs: false keeps the icons at the top right; and a mouse-and-keyboard screen never gets the bar', async ({ page, browser }) => {
+    await page.goto('/?speed=0&editor=0&handle=1&tabs=0')
+    await page.locator(tile).first().waitFor()
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--tabs/)
+    expect((await rect(page, bar)).y).toBeLessThan(40)
+    const desk = await browser.newContext({ viewport: { width: 1100, height: 700 } })
+    const dp = await desk.newPage()
+    // (headless Chromium reports no hover; a real mouse-and-keyboard screen does)
+    await dp.addInitScript(() => {
+      const real = window.matchMedia.bind(window)
+      window.matchMedia = (q: string) => (/hover:\s*none/.test(q) ? ({ ...real('(min-width: 0px)'), matches: false, media: q } as MediaQueryList) : real(q))
+    })
+    await dp.goto('/?speed=0&editor=0&tabs=1')
+    await dp.locator(tile).first().waitFor()
+    await expect(dp.locator('.vadli')).not.toHaveClass(/vadli--tabs/)
+    expect((await rect(dp, bar)).y).toBeLessThan(40)
+    await expect(dp.locator(`${bar} .vadli-tb-label`).first()).toBeHidden()
+    await desk.close()
+  })
 })

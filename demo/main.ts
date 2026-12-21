@@ -78,6 +78,8 @@ const instance = createVadli(document.getElementById('app')!, {
   ...(speedParam !== null && speedParam !== '' && !Number.isNaN(Number(speedParam)) ? { speed: Number(speedParam) } : {}),
   // `?handle=0` turns the touch explore helpers off (most of the e2e tests use it; the ones for the helpers don't)
   ...(new URLSearchParams(location.search).get('handle') === '0' ? { handle: false } : {}),
+  // `?tabs=0` keeps the quick actions at the top right on a phone (most of the e2e tests use it; the ones for the bottom bar don't)
+  ...(new URLSearchParams(location.search).get('tabs') === '0' ? { tabs: false } : {}),
   ...(feedParam ? { feed: feedParam } : albumItems ? { items: albumItems } : key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),
 })
 ;(window as unknown as { vadli: unknown }).vadli = instance
