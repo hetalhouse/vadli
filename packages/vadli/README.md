@@ -30,15 +30,15 @@ generated placeholder photos to run on.
 
 ## React, Next.js and Angular
 
-The control is framework-free; thin wrappers for the big frameworks live next to it in [`packages/`](..), each its own npm
+The control is framework-free; thin wrappers for the big frameworks live next to it in [`packages/`](https://github.com/hetalhouse/vadli/tree/main/packages), each its own npm
 package (peer-depending on this one), and each with a live example in the
 [fiddles gallery](https://bradyhouse.github.io/fiddles/).
 
 | Framework | Package | Use |
 |---|---|---|
-| React 18 / 19 | [`@hetalhouse/vadli-react`](../vadli-react) | `<Vadli items={…} header={…} />` or the `useVadli()` hook |
+| React 18 / 19 | [`@hetalhouse/vadli-react`](https://www.npmjs.com/package/@hetalhouse/vadli-react) | `<Vadli items={…} header={…} />` or the `useVadli()` hook |
 | Next.js (App Router) | the React package | a client component: it renders an empty box on the server and starts in the browser |
-| Angular 19+ | [`@hetalhouse/vadli-angular`](../vadli-angular) | `<vadli [options]="…" (expand)="…" />` (standalone component, signal inputs, runs outside the zone) |
+| Angular 19+ | [`@hetalhouse/vadli-angular`](https://www.npmjs.com/package/@hetalhouse/vadli-angular) | `<vadli [options]="…" (expand)="…" />` (standalone component, signal inputs, runs outside the zone) |
 
 ```tsx
 import { sampleItems } from '@hetalhouse/vadli'
@@ -246,7 +246,7 @@ createVadli(el, {
 })
 ```
 
-The demo keeps its own wording in [`demo/site.ts`](../../demo/site.ts) (the date and place lifted from the couple's WithJoy site, and
+The demo keeps its own wording in [`demo/site.ts`](https://github.com/hetalhouse/vadli/blob/main/demo/site.ts) (the date and place lifted from the couple's WithJoy site, and
 two links: the wedding website and the Google Photos album; the pre-wedding hotel block / RSVP text is left out). It applies only to the real
 album, not the generated sample tiles or a link to someone else's folders; `?subtitle=` overrides the subtitle.
 
@@ -424,7 +424,7 @@ Vadli falls back to Drive's embedded player.
 
 ## Develop
 
-This is the core package of the [Vadli monorepo](../..); everything below runs from the repo root.
+This is the core package of the [Vadli monorepo](https://github.com/hetalhouse/vadli/); everything below runs from the repo root.
 
 ```bash
 npm install              # all packages (npm workspaces)

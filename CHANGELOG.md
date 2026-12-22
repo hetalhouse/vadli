@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-22): first release
 
 - **Fix: Select read as "Done" the moment it was pressed.** The Select tab's caption flipped to "Done" next to a second "Done" in the pill, with nothing picked yet, so it looked finished. The tab now says **Selecting** (a state), the pill counts ("Tap photos to select" → "3 selected") and holds the one **Done**, and the menu / end-of-sheet button says **Stop selecting**
 - **Fix: with a mouse the footer could not be reached.** The cloud has nothing to scroll, so the contact sheet (and the footer at its end) could only be found through the menu. Scrolling down (wheel, ↓, Page Down, End, Space) in the cloud now leads on into the sheet; a fresh scroll up at its top returns; the handle shows on desktop too (▼); End / Page Down / Home scroll the sheet. `handle: false` turns it all off
