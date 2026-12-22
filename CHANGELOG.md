@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- **Fix: Select read as "Done" the moment it was pressed.** The Select tab's caption flipped to "Done" next to a second "Done" in the pill, with nothing picked yet, so it looked finished. The tab now says **Selecting** (a state), the pill counts ("Tap photos to select" → "3 selected") and holds the one **Done**, and the menu / end-of-sheet button says **Stop selecting**
 - **Fix: with a mouse the footer could not be reached.** The cloud has nothing to scroll, so the contact sheet (and the footer at its end) could only be found through the menu. Scrolling down (wheel, ↓, Page Down, End, Space) in the cloud now leads on into the sheet; a fresh scroll up at its top returns; the handle shows on desktop too (▼); End / Page Down / Home scroll the sheet. `handle: false` turns it all off
 - **A brand line:** "Made with Vadli · hetalhouse.github.io ↗" is the last thing at the end of the contact sheet and at the bottom of the ☰ menu, linking back to https://hetalhouse.github.io/. New option `brand` (default on; `{ label, href }` to change it, `false` to remove it); `resolveBrand` is exported
 - **A bottom bar on phones:** on touch screens the quick actions (Sheet / Cloud, Select, Picks, Play, More) are a labelled bar along the bottom instead of small icons at the top right. New option `tabs` (default true; `false` keeps the icons at the top)

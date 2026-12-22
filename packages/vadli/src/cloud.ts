@@ -277,7 +277,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const selectPill = el('div', 'vadli-selectpill')
   const doneBtn = el('button', 'vadli-btn', 'Done')
   doneBtn.type = 'button'
-  selectPill.append(el('span', '', 'Tap photos to select'), doneBtn)
+  const pillText = el('span', 'vadli-selectpill-text', 'Tap photos to select')
+  selectPill.append(pillText, doneBtn)
+  selectPill.setAttribute('role', 'status') // announces the count as it changes
   selectPill.hidden = true
 
   // Top-left stack: total count, Select-mode pill, and the retry note, one under the other so they never overlap.
@@ -656,7 +658,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (mode !== 'all') acts.push(['back', '‹ All photos', () => setMode('all')])
     else if (layout === 'sheet') acts.push(['cloud', 'Cloud view', () => setLayout('cloud')])
     if (opts.selectable) {
-      acts.push(['select', selectMode ? 'Done selecting' : 'Select photos', () => {
+      acts.push(['select', selectMode ? 'Stop selecting' : 'Select photos', () => {
         setSelectMode(!selectMode)
         field.scrollTo({ top: 0, behavior: 'smooth' }) // the "tap photos to select" pill is up there
       }])
@@ -981,6 +983,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     saveBtn.hidden = mode !== 'shared'
     shareSelBtn.hidden = zipBtn.hidden = clearBtn.hidden = mode === 'shared' || selected.size === 0
     viewBtn.hidden = mode === 'all' && selected.size === 0
+    pillText.textContent = selected.size ? `${selected.size} selected` : 'Tap photos to select' // the pill says how it is going, so it never reads as finished
     menuBadge.textContent = String(selected.size)
     menuBadge.hidden = selected.size === 0
     menuBtn.setAttribute('aria-label', selected.size ? `Menu, ${selected.size} selected` : 'Menu')
@@ -1004,7 +1007,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     setIcon(tbView, layout === 'cloud' ? 'grid' : 'cloud', layout === 'cloud' ? 'Contact sheet' : 'Cloud', layout === 'cloud' ? 'Sheet' : 'Cloud') // shows where a tap goes
     tbSelect.classList.toggle('is-on', selectMode)
     tbSelect.setAttribute('aria-pressed', String(selectMode))
-    setIcon(tbSelect, 'select', selectMode ? 'Done selecting' : 'Select photos', selectMode ? 'Done' : 'Select')
+    setIcon(tbSelect, 'select', selectMode ? 'Stop selecting' : 'Select photos', selectMode ? 'Selecting' : 'Select') // on = a state ("Selecting"), not a finished action: the one "Done" is in the pill
     const sub = mode !== 'all'
     tbPicks.hidden = !opts.selectable || (!selected.size && !sub)
     tbPicks.classList.toggle('is-on', sub)
@@ -1020,7 +1023,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     selectMode = on
     root.classList.toggle('vadli--selecting', on)
     selectPill.hidden = !on
-    selectModeBtn.textContent = on ? 'Done selecting' : 'Select photos'
+    selectModeBtn.textContent = on ? 'Stop selecting' : 'Select photos'
     selectModeBtn.classList.toggle('is-on', on)
     syncToolbar()
     editor?.setPickMode(on) // on the sheet: a tap toggles the photo's pick instead of selecting it for editing

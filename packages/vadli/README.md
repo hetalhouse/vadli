@@ -367,7 +367,9 @@ Everything that isn't a photo lives behind one **☰** button (top-right; 44px, 
 
 - **View:** Cloud or Contact sheet.
 - **Select photos:** turns on Select mode. Every preview shows its circle, and **a tap toggles the photo instead of
-  opening it**; a "Tap photos to select · Done" pill sits top-left until you finish (Done, Escape, or the menu item).
+  opening it**. While it is on, the button reads **Selecting** (it is a state, not a finished action) and a pill sits top-left:
+  "Tap photos to select", then "3 selected", with the one **Done** button. You can also finish with Escape, the **Select**
+  button again, or **Stop selecting** (menu / end of the sheet).
 - **Music:** Play / Pause, Next track, what's playing, and a link to the full playlist (see below).
 - **Picks:** once you have picks: View picks, Share picks, Download .zip, Clear (and Save to my picks on a shared link).
 

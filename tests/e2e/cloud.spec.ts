@@ -2744,7 +2744,7 @@ test('a wide screen shows the view, select and picks icons in the header and the
   await tbIcon(page, 'select').click()
   await expect(page.locator('.vadli-selectpill')).toBeVisible()
   await expect(tbIcon(page, 'select')).toHaveClass(/is-on/)
-  await expect(tbIcon(page, 'select')).toHaveAttribute('aria-label', 'Done selecting')
+  await expect(tbIcon(page, 'select')).toHaveAttribute('aria-label', 'Stop selecting')
   await tbIcon(page, 'select').click()
   await expect(page.locator('.vadli-selectpill')).toBeHidden()
   // the heart shows the count, goes to the picks, and turns into a way back
@@ -3355,12 +3355,12 @@ test.describe('the bottom bar (a phone)', () => {
     await page.locator('.vadli-tb-view').tap()
     await expect.poll(() => view(page)).toBe('sheet')
     await page.locator('.vadli-tb-select').tap()
-    expect(await labels(page)).toContain('Done')
+    expect(await labels(page)).toContain('Selecting')
     expect(await page.locator('.vadli-tb-select circle').evaluate((c) => getComputedStyle(c).fill)).toBe('none') // the tick stays visible (a filled circle would swallow it)
     for (const id of ['sample000004', 'sample000005']) await page.locator(`.vadli-tile[data-id="${id}"]`).tap() // (the first row is under the Select pill)
     await expect(page.locator('.vadli-tb-picks')).toBeVisible()
     await expect(page.locator('.vadli-tb-badge')).toHaveText('2')
-    expect(await labels(page)).toEqual(['Cloud', 'Done', 'Picks', 'More'])
+    expect(await labels(page)).toEqual(['Cloud', 'Selecting', 'Picks', 'More'])
     await page.locator('.vadli-tb-picks').tap()
     await expect(page.locator('.vadli-tile:visible')).toHaveCount(2)
     expect(await labels(page)).toContain('All') // the way back
@@ -3615,5 +3615,51 @@ test.describe('scrolling with a mouse and keyboard', () => {
     await page.waitForTimeout(400)
     expect(await view(page)).toBe('cloud')
     await expect(page.locator('.vadli-handle')).toBeHidden()
+  })
+})
+
+// ---- Select is a mode, so its button says what STATE it is in ("Selecting"), and there is exactly one "Done": the pill's
+
+test.describe('Select reads as a mode, not as a finished action', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  test('on a phone: the Select tab says "Selecting", the only "Done" is in the pill, and the pill counts what you pick', async ({ page }) => {
+    await page.goto('/?speed=0&editor=0&handle=1&tabs=1')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-tb-view').tap()
+    await expect.poll(() => view(page)).toBe('sheet')
+    const caps = () => page.locator('.vadli-toolbar .vadli-tb-label:visible').allTextContents()
+    const dones = () => page.locator('button:visible, [role="button"]:visible').filter({ hasText: /^Done$/ }).count()
+    expect(await caps()).toContain('Select')
+    expect(await dones()).toBe(0)
+    await page.locator('.vadli-tb-select').tap()
+    expect(await caps()).toContain('Selecting') // not "Done"
+    expect(await caps()).not.toContain('Done')
+    await expect(page.locator('.vadli-selectpill')).toContainText('Tap photos to select')
+    expect(await dones()).toBe(1) // one way to finish, and it is the pill's
+    for (const id of ['sample000004', 'sample000005', 'sample000006']) await page.locator(`.vadli-tile[data-id="${id}"]`).tap()
+    await expect(page.locator('.vadli-selectpill')).toContainText('3 selected')
+    await page.locator('.vadli-tb-select').tap() // the tab turns it off too
+    await expect(page.locator('.vadli-selectpill')).toBeHidden()
+    expect(await caps()).toContain('Select')
+    expect(await page.locator('.vadli-tb-badge').textContent()).toBe('3') // and what was picked is kept
+  })
+
+  test('the Select button at the end of the sheet says "Stop selecting" while it is on (not "Done selecting")', async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 } })
+    const page = await ctx.newPage()
+    await page.goto('/?speed=0&editor=0')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-tb-view').click()
+    await expect.poll(() => view(page)).toBe('sheet')
+    await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
+    await page.getByRole('button', { name: 'Select photos', exact: true }).last().click()
+    await expect(page.locator('.vadli-selectpill')).toBeVisible()
+    await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
+    await expect(page.locator('.vadli-footer-act[data-act="select"]')).toHaveText('Stop selecting')
+    await expect(page.getByRole('button', { name: 'Done selecting' })).toHaveCount(0)
+    await page.locator('.vadli-footer-act[data-act="select"]').click()
+    await expect(page.locator('.vadli-selectpill')).toBeHidden()
+    await expect(page.locator('.vadli-footer-act[data-act="select"]')).toHaveText('Select photos')
+    await ctx.close()
   })
 })
