@@ -1,6 +1,6 @@
 # @hetalhouse/vadli-angular
 
-Angular component for [Vadli](../vadli/README.md): a Google Drive / Photos album as a drifting, clickable, shareable cloud.
+Angular component for [Vadli](https://www.npmjs.com/package/@hetalhouse/vadli): a Google Drive / Photos album as a drifting, clickable, shareable cloud.
 Standalone component, signal inputs; needs Angular 19 or later.
 
 ```bash
