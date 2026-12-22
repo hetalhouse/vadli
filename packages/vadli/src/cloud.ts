@@ -2,6 +2,7 @@ import type { Vadli, VadliFooter, VadliHeader, VadliItem, VadliOptions } from '.
 import { MAX_SHARED_SELECTION, buildShare, isDriveId, parseShare } from './share'
 import { getFile, loadFolders, sizedThumb, thumbUrl } from './drive'
 import { fetchFeed } from './feed'
+import { resolveBrand } from './brand'
 import { makeZip } from './zip'
 import { createQueue, type LoadResult } from './queue'
 import { appleMusicEmbed } from './soundtrack'
@@ -242,10 +243,28 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const head = el('div', 'vadli-head')
   head.append(headRow, subtitleEl, countEl)
   // The closing note: at the end of the contact sheet (inside the scrolling field) and, so every view can reach it, in the menu.
-  const footerEl = el('div', 'vadli-footer') // the end of the contact sheet: the menu's links, then the note
+  const footerEl = el('div', 'vadli-footer') // the end of the contact sheet: the menu's links, then the note, then the brand
   const footerActions = el('div', 'vadli-footer-actions')
   const footerBody = el('div', 'vadli-footer-body')
   footerEl.append(footerActions, footerBody)
+  // The brand line: the last thing on the sheet, and the last thing in the menu (so every view reaches it)
+  const brand = resolveBrand(opts.brand)
+  const brandLine = () => {
+    const a = el('a', 'vadli-brand') as HTMLAnchorElement
+    a.href = brand!.href
+    a.target = '_blank'
+    a.rel = 'noopener'
+    a.innerHTML =
+      '<span class="vadli-brand-name"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2" opacity=".7"/><rect x="3" y="13" width="8" height="8" rx="2" opacity=".7"/><rect x="13" y="13" width="8" height="8" rx="2" opacity=".45"/></svg><span class="vadli-brand-label"></span></span><span class="vadli-brand-host"></span>'
+    a.querySelector('.vadli-brand-label')!.textContent = brand!.label
+    a.querySelector('.vadli-brand-host')!.textContent = `${brand!.host} ↗`
+    a.setAttribute('aria-label', `${brand!.label}: ${brand!.host}`)
+    return a
+  }
+  if (brand) {
+    footerEl.append(brandLine())
+    menu.append(brandLine())
+  }
   field.append(footerEl)
   let footerH = 0
   let headerState: VadliHeader = {}

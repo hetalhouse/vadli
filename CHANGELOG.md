@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- **A brand line:** "Made with Vadli · hetalhouse.github.io ↗" is the last thing at the end of the contact sheet and at the bottom of the ☰ menu, linking back to https://hetalhouse.github.io/. New option `brand` (default on; `{ label, href }` to change it, `false` to remove it); `resolveBrand` is exported
 - **A bottom bar on phones:** on touch screens the quick actions (Sheet / Cloud, Select, Picks, Play, More) are a labelled bar along the bottom instead of small icons at the top right. New option `tabs` (default true; `false` keeps the icons at the top)
 - **Fix:** an expanded photo that is picked (the ✓ in its bar, or picked before it was opened) was drawn *under* the black viewer backdrop, dimmed to nearly nothing. The open photo is now always above the backdrop
 - **Fix:** picking an expanded photo with its ✓ (or anything else that changes the end of the contact sheet) shrank the open photo into its grid cell under the black backdrop: black screen, photo gone. The grid layout now leaves the open photo alone

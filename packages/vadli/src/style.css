@@ -404,3 +404,16 @@
   .vadli--tabs .vadli-tb-label { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .vadli--tabs .vadli-menu { animation: none; } }
+
+/* ---- The brand line: the last thing on the contact sheet and in the menu, linking back home ---- */
+.vadli .vadli-brand {
+  box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 3px; width: max-content; max-width: 100%;
+  margin: 22px auto 0; padding: 14px 18px 4px; min-height: 44px; border-top: 1px solid rgb(255 255 255 / 0.1);
+  color: rgb(255 255 255 / 0.62); text-align: center; text-decoration: none; font-size: 12px; line-height: 1.3;
+}
+.vadli-brand-name { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; letter-spacing: 0.02em; color: rgb(255 255 255 / 0.82); }
+.vadli-brand-name svg { color: var(--vadli-accent); flex: none; }
+.vadli-brand-host { color: var(--vadli-accent); opacity: 0.9; }
+.vadli .vadli-brand:hover .vadli-brand-name, .vadli .vadli-brand:focus-visible .vadli-brand-name { color: var(--vadli-fg); }
+.vadli .vadli-brand:hover .vadli-brand-host, .vadli .vadli-brand:focus-visible .vadli-brand-host { text-decoration: underline; text-underline-offset: 3px; opacity: 1; }
+.vadli .vadli-menu > .vadli-brand { margin: 6px auto 0; padding-top: 12px; width: 100%; }

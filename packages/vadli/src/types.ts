@@ -1,3 +1,4 @@
+import type { VadliBrand } from './brand'
 import type { SoundtrackTrack } from './player'
 import type { SheetEditor } from './sheet'
 
@@ -118,6 +119,12 @@ export interface VadliOptions {
    * mouse-and-keyboard screens. `false` keeps the icons at the top.
    */
   tabs?: boolean
+  /**
+   * The branding line, "Made with Vadli · hetalhouse.github.io ↗", at the very end of the contact sheet and at the bottom of the
+   * ☰ menu (so it can be reached from every view). Default on. `{ label, href }` changes the words and the link (http / https
+   * only); `false` removes it.
+   */
+  brand?: boolean | VadliBrand
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
   showCount?: boolean
   /** Let visitors tick photos and view/share/download just their picks. Default true. */
