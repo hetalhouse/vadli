@@ -162,7 +162,7 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 | `footer` | none | `{ text?, links? }`: a closing note. `text` is plain text (a blank line starts a new paragraph); `links` is `[{ label, href }]` (only `http(s):` and `mailto:` links are shown). It sits under the last row of the contact sheet and, so every view can reach it, in an **About** section of the ☰ menu. `setFooter(f)` / `setFooter(null)` change or remove it. |
 | `brand` | `true` | The branding line, **Made with Vadli · hetalhouse.github.io ↗**, the last thing at the end of the contact sheet (below the buttons and your `footer` note) and at the bottom of the ☰ menu, so every view can reach it. `{ label, href }` changes the words and the link (http / https only); `false` removes it. |
 | `tabs` | `true` | On touch screens: the quick actions (**Sheet / Cloud**, **Select**, **Picks** with its count, **Play**, **More**) are a labelled bar along the bottom, where a thumb reaches, instead of small icons at the top right. `false` keeps the icons at the top. Does nothing on mouse-and-keyboard screens. |
-| `handle` | `true` | On touch screens: dragging the cloud pans it, a "448 photos ▲" handle at the bottom opens the contact sheet, pulling down at the top of the sheet comes back, and a one-time hint says so. `false` turns it off. Does nothing on mouse-and-keyboard screens. |
+| `handle` | `true` | Helps a first-time visitor find the way on. A "448 photos" handle at the bottom opens the contact sheet when clicked or tapped (or dragged up) and a one-time hint says so. With a mouse and keyboard, **scrolling down** (the wheel, ↓, Page Down, End, Space) in the cloud leads on into the sheet, so its end (the footer) is reached by scrolling, and a fresh scroll up at the top returns to the cloud; in the sheet End, Page Down and Home scroll it. On touch screens: dragging the cloud pans it and pulling down at the top of the sheet returns. `false` turns all of it off. |
 | `shareViewLink` | | `(view) => url`: the link "Share this view" / "Share album" copies. Give it a share page (below) and the link unfurls with a picture. |
 | `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
@@ -186,6 +186,10 @@ Opening it loads the same folders and expands that item. If the file isn't in
 those folders, it is fetched directly by id. The **Share** button uses the
 native share sheet where available, otherwise copies the link. Every id is
 validated (`[A-Za-z0-9_-]{10,}`) before it is placed in a Drive query.
+
+## Exploring with a mouse
+
+The drifting cloud is a fixed view, so there is nothing in it to scroll: to get to the contact sheet (and its end, with your `footer` note and the brand line) a visitor with a mouse and keyboard just **scrolls down**. One notch of the wheel, or ↓ / Page Down / End / Space, opens the sheet, and carrying on scrolls it. The "448 photos ▼" handle at the bottom says so and can be clicked. A scroll up that *starts* at the top of the sheet goes back to the cloud (one that merely arrives there on its momentum does not). Ctrl + wheel (zoom), an open menu, Space on a focused button and `handle: false` are left alone.
 
 ## Exploring on a phone
 

@@ -312,7 +312,7 @@
 .vadli:not(.vadli--grid):not(.vadli--open) .vadli-field { touch-action: none; } /* the drag is ours, not the browser's scroll / pull-to-refresh */
 .vadli--panning .vadli-field { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .vadli-handle, .vadli-coach, .vadli-pullhint { display: none; }
-.vadli--touch:not(.vadli--grid):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-handle {
+.vadli--explore:not(.vadli--grid):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-handle {
   position: absolute; z-index: 1040; left: 50%; transform: translateX(-50%); bottom: var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom)));
   display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 156px; min-height: 48px; padding: 8px 22px 9px; box-sizing: border-box;
   border: 1px solid rgb(255 255 255 / 0.2); border-radius: 26px; background: rgb(0 0 0 / 0.62); color: var(--vadli-fg); font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1.1;
@@ -320,7 +320,9 @@
 }
 .vadli-handle-grip { width: 34px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.55); }
 .vadli-handle-label::after { content: ' \25B2'; font-size: 11px; opacity: 0.85; }
-.vadli--touch .vadli-coach:not([hidden]) {
+.vadli--explore:not(.vadli--touch) .vadli-handle-label::after { content: ' \25BC'; } /* with a mouse you scroll DOWN to it */
+.vadli--explore:not(.vadli--touch) .vadli-handle:hover { border-color: var(--vadli-accent); }
+.vadli--explore .vadli-coach:not([hidden]) {
   position: absolute; z-index: 1045; left: 50%; transform: translateX(-50%); bottom: calc(var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom))) + 64px);
   display: block; max-width: min(86%, 340px); padding: 9px 16px; border-radius: 18px; text-align: center; font-size: 14px; line-height: 1.35;
   background: var(--vadli-accent); color: #0b0d12; font-weight: 600; pointer-events: none; animation: vadli-coach-in 0.35s ease both;
@@ -358,7 +360,7 @@
 .vadli-footer-act:hover { border-color: var(--vadli-accent); }
 .vadli-footer-body:empty { display: none; }
 
-.vadli--touch .vadli-coach--top:not([hidden]) { bottom: auto; top: calc(var(--vadli-head, 0px) + 10px); animation-name: vadli-coach-in-top; }
+.vadli--explore .vadli-coach--top:not([hidden]) { bottom: auto; top: calc(var(--vadli-head, 0px) + 10px); animation-name: vadli-coach-in-top; }
 @keyframes vadli-coach-in-top { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .vadli--open .vadli-coach { display: none !important; }
 

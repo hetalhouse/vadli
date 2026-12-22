@@ -3030,13 +3030,17 @@ test.describe('touch explore (a phone)', () => {
   })
 })
 
-test('a mouse-and-keyboard screen has no handle and no hint (the header icons do that job)', async ({ page }) => {
+test('a mouse-and-keyboard screen gets the handle and the hint too, worded for scrolling (and none of the touch-only parts)', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 700 })
   await page.goto('/?speed=0&editor=0&handle=1')
   await page.locator(tile).first().waitFor()
   await page.waitForTimeout(1600)
-  await expect(page.locator('.vadli-handle')).toHaveCount(0)
-  await expect(page.locator('.vadli-coach')).toHaveCount(0)
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--explore/)
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--touch/)
+  await expect(page.locator('.vadli-handle')).toBeVisible()
+  await expect(page.locator('.vadli-coach')).toHaveText('Scroll down for all the photos') // not "swipe up"
+  expect(await page.locator('.vadli-handle-label').evaluate((e) => getComputedStyle(e, '::after').content)).toContain('\u25BC') // ▼: with a mouse you scroll down to it
+  await expect(page.locator('.vadli--tabs')).toHaveCount(0) // the header icons stay up there
 })
 
 // ---- an expanded photo fills the screen; prev / next; the menu's links at the end of the contact sheet; sharing the album
@@ -3521,5 +3525,95 @@ test.describe('the brand line', () => {
     await expect(page.locator(brandLink)).toHaveCount(2)
     await page.evaluate(() => (window as unknown as { vadli: { destroy(): void } }).vadli.destroy())
     await expect(page.locator(brandLink)).toHaveCount(0)
+  })
+})
+
+// ---- mouse and keyboard: scrolling leads on from the cloud into the contact sheet, so its end (the footer) can be reached
+
+test.describe('scrolling with a mouse and keyboard', () => {
+  test.use({ viewport: { width: 1000, height: 420 } })
+  const open = async (page: P, q = '&handle=1') => {
+    await page.goto(`/?speed=0&editor=0${q}`)
+    await page.locator(tile).first().waitFor()
+    await page.mouse.move(500, 200)
+  }
+  const field = (page: P) => page.evaluate(() => { const e = document.querySelector('.vadli-field')!; return { top: Math.round(e.scrollTop), max: e.scrollHeight - e.clientHeight } })
+  const wheelDown = async (page: P, n: number, dy = 200) => { for (let i = 0; i < n; i++) { await page.mouse.wheel(0, dy); await page.waitForTimeout(30) } }
+
+  test('the handle is there on a desktop too, says to scroll, and a click opens the sheet', async ({ page }) => {
+    await open(page)
+    await expect(page.locator('.vadli-handle')).toBeVisible()
+    await expect(page.locator('.vadli-handle-label')).toContainText('photos')
+    await expect(page.locator('.vadli-coach')).toHaveText('Scroll down for all the photos')
+    await page.locator('.vadli-handle').click()
+    await expect.poll(() => view(page)).toBe('sheet')
+    await expect(page.locator('.vadli-handle')).toBeHidden()
+  })
+
+  test('a wheel down in the cloud opens the sheet, and carrying on reaches the footer', async ({ page }) => {
+    await open(page)
+    expect(await view(page)).toBe('cloud')
+    await page.mouse.wheel(0, 120) // one notch
+    await expect.poll(() => view(page)).toBe('sheet')
+    await wheelDown(page, 25)
+    await page.waitForTimeout(500)
+    const f = await field(page)
+    expect(f.max).toBeGreaterThan(200) // the window is short enough that the sheet really scrolls
+    expect(f.top).toBe(f.max)
+    const a = await page.locator('.vadli-footer .vadli-brand').boundingBox()
+    expect(a!.y).toBeGreaterThanOrEqual(0)
+    expect(a!.y + a!.height).toBeLessThanOrEqual(420) // the brand link, on screen, by scrolling alone
+  })
+
+  test('one long scroll up never leaves the sheet; a fresh scroll up at the top returns to the cloud', async ({ page }) => {
+    await open(page)
+    await page.mouse.wheel(0, 120)
+    await expect.poll(() => view(page)).toBe('sheet')
+    await wheelDown(page, 25)
+    await page.waitForTimeout(500)
+    for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, -300); await page.waitForTimeout(25) } // end → top → and on, all one gesture
+    await page.waitForTimeout(300)
+    expect((await field(page)).top).toBe(0)
+    expect(await view(page)).toBe('sheet')
+    await page.waitForTimeout(700) // a pause: the next one is a new gesture
+    for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -60); await page.waitForTimeout(25) }
+    await expect.poll(() => view(page)).toBe('cloud')
+  })
+
+  test('↓ / Page Down / End / Space lead on from the cloud; in the sheet End, Page Down and Home scroll it', async ({ page }) => {
+    for (const key of ['PageDown', 'ArrowDown', 'End', 'Space']) {
+      await open(page)
+      await page.keyboard.press(key)
+      await expect.poll(() => view(page), { message: key }).toBe('sheet')
+    }
+    await page.keyboard.press('PageDown')
+    await expect.poll(async () => (await field(page)).top).toBeGreaterThan(250)
+    await page.keyboard.press('End')
+    await expect.poll(async () => { const f = await field(page); return f.top === f.max }).toBe(true)
+    await page.keyboard.press('Home')
+    await expect.poll(async () => (await field(page)).top).toBe(0)
+  })
+
+  test('it never grabs what is not a scroll: ctrl + wheel (zoom), Space on a focused button, an open menu, and handle: false', async ({ page }) => {
+    await open(page)
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, 600)
+    await page.keyboard.up('Control')
+    await page.locator('.vadli-tb-select').focus()
+    await page.keyboard.press('Space') // that is the button's own
+    await page.waitForTimeout(300)
+    expect(await view(page)).toBe('cloud')
+    await page.keyboard.press('Space') // turn Select back off
+    await page.locator('.vadli-menu-btn').click()
+    await page.mouse.wheel(0, 600)
+    await page.waitForTimeout(300)
+    expect(await view(page)).toBe('cloud')
+    // the same gestures with the helpers off do nothing
+    await open(page, '&handle=0')
+    await page.mouse.wheel(0, 800)
+    await page.keyboard.press('PageDown')
+    await page.waitForTimeout(400)
+    expect(await view(page)).toBe('cloud')
+    await expect(page.locator('.vadli-handle')).toBeHidden()
   })
 })
