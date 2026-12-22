@@ -92,6 +92,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // Touch screens get the explore helpers (a bottom handle, a first-visit hint, pull-down to return); see `handle` in types.ts.
   const touchUi = opts.handle !== false && typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
   root.classList.toggle('vadli--touch', touchUi)
+  // The explore helpers (the handle, the first-visit hint, and scrolling / keys that lead on from the cloud) are for every screen, not just touch ones
+  const explore = opts.handle !== false
+  root.classList.toggle('vadli--explore', explore)
   // ...and the quick actions become a labelled bar along the bottom (see `tabs` in types.ts)
   const tabs = opts.tabs !== false && typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
   root.classList.toggle('vadli--tabs', tabs)
@@ -292,7 +295,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const pullHint = el('div', 'vadli-pullhint', 'Release for the cloud') // while pulling down at the top of the sheet
   pullHint.hidden = true
   root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, bar, status, prevBtn, nextBtn)
-  if (touchUi) root.append(handle, coach, pullHint)
+  if (explore) root.append(handle, coach, pullHint)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -1418,6 +1421,31 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   const onKey = (e: KeyboardEvent) => {
+    // scroll keys: from the cloud they lead into the sheet; in the sheet they scroll it (the page has no focus to do it natively)
+    if (explore && !open && !menuOpen && !editor && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const t = e.target as HTMLElement | null
+      const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+      const onButton = !!t && !!t.closest?.('button, a, [role="button"]') // Space and Enter belong to a focused button
+      const down = e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'End' || (e.key === ' ' && !e.shiftKey && !onButton)
+      const up = e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Home' || (e.key === ' ' && e.shiftKey && !onButton)
+      if (!typing && (down || up)) {
+        if (layout === 'cloud') {
+          if (down && canLeadOn()) {
+            e.preventDefault()
+            openSheetFromHandle()
+          }
+          return
+        }
+        if (grid) {
+          e.preventDefault()
+          const page = Math.round(field.clientHeight * 0.9)
+          if (e.key === 'End') field.scrollTo({ top: field.scrollHeight, behavior: 'smooth' })
+          else if (e.key === 'Home') field.scrollTo({ top: 0, behavior: 'smooth' })
+          else field.scrollBy({ top: (down ? 1 : -1) * (e.key.startsWith('Arrow') ? 80 : page), behavior: 'smooth' })
+          return
+        }
+      }
+    }
     if (open && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) {
       e.preventDefault()
       step(e.key === 'ArrowRight' ? 1 : -1)
@@ -1609,7 +1637,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // The hint: shown once per browser (the key remembers it), gone at the first touch or after a few seconds.
   let coachTimer = 0
   function showCoach(text: string, key: string, ms = 7000, where: 'bottom' | 'top' = 'bottom') {
-    if (!touchUi || destroyed) return
+    if (!explore || destroyed) return
     try {
       if (localStorage.getItem(key)) return
     } catch {
@@ -1640,7 +1668,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     root.classList.add('vadli--rise') // the sheet slides up
     window.setTimeout(() => root.classList.remove('vadli--rise'), 450)
     setLayout('sheet')
-    window.setTimeout(() => showCoach('Pull down at the top to come back to the cloud', 'vadli:coach-pull', 6000, 'top'), 600)
+    window.setTimeout(() => showCoach(touchUi ? 'Pull down at the top to come back to the cloud' : 'Scroll up at the top to come back to the cloud', 'vadli:coach-pull', 6000, 'top'), 600)
   }
   let hdrag: { id: number; y: number } | null = null
   handle.addEventListener('pointerdown', (e) => {
@@ -1663,6 +1691,42 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   handle.addEventListener('pointerup', endHandle)
   handle.addEventListener('pointercancel', endHandle)
   handle.addEventListener('click', () => openSheetFromHandle()) // a tap, or the keyboard (Enter / Space)
+
+  // Mouse and keyboard: scrolling is how you go on. In the cloud nothing scrolls, so a wheel (or ↓ / Page Down / End / Space) opens the
+  // contact sheet, and you carry on scrolling to the end of it (where the footer is); a fresh wheel-up at the very top goes back.
+  let wheelAcc = 0
+  let wheelAt = 0
+  let gestureAtTop = false
+  const canLeadOn = () => explore && !open && !menuOpen && !selectMode && mode === 'all' && !editor
+  root.addEventListener(
+    'wheel',
+    (e) => {
+      if (!canLeadOn() || e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return // (ctrl + wheel is a pinch-zoom)
+      const now = performance.now()
+      const fresh = now - wheelAt > 350 // a new gesture, not the tail of the last one's momentum
+      wheelAt = now
+      if (fresh) {
+        wheelAcc = 0
+        gestureAtTop = layout === 'sheet' && field.scrollTop <= 0
+      }
+      if (layout === 'cloud') {
+        wheelAcc = e.deltaY > 0 ? wheelAcc + e.deltaY : 0
+        if (wheelAcc >= 60) {
+          wheelAcc = 0
+          openSheetFromHandle()
+        }
+      } else if (gestureAtTop && field.scrollTop <= 0 && e.deltaY < 0) {
+        // only a gesture that BEGAN at the top: the momentum of a scroll that merely arrived there must not carry straight on out of the sheet
+        wheelAcc -= e.deltaY
+        if (wheelAcc >= 160) {
+          wheelAcc = 0
+          gestureAtTop = false
+          setLayout('cloud')
+        }
+      }
+    },
+    { passive: true },
+  )
 
   // Pull down at the very top of the contact sheet to go back to the cloud.
   const PULL = 90
@@ -1745,7 +1809,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       syncSelBar()
       opts.onReady?.(items)
       raf = requestAnimationFrame((n) => ((last = n), frame(n)))
-      if (layout === 'cloud') window.setTimeout(() => layout === 'cloud' && !open && showCoach('Drag to explore · swipe up for all photos', 'vadli:coach'), 1200)
+      if (layout === 'cloud') window.setTimeout(() => layout === 'cloud' && !open && showCoach(touchUi ? 'Drag to explore · swipe up for all photos' : 'Scroll down for all the photos', 'vadli:coach'), 1200)
       if (opts.syncUrl && parseShare(location).file) applyHash()
     } catch (e) {
       fail(e)
