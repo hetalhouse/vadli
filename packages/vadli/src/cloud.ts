@@ -60,10 +60,19 @@ function iconBtn<K extends 'button' | 'a'>(tag: K, name: keyof typeof ICONS, lab
   return b
 }
 
-function setIcon(b: HTMLElement, name: keyof typeof ICONS, label: string) {
+/** `short` is the one-word caption the bottom bar shows under the icon (hidden everywhere else). */
+function setIcon(b: HTMLElement, name: keyof typeof ICONS, label: string, short?: string) {
   b.querySelector('svg')!.innerHTML = ICONS[name]
   b.setAttribute('aria-label', label)
   b.title = label
+  if (short !== undefined) {
+    const c = b.querySelector('.vadli-tb-label')
+    if (c) c.textContent = short
+  }
+}
+
+function tabLabel(b: HTMLElement, text: string) {
+  b.append(el('span', 'vadli-tb-label', text))
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) {
@@ -82,6 +91,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // Touch screens get the explore helpers (a bottom handle, a first-visit hint, pull-down to return); see `handle` in types.ts.
   const touchUi = opts.handle !== false && typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
   root.classList.toggle('vadli--touch', touchUi)
+  // ...and the quick actions become a labelled bar along the bottom (see `tabs` in types.ts)
+  const tabs = opts.tabs !== false && typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
+  root.classList.toggle('vadli--tabs', tabs)
   const bg = el('div', 'vadli-bg')
   const sheetHost = el('div', 'vadli-sheet') // the fabric canvas lives here (contact sheet / picks view)
   const field = el('div', 'vadli-field')
@@ -178,6 +190,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   tbPicks.hidden = tbMusic.hidden = true
   tbSelect.hidden = !opts.selectable
   tbSelect.setAttribute('aria-pressed', 'false')
+  tabLabel(tbView, 'Sheet')
+  tabLabel(tbSelect, 'Select')
+  tabLabel(tbPicks, 'Picks')
+  tabLabel(tbMusic, 'Play')
+  tabLabel(menuBtn, 'More')
   const tbBadge = el('span', 'vadli-tb-badge')
   tbBadge.hidden = true
   tbPicks.append(tbBadge)
@@ -676,7 +693,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     footerEl.style.transform = `translate3d(0,${end}px,0)`
     footerH = editor ? 0 : footerEl.offsetHeight
     // Room under the last row (and the note) for the docked selection bar.
-    spacer.style.transform = `translate3d(0,${end + footerH + 56}px,0)`
+    spacer.style.transform = `translate3d(0,${end + footerH + 56 + (tabs ? toolbar.offsetHeight : 0)}px,0)`
   }
 
   function recycle(t: Tile) {
@@ -962,14 +979,14 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   /** Keep the header icons in step with the view, Select mode, the picks and the music. */
   function syncToolbar() {
-    setIcon(tbView, layout === 'cloud' ? 'grid' : 'cloud', layout === 'cloud' ? 'Contact sheet' : 'Cloud') // shows where a tap goes
+    setIcon(tbView, layout === 'cloud' ? 'grid' : 'cloud', layout === 'cloud' ? 'Contact sheet' : 'Cloud', layout === 'cloud' ? 'Sheet' : 'Cloud') // shows where a tap goes
     tbSelect.classList.toggle('is-on', selectMode)
     tbSelect.setAttribute('aria-pressed', String(selectMode))
-    setIcon(tbSelect, 'select', selectMode ? 'Done selecting' : 'Select photos')
+    setIcon(tbSelect, 'select', selectMode ? 'Done selecting' : 'Select photos', selectMode ? 'Done' : 'Select')
     const sub = mode !== 'all'
     tbPicks.hidden = !opts.selectable || (!selected.size && !sub)
     tbPicks.classList.toggle('is-on', sub)
-    setIcon(tbPicks, 'picks', sub ? 'Back to all photos' : 'View picks')
+    setIcon(tbPicks, 'picks', sub ? 'Back to all photos' : 'View picks', sub ? 'All' : 'Picks')
     tbBadge.textContent = String(selected.size)
     tbBadge.hidden = !selected.size
     tbMusic.hidden = musicRow.hidden
@@ -1004,7 +1021,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const word = opts.soundtrackLabel ?? 'music'
     tbMusic.classList.toggle('is-on', st.playing)
     window.setTimeout(syncFooterActions, 0) // after the music button's own label has changed
-    setIcon(tbMusic, 'music', st.failed ? 'Couldn’t play: tap to retry' : st.playing ? `Pause ${opts.soundtrackLabel ?? 'music'}` : `Play ${opts.soundtrackLabel ?? 'music'}`)
+    setIcon(tbMusic, 'music', st.failed ? 'Couldn’t play: tap to retry' : st.playing ? `Pause ${opts.soundtrackLabel ?? 'music'}` : `Play ${opts.soundtrackLabel ?? 'music'}`, st.failed ? 'Retry' : st.playing ? 'Pause' : 'Play')
     musicBtn.textContent = st.failed ? '♪ Couldn’t play: tap to retry' : st.playing ? `♪ Pause ${word}` : `♪ Play ${word}`
     musicNow.textContent = st.track ? `${st.track.title} — ${st.track.artist}` : ''
     musicNext.hidden = !st.track
@@ -1396,7 +1413,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const onPop = () => opts.syncUrl && applyHash()
   const headRo = new ResizeObserver(() => measureHead()) // the title wraps differently as the window changes
   headRo.observe(head)
-  const tbRo = new ResizeObserver(() => root.style.setProperty('--vadli-tb-w', `${toolbar.offsetWidth + 32}px`)) // the heading stays clear of the icons (a gap each side, as the old fixed 76px)
+  const tbRo = new ResizeObserver(() => {
+    root.style.setProperty('--vadli-tb-w', `${toolbar.offsetWidth + 32}px`) // the heading stays clear of the icons (a gap each side, as the old fixed 76px)
+    if (tabs) {
+      root.style.setProperty('--vadli-tabs-h', `${toolbar.offsetHeight}px`) // everything docked to the bottom sits above the bar, however tall it is (home indicator, landscape)
+      if (layout === 'sheet' && tiles.length) layoutGrid() // room under the last row
+    }
+  })
   tbRo.observe(toolbar)
   const ro = new ResizeObserver(() => {
     W = root.clientWidth
@@ -1425,6 +1448,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (reopen) void expand(reopen)
   })
 
+  toolbar.addEventListener('pointerdown', () => dismissCoach(), true) // using the bar is the answer to the hint (the bottom bar sits where the hint does)
   menuBtn.addEventListener('click', () => setMenu(!menuOpen))
   scrim.addEventListener('click', () => setMenu(false))
   selectModeBtn.addEventListener('click', () => setSelectMode(!selectMode))
@@ -1757,6 +1781,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       for (const c of [...root.classList]) if (c === 'vadli' || c.startsWith('vadli--')) root.classList.remove(c)
       root.style.removeProperty('--vadli-head')
       root.style.removeProperty('--vadli-tb-w')
+      root.style.removeProperty('--vadli-tabs-h')
       bg.remove()
       field.remove()
       bar.remove()

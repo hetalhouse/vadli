@@ -112,6 +112,12 @@ export interface VadliOptions {
    * (where the header icons do the same job). `false` turns the handle, the hint and the pull-down off.
    */
   handle?: boolean
+  /**
+   * On touch screens, show the quick actions (Sheet / Cloud, Select, Picks, Music and More) as a labelled bar along the
+   * bottom, where a thumb reaches, instead of as small icons at the top right. Default true; it does nothing on
+   * mouse-and-keyboard screens. `false` keeps the icons at the top.
+   */
+  tabs?: boolean
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
   showCount?: boolean
   /** Let visitors tick photos and view/share/download just their picks. Default true. */

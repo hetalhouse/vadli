@@ -160,6 +160,7 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 | `title` | none | A heading for the page, like a photo-album title: large, top-left, with the photo count as a quiet line under it. The contact sheet and the still grid start below it. `setTitle(text)` changes it later (an empty string removes it). |
 | `header` | none | `{ title?, subtitle? }`: the heading and a line under it, e.g. the date and place of the occasion (`title` is shorthand for `header.title`). `setHeader(h)` changes it later, `setHeader(null)` removes it. |
 | `footer` | none | `{ text?, links? }`: a closing note. `text` is plain text (a blank line starts a new paragraph); `links` is `[{ label, href }]` (only `http(s):` and `mailto:` links are shown). It sits under the last row of the contact sheet and, so every view can reach it, in an **About** section of the ☰ menu. `setFooter(f)` / `setFooter(null)` change or remove it. |
+| `tabs` | `true` | On touch screens: the quick actions (**Sheet / Cloud**, **Select**, **Picks** with its count, **Play**, **More**) are a labelled bar along the bottom, where a thumb reaches, instead of small icons at the top right. `false` keeps the icons at the top. Does nothing on mouse-and-keyboard screens. |
 | `handle` | `true` | On touch screens: dragging the cloud pans it, a "448 photos ▲" handle at the bottom opens the contact sheet, pulling down at the top of the sheet comes back, and a one-time hint says so. `false` turns it off. Does nothing on mouse-and-keyboard screens. |
 | `shareViewLink` | | `(view) => url`: the link "Share this view" / "Share album" copies. Give it a share page (below) and the link unfurls with a picture. |
 | `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
@@ -192,8 +193,11 @@ Out of the box a phone shows a drifting cloud, and a first-time visitor's instin
 - **Drag the cloud** and it follows your finger (nearer, bigger photos travel further, for depth); a flick keeps gliding and slows to a stop. A drag never opens the photo it started on; a tap still does.
 - **The handle at the bottom**, "448 photos ▲": tap it, or drag it up, and the contact sheet slides in. **Pull down** at the very top of the sheet to come back to the cloud.
 - **A one-time hint** ("Drag to explore · swipe up for all photos") shows on the first visit and is gone at the first touch.
+- **A bar along the bottom** with a word under each icon: **Sheet / Cloud** (it names where the next tap goes), **Select** (becomes **Done**), **Picks** with a count (only once something is picked; **All** takes you back), **Play** (only if there is music) and **More**, which opens the rest of the menu as a sheet just above the bar. The handle, the hint and the picks editor's buttons sit above it; the end of the contact sheet has room for it; an expanded photo hides it. On a phone held sideways it slims down to icons.
 
-These are for touch screens only (`(hover: none)`); `handle: false` turns them off.
+Size the control to the *visible* area (`position: fixed; inset: 0`, or `height: 100dvh`): with `100vh` a phone browser's own toolbar covers the bottom of the page, and the bar with it.
+
+These are for touch screens only (`(hover: none)`); `handle: false` turns off the handle, the hint and the pull-down, and `tabs: false` keeps the quick actions at the top right.
 
 ## The expanded photo fills the screen
 

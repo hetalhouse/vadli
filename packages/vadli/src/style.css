@@ -222,7 +222,7 @@
 .vadli-tile.is-viewer:not(.is-open) { display: none !important; }
 .vadli-editbar {
   position: absolute; left: 0; right: 0; margin: 0 auto; z-index: 1055; /* auto margins centre it: no sub-pixel transform */
-  bottom: max(10px, env(safe-area-inset-bottom)); box-sizing: border-box; width: max-content; max-width: calc(100% - 16px);
+  bottom: var(--vadli-editbar-bottom, max(10px, env(safe-area-inset-bottom))); box-sizing: border-box; width: max-content; max-width: calc(100% - 16px);
   display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 8px; border-radius: 14px;
   background: rgb(18 20 28 / 0.95); border: 1px solid rgb(255 255 255 / 0.12); box-shadow: 0 10px 30px rgb(0 0 0 / 0.55);
 }
@@ -313,7 +313,7 @@
 .vadli--panning .vadli-field { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .vadli-handle, .vadli-coach, .vadli-pullhint { display: none; }
 .vadli--touch:not(.vadli--grid):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-handle {
-  position: absolute; z-index: 1040; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom));
+  position: absolute; z-index: 1040; left: 50%; transform: translateX(-50%); bottom: var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom)));
   display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 156px; min-height: 48px; padding: 8px 22px 9px; box-sizing: border-box;
   border: 1px solid rgb(255 255 255 / 0.2); border-radius: 26px; background: rgb(0 0 0 / 0.62); color: var(--vadli-fg); font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1.1;
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); touch-action: none; cursor: pointer; transition: transform 0.18s ease;
@@ -321,7 +321,7 @@
 .vadli-handle-grip { width: 34px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.55); }
 .vadli-handle-label::after { content: ' \25B2'; font-size: 11px; opacity: 0.85; }
 .vadli--touch .vadli-coach:not([hidden]) {
-  position: absolute; z-index: 1045; left: 50%; transform: translateX(-50%); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 64px);
+  position: absolute; z-index: 1045; left: 50%; transform: translateX(-50%); bottom: calc(var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom))) + 64px);
   display: block; max-width: min(86%, 340px); padding: 9px 16px; border-radius: 18px; text-align: center; font-size: 14px; line-height: 1.35;
   background: var(--vadli-accent); color: #0b0d12; font-weight: 600; pointer-events: none; animation: vadli-coach-in 0.35s ease both;
 }
@@ -361,3 +361,46 @@
 .vadli--touch .vadli-coach--top:not([hidden]) { bottom: auto; top: calc(var(--vadli-head, 0px) + 10px); animation-name: vadli-coach-in-top; }
 @keyframes vadli-coach-in-top { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .vadli--open .vadli-coach { display: none !important; }
+
+/* ---- The bottom bar (touch screens): the quick actions where a thumb reaches, with a word under each icon ---- */
+.vadli-tb-label { display: none; }
+.vadli--tabs {
+  --vadli-handle-bottom: calc(var(--vadli-tabs-h, 64px) + 12px); /* the handle, its hint and the picks editor's buttons sit above the bar */
+  --vadli-editbar-bottom: calc(var(--vadli-tabs-h, 64px) + 8px);
+}
+.vadli--tabs .vadli-toolbar {
+  top: auto; left: 0; right: 0; bottom: 0; box-sizing: border-box; gap: 2px; align-items: stretch; justify-content: space-around;
+  padding: 6px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  background: rgb(14 16 22 / 0.94); border-top: 1px solid rgb(255 255 255 / 0.12);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.vadli--tabs .vadli-toolbar > .vadli-btn, .vadli--tabs .vadli-tb:not([hidden]) {
+  flex: 1 1 0; min-width: 0; max-width: 112px; min-height: 48px; width: auto; height: auto; padding: 4px 2px; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: none; border: 0; border-radius: 12px; font-size: 22px; line-height: 1;
+}
+.vadli--tabs .vadli-toolbar > .vadli-btn[hidden], .vadli--tabs .vadli-tb[hidden] { display: none; } /* a tab with nothing to do yet (no picks, no music) is not there, and the others share its width */
+.vadli--tabs .vadli-tb-label { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 11px/1.1 system-ui, sans-serif; letter-spacing: 0.01em; }
+.vadli--tabs .vadli-tb.is-on, .vadli--tabs .vadli-menu-btn.is-on { background: rgb(255 255 255 / 0.1); color: var(--vadli-accent); border-color: transparent; }
+/* the expanded photo's ✓ fills its circle when on; in the bar the whole tab is already tinted, so keep the ring and the tick */
+.vadli--tabs .vadli-tb-select.is-on circle { fill: none; }
+.vadli--tabs .vadli-tb-select.is-on path { stroke: currentColor; }
+.vadli--tabs .vadli-tb-badge { top: 1px; right: calc(50% - 24px); }
+.vadli--tabs .vadli-menu-btn .vadli-menu-badge { display: none; }
+.vadli--tabs .vadli-menu-btn.is-playing::after { left: calc(50% + 8px); bottom: auto; top: 3px; }
+.vadli--tabs.vadli--open .vadli-toolbar { display: none; } /* the expanded photo has its own bar */
+.vadli--tabs .vadli-corner { max-width: calc(100% - 16px); } /* the heading has the whole width: the icons are not up here any more */
+/* the menu opens as a sheet just above the bar, not from the top corner */
+.vadli--tabs .vadli-menu {
+  top: auto; left: 0; right: 0; margin: 0 auto; width: min(420px, calc(100% - 16px)); bottom: calc(var(--vadli-tabs-h, 64px) + 8px);
+  max-height: calc(100% - var(--vadli-tabs-h, 64px) - 24px - env(safe-area-inset-top)); animation: vadli-sheet-up 0.2s ease both;
+}
+@keyframes vadli-sheet-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+/* what the bar already does is not repeated in the menu */
+.vadli--tabs .vadli-menu .vadli-dup-view, .vadli--tabs .vadli-menu .vadli-dup-select, .vadli--tabs .vadli-menu .vadli-dup-music { display: none; }
+@media (max-height: 480px) { /* a phone on its side: a slim bar, no captions */
+  .vadli--tabs .vadli-toolbar { padding-top: 3px; padding-bottom: max(3px, env(safe-area-inset-bottom)); }
+  .vadli--tabs .vadli-toolbar > .vadli-btn, .vadli--tabs .vadli-tb:not([hidden]) { min-height: 40px; }
+  .vadli--tabs .vadli-tb-label { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .vadli--tabs .vadli-menu { animation: none; } }
