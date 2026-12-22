@@ -2562,7 +2562,7 @@ test('the footer closes the contact sheet: paragraphs, safe links only, inside t
   const foot = page.locator('.vadli-footer')
   await expect(foot).toBeVisible()
   await expect(foot.locator('.vadli-footer-text')).toHaveText(['Your presence is enough of a present to us!', 'Second paragraph.'])
-  const links = foot.locator('a')
+  const links = foot.locator('.vadli-footer-body a') // (the brand line below the note is a link too)
   await expect(links).toHaveText(['Our wedding website', 'Mail us']) // the javascript: link was dropped
   await expect(links.first()).toHaveAttribute('href', 'https://withjoy.com/brady-and-hetal')
   await expect(links.first()).toHaveAttribute('target', '_blank')
@@ -3446,5 +3446,80 @@ test.describe('the bottom bar (a phone)', () => {
     expect((await rect(dp, bar)).y).toBeLessThan(40)
     await expect(dp.locator(`${bar} .vadli-tb-label`).first()).toBeHidden()
     await desk.close()
+  })
+})
+
+// ---- the brand line: "Made with Vadli · hetalhouse.github.io ↗", the last thing on the sheet and in the menu
+
+const brandLink = '.vadli-brand'
+
+test.describe('the brand line', () => {
+  test('is the last thing at the end of the contact sheet, below the buttons and the note, and links back to hetalhouse.github.io', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await page.goto('/?speed=0&editor=0')
+    await page.locator(tile).first().waitFor()
+    await callApi(page, 'setFooter', FOOTER)
+    await pick(page, 'Contact sheet')
+    await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
+    const a = page.locator(`.vadli-footer ${brandLink}`)
+    await expect(a).toBeVisible()
+    await expect(a).toHaveAttribute('href', 'https://hetalhouse.github.io/')
+    await expect(a).toHaveAttribute('target', '_blank')
+    await expect(a).toHaveAttribute('rel', /noopener/)
+    await expect(a).toContainText('Made with Vadli')
+    await expect(a).toContainText('hetalhouse.github.io')
+    // the order: the album's buttons, then the note, then the brand
+    const ys = await page.evaluate(() => ['.vadli-footer-actions', '.vadli-footer-body', '.vadli-brand'].map((s) => document.querySelector(`.vadli-footer ${s}`)!.getBoundingClientRect().top))
+    expect(ys[0]).toBeLessThan(ys[1])
+    expect(ys[1]).toBeLessThan(ys[2])
+    // and it is the end of the page: nothing below it but breathing room
+    const r = (await a.boundingBox())!
+    expect(r.y + r.height).toBeLessThanOrEqual(700)
+  })
+
+  test('is in the menu too, last, so the cloud view reaches it', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await page.goto('/?speed=0&editor=0')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-menu-btn').click()
+    const last = page.locator('.vadli-menu > *').last()
+    await expect(last).toHaveClass(/vadli-brand/)
+    await expect(last).toBeVisible()
+    await expect(last).toHaveAttribute('href', 'https://hetalhouse.github.io/')
+    expect(await page.locator('.vadli-brand').count()).toBe(2) // the sheet's and the menu's: no more
+  })
+
+  test('on a phone it clears the bottom bar, and a tap opens the site in a new tab', async ({ browser }) => {
+    const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+    await ctx.route('https://hetalhouse.github.io/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>home</title>' }))
+    const page = await ctx.newPage()
+    await page.goto('/?speed=0&editor=0&handle=1&tabs=1')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-tb-view').tap()
+    await expect.poll(() => view(page)).toBe('sheet')
+    await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
+    await page.waitForTimeout(500)
+    const a = page.locator(`.vadli-footer ${brandLink}`)
+    const barTop = (await rect(page, '.vadli-toolbar')).y
+    const r = (await a.boundingBox())!
+    expect(r.y + r.height).toBeLessThanOrEqual(barTop) // reachable: not under the bar
+    expect(r.height).toBeGreaterThanOrEqual(44)
+    const [popup] = await Promise.all([ctx.waitForEvent('page'), a.tap()])
+    expect(popup.url()).toBe('https://hetalhouse.github.io/')
+    await ctx.close()
+  })
+
+  test('`brand: false` removes it everywhere', async ({ page }) => {
+    await page.goto('/?speed=0&editor=0&brand=0')
+    await page.locator(tile).first().waitFor()
+    await expect(page.locator(brandLink)).toHaveCount(0)
+  })
+
+  test('destroy() takes it away with the rest', async ({ page }) => {
+    await page.goto('/?speed=0&editor=0')
+    await page.locator(tile).first().waitFor()
+    await expect(page.locator(brandLink)).toHaveCount(2)
+    await page.evaluate(() => (window as unknown as { vadli: { destroy(): void } }).vadli.destroy())
+    await expect(page.locator(brandLink)).toHaveCount(0)
   })
 })
