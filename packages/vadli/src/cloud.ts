@@ -2,6 +2,7 @@ import type { Vadli, VadliFooter, VadliHeader, VadliItem, VadliOptions } from '.
 import { MAX_SHARED_SELECTION, buildShare, isDriveId, parseShare } from './share'
 import { getFile, loadFolders, sizedThumb, thumbUrl } from './drive'
 import { fetchFeed } from './feed'
+import { clock } from './clock'
 import { resolveBrand } from './brand'
 import { makeZip } from './zip'
 import { createQueue, type LoadResult } from './queue'
@@ -75,6 +76,16 @@ function setIcon(b: HTMLElement, name: keyof typeof ICONS, label: string, short?
 function tabLabel(b: HTMLElement, text: string) {
   b.append(el('span', 'vadli-tb-label', text))
 }
+
+/**
+ * Several Vadlis can share a page (a photo album and a video album). The keyboard (Esc, arrows, Page Down...) belongs to the one the
+ * visitor last used; one that is not showing (a hidden tab) never reacts. With a single instance nothing changes.
+ */
+interface Seat {
+  visible(): boolean
+}
+const seats = new Set<Seat>()
+let activeSeat: Seat | null = null
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) {
   const e = document.createElement(tag)
@@ -409,6 +420,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     t.img.alt = item.name
     t.el.dataset.id = item.id
     t.el.classList.toggle('is-video', item.kind === 'video')
+    const badge = t.el.querySelector('.vadli-play')
+    if (badge) badge.textContent = item.kind === 'video' && item.duration ? `▶ ${clock(item.duration)}` : '▶'
+    t.el.classList.toggle('has-duration', item.kind === 'video' && !!item.duration)
     markTile(t)
     dims(t)
     loadThumb(t)
@@ -869,7 +883,22 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     v.playsInline = true
     v.preload = 'metadata'
     v.poster = item.thumb
+    const vo = opts.video ?? {}
+    v.muted = vo.muted === true
+    const loop = vo.loop ?? 'short'
+    if (loop === true) v.loop = true
+    else if (loop === 'short') {
+      // short clips (a booth boomerang) loop; decided once the real length is known (Drive's own figure, if we have it, applies at once)
+      v.loop = !!item.duration && item.duration <= 15
+      v.addEventListener('loadedmetadata', () => { v.loop = v.duration <= 15 }, { once: true })
+    }
     v.src = item.video!
+    if (vo.autoplay !== false) {
+      // the click that opened it allows sound; a browser that still refuses (a shared link opened cold) leaves it waiting for the play button
+      const go = () => void v.play().catch(() => {})
+      if (v.readyState >= 2) go()
+      else v.addEventListener('canplay', go, { once: true })
+    }
     v.addEventListener('error', () => {
       if (!item.embed || !t.el.contains(v)) return
       const f = document.createElement('iframe')
@@ -960,11 +989,15 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     return ids ? ids.map((id) => byId.get(id)).filter((i): i is VadliItem => !!i) : items
   }
 
+  /** What the album is made of, as a plural: photos, videos, or items for a mix. */
+  const nounFor = (total: number) => {
+    const videos = items.filter((i) => i.kind === 'video').length
+    return videos === 0 ? (total === 1 ? 'photo' : 'photos') : videos === total ? (total === 1 ? 'video' : 'videos') : total === 1 ? 'item' : 'items'
+  }
   /** "449 photos" (or videos / items), or "8 of 449 photos" in a picks / shared view. */
   function syncCount() {
     const total = items.length
-    const videos = items.filter((i) => i.kind === 'video').length
-    const noun = videos === 0 ? (total === 1 ? 'photo' : 'photos') : videos === total ? (total === 1 ? 'video' : 'videos') : total === 1 ? 'item' : 'items'
+    const noun = nounFor(total)
     const n = total.toLocaleString()
     handleLabel.textContent = total ? `${n} ${noun}` : 'Photos'
     countEl.hidden = !opts.showCount || !total
@@ -1424,6 +1457,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   const onKey = (e: KeyboardEvent) => {
+    if (!keysAreMine()) return
     // scroll keys: from the cloud they lead into the sheet; in the sheet they scroll it (the page has no focus to do it natively)
     if (explore && !open && !menuOpen && !editor && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const t = e.target as HTMLElement | null
@@ -1766,6 +1800,20 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
   field.addEventListener('touchend', endPull)
   field.addEventListener('touchcancel', endPull)
+  const seat: Seat = { visible: () => root.isConnected && root.getClientRects().length > 0 }
+  seats.add(seat)
+  const claimSeat = () => {
+    activeSeat = seat
+  }
+  for (const ev of ['pointerdown', 'pointerenter', 'focusin', 'wheel']) root.addEventListener(ev, claimSeat, { capture: true, passive: true })
+  /** Is this instance the one the keyboard is for? */
+  const keysAreMine = () => {
+    if (!seat.visible()) return false
+    if (seats.size < 2) return true
+    if (activeSeat && activeSeat !== seat && activeSeat.visible()) return false // another one was used last, and it is showing
+    if (!activeSeat || !activeSeat.visible()) return [...seats].find((s) => s.visible()) === seat // nobody claimed it: the first one showing
+    return true
+  }
   addEventListener('keydown', onKey)
   addEventListener('popstate', onPop)
   ro.observe(root)
@@ -1812,7 +1860,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       syncSelBar()
       opts.onReady?.(items)
       raf = requestAnimationFrame((n) => ((last = n), frame(n)))
-      if (layout === 'cloud') window.setTimeout(() => layout === 'cloud' && !open && showCoach(touchUi ? 'Drag to explore · swipe up for all photos' : 'Scroll down for all the photos', 'vadli:coach'), 1200)
+      if (layout === 'cloud') window.setTimeout(() => layout === 'cloud' && !open && showCoach(touchUi ? `Drag to explore · swipe up for all ${nounFor(items.length)}` : `Scroll down for all the ${nounFor(items.length)}`, 'vadli:coach'), 1200)
       if (opts.syncUrl && parseShare(location).file) applyHash()
     } catch (e) {
       fail(e)
@@ -1862,6 +1910,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       headRo.disconnect()
       tbRo.disconnect()
       removeEventListener('keydown', onKey)
+      seats.delete(seat)
+      if (activeSeat === seat) activeSeat = null
+      for (const ev of ['pointerdown', 'pointerenter', 'focusin', 'wheel']) root.removeEventListener(ev, claimSeat, { capture: true } as EventListenerOptions)
       removeEventListener('popstate', onPop)
       // leave the element as we found it, so it can be reused (a framework re-mounting a component does exactly that)
       for (const c of [...root.classList]) if (c === 'vadli' || c.startsWith('vadli--')) root.classList.remove(c)

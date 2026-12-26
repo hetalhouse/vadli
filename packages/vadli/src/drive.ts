@@ -12,7 +12,7 @@ interface DriveFile {
   name: string
   mimeType: string
   imageMediaMetadata?: { width?: number; height?: number; rotation?: number }
-  videoMediaMetadata?: { width?: number; height?: number }
+  videoMediaMetadata?: { width?: number; height?: number; durationMillis?: string | number }
 }
 
 export interface DriveOptions {
@@ -62,6 +62,7 @@ export function toItem(f: DriveFile, apiKey: string): VadliItem | null {
     full: thumbUrl(f.id, 1600),
     video: video ? `${API}/${f.id}?alt=media&key=${encodeURIComponent(apiKey)}` : undefined,
     embed: video ? `https://drive.google.com/file/d/${f.id}/preview` : undefined,
+    duration: video && Number(f.videoMediaMetadata?.durationMillis) > 0 ? Number(f.videoMediaMetadata!.durationMillis) / 1000 : undefined,
     page: `https://drive.google.com/file/d/${f.id}/view`,
     original: `${API}/${f.id}?alt=media&key=${encodeURIComponent(apiKey)}`,
   }

@@ -50,7 +50,7 @@ function sample(n: number): VadliItem[] {
     // `?flaky` points thumbnails at a URL the e2e tests answer with 429s, to exercise the retry/back-off path.
     ...(flaky ? { thumb: `${location.origin}/__thumb/${i}.svg` } : {}),
     // `?videos` makes every 5th sample a video (the source 404s on purpose: it exercises the player + fallback).
-    ...(location.search.includes('videos') && i % 5 === 0 ? { kind: 'video' as const, video: './missing.mp4', embed: 'about:blank' } : {}),
+    ...(location.search.includes('videos') && i % 5 === 0 ? { kind: 'video' as const, video: './missing.mp4', embed: 'about:blank', duration: 3 + (i % 7) * 12 } : {}),
   }))
 }
 
@@ -79,6 +79,12 @@ const instance = createVadli(document.getElementById('app')!, {
   // `?handle=0` turns the touch explore helpers off (most of the e2e tests use it; the ones for the helpers don't)
   ...(new URLSearchParams(location.search).get('handle') === '0' ? { handle: false } : {}),
   // `?tabs=0` keeps the quick actions at the top right on a phone (most of the e2e tests use it; the ones for the bottom bar don't)
+  // `?vautoplay=0`, `?vloop=1|0` (default: short clips loop), `?vmuted=1`: the video options (the e2e tests use them)
+  video: {
+    ...(new URLSearchParams(location.search).get('vautoplay') === '0' ? { autoplay: false } : {}),
+    ...(['1', '0'].includes(new URLSearchParams(location.search).get('vloop') ?? '') ? { loop: new URLSearchParams(location.search).get('vloop') === '1' } : {}),
+    ...(new URLSearchParams(location.search).get('vmuted') === '1' ? { muted: true } : {}),
+  },
   ...(new URLSearchParams(location.search).get('tabs') === '0' ? { tabs: false } : {}),
   ...(new URLSearchParams(location.search).get('brand') === '0' ? { brand: false } : {}), // `?brand=0` removes the "Made with Vadli" line
   ...(feedParam ? { feed: feedParam } : albumItems ? { items: albumItems } : key && folders.length ? { apiKey: key, folders, recursive: true } : { items: sample(60) }),

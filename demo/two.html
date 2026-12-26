@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Two Vadlis on one page (used by the tests)</title>
+    <style>
+      html,body{margin:0;background:#0b0d12;height:100%}
+      #a,#b{position:absolute;top:0;bottom:0;width:50%}
+      #a{left:0}#b{right:0}
+      body.tabs #b{left:0;right:0;width:100%}
+      body.tabs.hide-b #b{display:none}
+    </style>
+  </head>
+  <body>
+    <div id="a"></div>
+    <div id="b"></div>
+    <script type="module">
+      import { createVadli, sampleItems } from '../packages/vadli/src'
+      const q = new URLSearchParams(location.search)
+      if (q.has('tabs')) document.body.classList.add('tabs', 'hide-b')
+      // two instances: a photo album and a video album; syncUrl off (they would fight over the same #m= hash)
+      const common = { speed: 0, syncUrl: false, handle: true, header: undefined }
+      window.a = createVadli(document.getElementById('a'), { ...common, items: sampleItems(24), title: 'Photos' })
+      window.b = createVadli(document.getElementById('b'), {
+        ...common,
+        title: 'Videos',
+        items: sampleItems(24).map((it, i) => ({ ...it, id: 'v' + it.id, kind: 'video', video: '/clip.mp4', embed: 'about:blank', duration: 3 + i })),
+      })
+    </script>
+  </body>
+</html>
