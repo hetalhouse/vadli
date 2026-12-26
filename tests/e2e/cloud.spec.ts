@@ -3713,6 +3713,28 @@ test.describe('video playback', () => {
     await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
   })
 
+  test('autoplay asks to play at once: it does not wait for `canplay` (Safari sends none until it is asked to play)', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __plays: number[] }
+      w.__plays = []
+      const real = HTMLMediaElement.prototype.play
+      HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+        w.__plays.push(this.readyState) // how much data there was when play() was asked for
+        return real.call(this)
+      }
+    })
+    // the clip arrives slowly, so nothing is playable yet when the video is mounted
+    await page.route((u) => /\/missing\.mp4$/.test(u.pathname), async (r) => { await new Promise((res) => setTimeout(res, 900)); await r.fulfill({ status: 200, contentType: 'video/mp4', body: CLIP }) })
+    await page.goto('/?speed=0&videos')
+    await page.locator('.vadli-tile.is-video').first().waitFor()
+    const id = await page.locator('.vadli-tile.is-video').first().evaluate((e) => (e as HTMLElement).dataset.id!)
+    await expandTile(page, id)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __plays: number[] }).__plays.length)).toBeGreaterThan(0)
+    const first = await page.evaluate(() => (window as unknown as { __plays: number[] }).__plays[0])
+    expect(first).toBeLessThan(2) // HAVE_CURRENT_DATA is 2: asked to play before any frame was available
+    await expect.poll(async () => (await openVideoState(page))?.paused, { timeout: 8000 }).toBe(false) // and it does play once the data arrives
+  })
+
   test('the options turn autoplay, looping and sound off or on', async ({ page }) => {
     await openFirstVideo(page, '&vautoplay=0&vloop=0&vmuted=1')
     await page.waitForTimeout(800)
