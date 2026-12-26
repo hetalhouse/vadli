@@ -49,7 +49,7 @@ until then; `?tab=videos` opens straight on it. Its folder is `site.videos.folde
 copies, which play in every browser; the iPhone-format HEVC originals one folder up stay as the archive), overridden by the
 `VITE_VIDEO_FOLDERS` repo variable or `?vf=<folder id>`. List the folder the files are *in*: the demo reads folders recursively, so naming the
 parent would show originals and copies together. `?albums` shows the tabs with sample tiles (the e2e tests use it). Somebody else's shared
-folders (`?f=`) and the generated samples get no tabs.
+folders (`?f=`) and the generated samples get no tabs. Both albums are full Vadlis (the Videos tab has the same picks editor: move, resize, restore); switching tabs keeps the view you are in (the contact sheet stays the contact sheet), and the page's name is written once, in the bar (the albums' headings say what each album is).
 
 ## Releasing
 

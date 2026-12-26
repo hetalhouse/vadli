@@ -138,6 +138,12 @@ export interface VadliOptions {
    * only); `false` removes it.
    */
   brand?: boolean | VadliBrand
+  /**
+   * What this instance's saved picks and contact-sheet layouts are filed under (in the visitor's browser). Default: derived from the
+   * `folders`, the `feed`, or the `items` themselves, so each album on a page has its own. Set it to share them between instances, or to
+   * keep them when the list of items changes.
+   */
+  storageKey?: string
   /** How videos play when opened (see {@link VadliVideoOptions}). */
   video?: VadliVideoOptions
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
