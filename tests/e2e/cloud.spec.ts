@@ -3956,18 +3956,44 @@ test.describe('photos and videos tabs', () => {
     await page.goto('/?speed=0&albums')
     await page.locator('#app .vadli-tile').first().waitFor()
     const mark = (await page.locator('#albummark').textContent())!
-    expect(mark).toBe('Hetal & Brady')
-    await expect(page.locator('#app .vadli-heading')).toHaveText('Wedding photos')
+    expect(mark).toBe("Hetal & Brady's Wedding")
+    await expect(page.locator('#app .vadli-heading')).toHaveText('Photos')
     await page.locator('#albumtab-videos').click()
     await page.locator('#app-videos .vadli-tile').first().waitFor()
     await expect(page.locator('#app-videos .vadli-heading')).toHaveText('Photo booth')
     // not one of the two headings repeats the name in the bar
-    for (const h of await page.locator('.vadli-heading').allTextContents()) expect(h).not.toContain('Hetal')
+    for (const h of await page.locator('.vadli-heading').allTextContents()) { expect(h).not.toContain('Hetal'); expect(h).not.toContain('Wedding') }
     // the browser tab follows the tab
-    await expect.poll(() => page.title()).toBe('Photo booth \u00b7 Hetal & Brady')
+    await expect.poll(() => page.title()).toBe("Photo booth \u00b7 Hetal & Brady's Wedding")
     await page.locator('#albumtab-photos').click()
     await expect.poll(() => page.title()).not.toContain('Photo booth')
   })
+
+  for (const [label, width, height] of [['desktop', 1280, 700], ['a laptop', 900, 700], ['a tablet', 770, 900], ['a phone', 390, 800], ['the smallest phone', 320, 640]] as const) {
+    test(`the bar's name is in the albums' heading style and bigger than it, and fits (${label}, ${width}px)`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await page.goto('/?speed=0&albums')
+      await page.locator('#app .vadli-heading').waitFor()
+      const style = (sel: string) => page.locator(sel).evaluate((e) => { const c = getComputedStyle(e); return { family: c.fontFamily, weight: c.fontWeight, style: c.fontStyle, color: c.color, size: parseFloat(c.fontSize) } })
+      const mark = await style('#albummark')
+      const head = await style('#app .vadli-heading')
+      expect({ family: mark.family, weight: mark.weight, style: mark.style, color: mark.color }).toEqual({ family: head.family, weight: head.weight, style: head.style, color: head.color }) // the same font, weight and colour
+      expect(mark.size).toBeGreaterThan(head.size) // and bigger
+      // it fits: on one line, inside the screen, clear of the tabs, and the album starts below the bar (nothing hidden under it)
+      const r = await page.evaluate(() => {
+        const m = document.getElementById('albummark')!.getBoundingClientRect()
+        const t = document.querySelector('.albumtabs')!.getBoundingClientRect()
+        const bar = document.getElementById('albumbar')!.getBoundingClientRect()
+        const app = document.getElementById('app')!.getBoundingClientRect()
+        return { mRight: m.right, mH: m.height, mLeft: m.left, tLeft: t.left, tTop: t.top, mBottom: m.bottom, barBottom: bar.bottom, appTop: app.top, vw: innerWidth, sw: document.documentElement.scrollWidth }
+      })
+      expect(r.mRight).toBeLessThanOrEqual(r.vw) // not cut off
+      expect(r.sw).toBeLessThanOrEqual(r.vw) // no sideways scroll
+      expect(r.mH).toBeLessThan(mark.size * 1.5) // one line
+      expect(r.mRight <= r.tLeft || r.mBottom <= r.tTop).toBe(true) // beside the tabs, or above them: never on top of them
+      expect(r.appTop).toBeGreaterThanOrEqual(r.barBottom - 1) // the album begins under the bar
+    })
+  }
 
   test('an explicit ?title= still names the photos, and the plain demo page keeps its own title', async ({ page }) => {
     await page.goto('/?speed=0&albums&title=Our%20day')
