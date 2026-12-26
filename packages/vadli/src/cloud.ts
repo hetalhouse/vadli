@@ -989,11 +989,15 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     return ids ? ids.map((id) => byId.get(id)).filter((i): i is VadliItem => !!i) : items
   }
 
+  /** What the album is made of, as a plural: photos, videos, or items for a mix. */
+  const nounFor = (total: number) => {
+    const videos = items.filter((i) => i.kind === 'video').length
+    return videos === 0 ? (total === 1 ? 'photo' : 'photos') : videos === total ? (total === 1 ? 'video' : 'videos') : total === 1 ? 'item' : 'items'
+  }
   /** "449 photos" (or videos / items), or "8 of 449 photos" in a picks / shared view. */
   function syncCount() {
     const total = items.length
-    const videos = items.filter((i) => i.kind === 'video').length
-    const noun = videos === 0 ? (total === 1 ? 'photo' : 'photos') : videos === total ? (total === 1 ? 'video' : 'videos') : total === 1 ? 'item' : 'items'
+    const noun = nounFor(total)
     const n = total.toLocaleString()
     handleLabel.textContent = total ? `${n} ${noun}` : 'Photos'
     countEl.hidden = !opts.showCount || !total
@@ -1856,7 +1860,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       syncSelBar()
       opts.onReady?.(items)
       raf = requestAnimationFrame((n) => ((last = n), frame(n)))
-      if (layout === 'cloud') window.setTimeout(() => layout === 'cloud' && !open && showCoach(touchUi ? 'Drag to explore · swipe up for all photos' : 'Scroll down for all the photos', 'vadli:coach'), 1200)
+      if (layout === 'cloud') window.setTimeout(() => layout === 'cloud' && !open && showCoach(touchUi ? `Drag to explore · swipe up for all ${nounFor(items.length)}` : `Scroll down for all the ${nounFor(items.length)}`, 'vadli:coach'), 1200)
       if (opts.syncUrl && parseShare(location).file) applyHash()
     } catch (e) {
       fail(e)

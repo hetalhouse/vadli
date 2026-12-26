@@ -3795,3 +3795,13 @@ test.describe('two instances on one page', () => {
     expect((await state(page)).b).toBe('cloud')
   })
 })
+
+test('the first-visit hint says what the album is made of: videos, not "photos"', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&handle=1&videos') // a mix of photos and videos
+  await page.locator(tile).first().waitFor()
+  await expect(page.locator('.vadli-coach')).toHaveText('Scroll down for all the items', { timeout: 6000 })
+  await page.goto('/two.html') // the right-hand one is all videos
+  await page.locator('#b .vadli-tile').first().waitFor()
+  await expect(page.locator('#a .vadli-coach')).toHaveText('Scroll down for all the photos', { timeout: 6000 })
+})
