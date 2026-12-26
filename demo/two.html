@@ -20,7 +20,7 @@
       const q = new URLSearchParams(location.search)
       if (q.has('tabs')) document.body.classList.add('tabs', 'hide-b')
       // two instances: a photo album and a video album; syncUrl off (they would fight over the same #m= hash)
-      const common = { speed: 0, syncUrl: false, handle: true, header: undefined }
+      const common = { speed: Number(q.get('speed') ?? 0), syncUrl: false, handle: true, header: undefined } // ?speed=1: the tiles drift
       window.a = createVadli(document.getElementById('a'), { ...common, items: sampleItems(24), title: 'Photos' })
       window.b = createVadli(document.getElementById('b'), {
         ...common,

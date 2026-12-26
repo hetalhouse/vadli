@@ -161,6 +161,7 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 | `header` | none | `{ title?, subtitle? }`: the heading and a line under it, e.g. the date and place of the occasion (`title` is shorthand for `header.title`). `setHeader(h)` changes it later, `setHeader(null)` removes it. |
 | `footer` | none | `{ text?, links? }`: a closing note. `text` is plain text (a blank line starts a new paragraph); `links` is `[{ label, href }]` (only `http(s):` and `mailto:` links are shown). It sits under the last row of the contact sheet and, so every view can reach it, in an **About** section of the ☰ menu. `setFooter(f)` / `setFooter(null)` change or remove it. |
 | `brand` | `true` | The branding line, **Made with Vadli · hetalhouse.github.io ↗**, the last thing at the end of the contact sheet (below the buttons and your `footer` note) and at the bottom of the ☰ menu, so every view can reach it. `{ label, href }` changes the words and the link (http / https only); `false` removes it. |
+| `storageKey` | derived | What the visitor's saved picks and contact-sheet layouts are filed under (in their browser). By default it comes from the `folders`, the `feed` or the `items`, so each album on a page has its own; set it to share them between instances, or to keep them when the list changes. |
 | `tabs` | `true` | On touch screens: the quick actions (**Sheet / Cloud**, **Select**, **Picks** with its count, **Play**, **More**) are a labelled bar along the bottom, where a thumb reaches, instead of small icons at the top right. `false` keeps the icons at the top. Does nothing on mouse-and-keyboard screens. |
 | `handle` | `true` | Helps a first-time visitor find the way on. A "448 photos" handle at the bottom opens the contact sheet when clicked or tapped (or dragged up) and a one-time hint says so. With a mouse and keyboard, **scrolling down** (the wheel, ↓, Page Down, End, Space) in the cloud leads on into the sheet, so its end (the footer) is reached by scrolling, and a fresh scroll up at the top returns to the cloud; in the sheet End, Page Down and Home scroll it. On touch screens: dragging the cloud pans it and pulling down at the top of the sheet returns. `false` turns all of it off. |
 | `shareViewLink` | | `(view) => url`: the link "Share this view" / "Share album" copies. Give it a share page (below) and the link unfurls with a picture. |
@@ -441,7 +442,7 @@ so; the open video's Download button gets the file itself.
 
 A photo album and a video album can share a page (a site with two sections or tabs). The keyboard (Esc, ←/→, Page Down, End...)
 belongs to the instance the visitor last used (pointer, focus or wheel); one that is not showing, such as a hidden tab, never reacts;
-before anyone has used either, the first one showing does. Set `syncUrl: false` on all but one: they would fight over the same `#m=`
+before anyone has used either, the first one showing does. An instance can be hidden (`display:none`, a tab you are not on) and shown again: it keeps its layout. Set `syncUrl: false` on all but one: they would fight over the same `#m=`
 hash. With a single instance nothing changes.
 
 ## Develop

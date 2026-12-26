@@ -1611,11 +1611,12 @@ test('the picks sheet and the contact sheet remember their layouts separately', 
   const keys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('vadli:sheet')).sort())
   // each sheet saves under its own key (selecting a photo in the full sheet raised it, which is saved too)
   await page.waitForTimeout(450)
-  expect(await keys()).toEqual(['vadli:sheet-picks:items', 'vadli:sheet:items'])
+  const album = 'items:60:sample000000:sample000059' // an items list is filed under its own name (not one shared "items")
+  expect(await keys()).toEqual([`vadli:sheet-picks:${album}`, `vadli:sheet:${album}`])
   const q = byId(await sheetObjs(page), 'sample000010')
   await dragMouse(page, centre(q), { x: centre(q).x + 60, y: centre(q).y + 50 })
   await page.waitForTimeout(450)
-  const savedAll = await page.evaluate(() => JSON.parse(localStorage.getItem('vadli:sheet:items')!).items.sample000010)
+  const savedAll = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).items.sample000010, `vadli:sheet:${album}`)
   expect(savedAll.l).toBeGreaterThan(byId(await sheetObjs(page), 'sample000001').left - 1000) // it saved the full sheet's own layout
 })
 
@@ -3804,6 +3805,44 @@ test.describe('two instances on one page', () => {
     await expect.poll(async () => (await state(page)).b).toBe('sheet')
   })
 
+  test('each album keeps its own picks: two item lists on one page do not overwrite each other\'s saved picks', async ({ page }) => {
+    await page.goto('/two.html')
+    await page.locator('#a .vadli-tile').first().waitFor()
+    await page.locator('#b .vadli-tile').first().waitFor()
+    await page.evaluate(() => {
+      const w = window as unknown as { a: { items: { id: string }[]; select(id: string): void }; b: { items: { id: string }[]; select(id: string): void } }
+      w.a.items.slice(0, 3).forEach((i) => w.a.select(i.id))
+      w.b.items.slice(0, 2).forEach((i) => w.b.select(i.id))
+    })
+    await page.reload() // what each had saved comes back
+    await page.locator('#a .vadli-tile').first().waitFor()
+    const picks = await page.evaluate(() => {
+      const w = window as unknown as { a: { selection(): string[] }; b: { selection(): string[] } }
+      return { a: w.a.selection().length, b: w.b.selection().length, keys: Object.keys(localStorage).filter((k) => k.startsWith('vadli:sel:')).length }
+    })
+    expect(picks).toEqual({ a: 3, b: 2, keys: 2 }) // (one shared "items" key made the second overwrite the first)
+  })
+
+  test('hiding an instance (display:none) and showing it again does not squeeze its tiles against the top', async ({ page }) => {
+    await page.goto('/two.html?speed=1') // the tiles DRIFT: that is what carried them into the empty box
+    await page.locator('#a .vadli-tile').first().waitFor()
+    await page.waitForTimeout(1200)
+    const spread = () =>
+      page.evaluate(() => {
+        const ys = [...document.querySelectorAll('#a .vadli-tile')].map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 })
+        return { low: ys.filter((y) => y > innerHeight / 3).length, n: ys.length, maxY: Math.max(...ys) }
+      })
+    const before = await spread()
+    expect(before.low).toBeGreaterThan(before.n / 3) // the cloud fills the height
+    await page.evaluate(() => { document.getElementById('a')!.style.display = 'none' })
+    await page.waitForTimeout(1500) // hidden for a while: it is 0 x 0 and the drift keeps going
+    await page.evaluate(() => { document.getElementById('a')!.style.display = '' })
+    await page.waitForTimeout(600)
+    const after = await spread()
+    expect(after.low).toBeGreaterThan(after.n / 3) // still fills it (it was all within the top fifth)
+    expect(after.maxY).toBeGreaterThan(before.maxY * 0.7)
+  })
+
   test('Escape closes the open photo of that instance only', async ({ page }) => {
     await page.goto('/two.html')
     await page.locator('#a .vadli-tile').first().waitFor()
@@ -3869,6 +3908,97 @@ test.describe('photos and videos tabs', () => {
     await page.locator('#albumtab-photos').click() // and back: nothing rebuilt
     await expect(page.locator('#app')).toBeVisible()
     expect(new URL(page.url()).searchParams.has('tab')).toBe(false)
+  })
+
+  test('switching tabs keeps the way you are looking: the contact sheet stays the contact sheet (and the cloud the cloud)', async ({ page }) => {
+    await page.goto('/?speed=0&albums&editor=0')
+    await page.locator('#app .vadli-tile').first().waitFor()
+    await page.locator('#app .vadli-tb-view').click() // photos: into the contact sheet
+    await expect.poll(async () => (await views(page)).photos).toBe('sheet')
+    await page.locator('#albumtab-videos').click() // videos are made now, and made in the sheet
+    await page.locator('#app-videos .vadli-tile').first().waitFor()
+    expect((await views(page)).videos).toBe('sheet')
+    await expect(page.locator('#app-videos.vadli--grid')).toHaveCount(1)
+    await page.locator('#app-videos .vadli-tb-view').click() // videos: back to the cloud
+    await expect.poll(async () => (await views(page)).videos).toBe('cloud')
+    await page.locator('#albumtab-photos').click() // the photos follow: cloud again
+    await expect.poll(async () => (await views(page)).photos).toBe('cloud')
+    await page.locator('#app .vadli-tb-view').click() // photos: sheet again, then to the videos that already exist
+    await page.locator('#albumtab-videos').click()
+    await expect.poll(async () => (await views(page)).videos).toBe('sheet')
+  })
+
+  test('the videos\' picks page is the same editor as the photos\' (it fills the area), and its words say videos', async ({ page }) => {
+    await page.goto('/?speed=0&albums&editor=picks')
+    await page.locator('#app .vadli-tile').first().waitFor()
+    await page.locator('#albumtab-videos').click()
+    await page.locator('#app-videos .vadli-tile').first().waitFor()
+    await page.evaluate(() => { const v = (window as unknown as { vadliVideos: { items: { id: string }[]; select(id: string): void } }).vadliVideos; v.items.slice(0, 5).forEach((i) => v.select(i.id)) })
+    await page.locator('#app-videos .vadli-tb-picks').click()
+    await expect.poll(() => page.evaluate(() => !!(window as unknown as { vadliVideos: { sheet: unknown } }).vadliVideos.sheet), { timeout: 15000 }).toBe(true) // the editor, not a plain grid
+    await expect(page.locator('#app-videos .vadli-editbar')).toBeVisible()
+    const fits = () => page.evaluate(() => { const r = document.querySelector('#app-videos')!.getBoundingClientRect(); const c = document.querySelector('#app-videos .vadli-sheet canvas')!.getBoundingClientRect(); return { w: Math.round(c.width), rootW: Math.round(r.width), h: Math.round(c.height), rootH: Math.round(r.height) } })
+    const f = await fits()
+    expect(f.w).toBe(f.rootW) // across the whole page...
+    expect(f.h).toBeGreaterThan(f.rootH * 0.7) // ...and down it (the room under the heading)
+    // the words name what is in the album: videos here, photos on the other tab
+    await expect(page.locator('#app-videos .vadli-tb-select')).toHaveAttribute('aria-label', 'Select videos')
+    await expect(page.locator('#app-videos .vadli-tb-picks')).toHaveAttribute('aria-label', 'Back to all videos')
+    // switch away and back: the editor is not squeezed
+    await page.locator('#albumtab-photos').click()
+    await page.waitForTimeout(500)
+    await page.locator('#albumtab-videos').click()
+    await page.waitForTimeout(500)
+    expect(await fits()).toEqual(f)
+  })
+
+  test('the name is written once: the bar says "Hetal & Brady", the albums\' headings say what they are', async ({ page }) => {
+    await page.goto('/?speed=0&albums')
+    await page.locator('#app .vadli-tile').first().waitFor()
+    const mark = (await page.locator('#albummark').textContent())!
+    expect(mark).toBe('Hetal & Brady')
+    await expect(page.locator('#app .vadli-heading')).toHaveText('Wedding photos')
+    await page.locator('#albumtab-videos').click()
+    await page.locator('#app-videos .vadli-tile').first().waitFor()
+    await expect(page.locator('#app-videos .vadli-heading')).toHaveText('Photo booth')
+    // not one of the two headings repeats the name in the bar
+    for (const h of await page.locator('.vadli-heading').allTextContents()) expect(h).not.toContain('Hetal')
+    // the browser tab follows the tab
+    await expect.poll(() => page.title()).toBe('Photo booth \u00b7 Hetal & Brady')
+    await page.locator('#albumtab-photos').click()
+    await expect.poll(() => page.title()).not.toContain('Photo booth')
+  })
+
+  test('an explicit ?title= still names the photos, and the plain demo page keeps its own title', async ({ page }) => {
+    await page.goto('/?speed=0&albums&title=Our%20day')
+    await expect(page.locator('#app .vadli-heading')).toHaveText('Our day')
+    await page.goto('/?speed=0&title=Hello%20World') // no bar: the heading is whatever the title is, as ever
+    await expect(page.locator('#app .vadli-heading')).toHaveText('Hello World')
+    await expect(page.locator('#albumbar')).toBeHidden()
+  })
+
+  test('an album that was hidden and shown again is still spread over the whole screen (it was squeezed against the top)', async ({ page }) => {
+    await page.goto('/?speed=1&albums&editor=0') // drifting: that is what squeezed them
+    await page.locator('#app .vadli-tile').first().waitFor()
+    const spread = (sel: string) =>
+      page.evaluate((sel) => {
+        const ys = [...document.querySelectorAll(`${sel} .vadli-tile`)].map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 })
+        return { low: ys.filter((y) => y > innerHeight / 3).length, n: ys.length, maxY: Math.max(...ys) }
+      }, sel)
+    const before = await spread('#app')
+    expect(before.low).toBeGreaterThan(before.n / 3) // the cloud fills the screen
+    await page.locator('#albumtab-videos').click()
+    await page.locator('#app-videos .vadli-tile').first().waitFor()
+    await page.waitForTimeout(1200) // the photos are hidden for a while
+    await page.locator('#albumtab-photos').click() // shown again after being hidden
+    await page.waitForTimeout(500)
+    const after = await spread('#app')
+    expect(after.low).toBeGreaterThan(after.n / 3) // ...and still does
+    expect(after.maxY).toBeGreaterThan(before.maxY * 0.7)
+    await page.locator('#albumtab-videos').click()
+    await page.waitForTimeout(400)
+    const vids = await spread('#app-videos')
+    expect(vids.low).toBeGreaterThan(vids.n / 3)
   })
 
   test('?tab=videos lands on the videos; the photos are made only when their tab is clicked', async ({ page }) => {

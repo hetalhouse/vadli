@@ -12,6 +12,8 @@ const background = new URLSearchParams(location.search).get('bg') || (import.met
 // beside the page, and sets VITE_ALBUM=1. `?album` turns it on locally. Off (the default), nothing is fetched and the
 // instance starts synchronously. On, but no file (a 404, or the dev server's html fallback) = Drive folders, else samples.
 const useAlbum = import.meta.env.VITE_ALBUM === '1' || location.search.includes('album')
+// `?editor=0` = the plain grid everywhere; `?editor=all` = the editor in the full contact sheet too (the e2e tests use it)
+const editorOption = new URLSearchParams(location.search).get('editor') === '0' ? { editor: false } : new URLSearchParams(location.search).get('editor') === 'all' ? { editor: 'all' as const } : {}
 const videoOptions = {
   ...(new URLSearchParams(location.search).get('vautoplay') === '0' ? { autoplay: false } : {}),
   ...(['1', '0'].includes(new URLSearchParams(location.search).get('vloop') ?? '') ? { loop: new URLSearchParams(location.search).get('vloop') === '1' } : {}),
@@ -74,14 +76,17 @@ type AlbumTab = 'photos' | 'videos'
 const landing: AlbumTab = withAlbums && new URLSearchParams(location.search).get('tab') === 'videos' ? 'videos' : 'photos'
 
 /** The photos: the whole demo as it always was (shared folders, share pages, the soundtrack, the editor...). */
-function makePhotos(): Vadli {
+function makePhotos(view?: 'cloud' | 'sheet'): Vadli {
+  // With the Photos / Videos bar showing, the bar carries the name: this album's heading says what it is (`?title=` still wins)
+  const heading = titleParam ?? (withAlbums ? (site.photosTitle ?? 'Photos') : title)
   const instance = createVadli(document.getElementById('app')!, {
     background,
-    ...(title ? { title } : {}),
-    ...(subtitle ? { header: { title, subtitle } } : {}),
+    ...(view ? { view } : {}), // carried over from the other tab
+    ...(heading ? { title: heading } : {}),
+    ...(subtitle ? { header: { title: heading, subtitle } } : {}),
     ...(ours && site.footer ? { footer: site.footer } : {}),
     // `?editor=0` = the plain grid everywhere; `?editor=all` = the editor in the full contact sheet too (the e2e tests use it)
-    ...(new URLSearchParams(location.search).get('editor') === '0' ? { editor: false } : new URLSearchParams(location.search).get('editor') === 'all' ? { editor: 'all' as const } : {}),
+    ...editorOption,
     ...(Number(new URLSearchParams(location.search).get('maxloaded')) ? { sheetMaxLoaded: Number(new URLSearchParams(location.search).get('maxloaded')) } : {}),
     ...(soundtrack ? { soundtrack } : {}),
     ...(soundtrackLink ? { soundtrackLink } : {}),
@@ -113,7 +118,7 @@ function makePhotos(): Vadli {
   }
   tabTitle(title)
   // No title given: a single Drive folder of our own is named after its folder, like an album.
-  if (!title && titleParam === null && !albumItems && key && !shared.length && folders.length === 1) {
+  if (!title && titleParam === null && !withAlbums && !albumItems && key && !shared.length && folders.length === 1) {
     fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folders[0])}?fields=name&key=${encodeURIComponent(key)}`)
       .then((r) => (r.ok ? (r.json() as Promise<{ name?: string }>) : null))
       .then((f) => {
@@ -129,10 +134,11 @@ function makePhotos(): Vadli {
 }
 
 /** The videos: a second Vadli. syncUrl is off (two instances would fight over the same #m= hash; here the URL says which tab). */
-function makeVideos(): Vadli {
+function makeVideos(view?: 'cloud' | 'sheet'): Vadli {
   const head = site.videos ?? { title: 'Videos', subtitle: '' }
   const v = createVadli(document.getElementById('app-videos')!, {
     background,
+    ...(view ? { view } : {}), // carried over from the other tab
     title: head.title,
     ...(head.subtitle ? { header: { title: head.title, subtitle: head.subtitle } } : {}),
     ...(ours && site.footer ? { footer: site.footer } : {}),
@@ -142,7 +148,7 @@ function makeVideos(): Vadli {
     ...(speedParam !== null && speedParam !== '' && !Number.isNaN(Number(speedParam)) ? { speed: Number(speedParam) } : {}),
     ...(new URLSearchParams(location.search).get('handle') === '0' ? { handle: false } : {}),
     ...(new URLSearchParams(location.search).get('tabs') === '0' ? { tabs: false } : {}),
-    editor: false, // a plain grid: the picks editor is for photos
+    ...editorOption, // the picks editor too: moving, resizing and restoring work for videos as for photos
     ...(key && videoFolders.length && !new URLSearchParams(location.search).has('albums') ? { apiKey: key, folders: videoFolders, recursive: true } : { items: sampleVideos(24) }),
   })
   ;(window as unknown as { vadliVideos: unknown }).vadliVideos = v
@@ -155,6 +161,7 @@ function sampleVideos(n: number): VadliItem[] {
 }
 
 const made: Partial<Record<AlbumTab, Vadli>> = {}
+let photosDocTitle = ''
 function show(tab: AlbumTab) {
   document.getElementById('app')!.hidden = tab !== 'photos'
   document.getElementById('app-videos')!.hidden = tab !== 'videos'
@@ -162,8 +169,20 @@ function show(tab: AlbumTab) {
     const b = document.getElementById(`albumtab-${t}`)
     b?.setAttribute('aria-selected', String(t === tab))
   }
+  // The way you are looking (the drifting cloud, or the contact sheet) goes with you: switching from the photos in the contact sheet
+  // to the videos shows the videos in the contact sheet too, not back in the cloud.
+  const leaving = (['photos', 'videos'] as const).find((t) => t !== tab && made[t])
+  const view = leaving ? made[leaving]!.view : undefined
   // each one is made the first time it is shown: a hidden box has no size to lay out in
-  if (!made[tab]) made[tab] = tab === 'photos' ? makePhotos() : makeVideos()
+  if (!made[tab]) {
+    made[tab] = tab === 'photos' ? makePhotos(view) : makeVideos(view)
+    if (tab === 'photos') photosDocTitle = document.title // what makePhotos() set it to
+  } else if (view && made[tab]!.view !== view) {
+    made[tab]!.setView(view)
+  }
+  // the browser tab says where you are
+  if (tab === 'videos') document.title = [site.videos?.title, site.mark].filter(Boolean).join(' \u00b7 ') || 'Videos'
+  else if (photosDocTitle) document.title = photosDocTitle
 }
 
 if (!withAlbums) {

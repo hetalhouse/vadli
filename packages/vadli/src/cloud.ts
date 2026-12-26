@@ -328,7 +328,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let sharedIds: string[] = []
   const selected = new Set<string>()
   // what the saved picks and the saved sheet layouts belong to: the folders, else the feed's address, else the bare items
-  const sourceKey = [...(opts.folders ?? [])].sort().join(',') || opts.feed || 'items'
+  // What the visitor's saved picks and sheet layouts are filed under: the folders, the feed, or (for `items`) the list itself. Two Vadlis on
+  // a page each need their own: with a shared key one overwrote the other's picks.
+  const itemsKey = opts.items?.length ? `items:${opts.items.length}:${opts.items[0].id}:${opts.items[opts.items.length - 1].id}` : 'items'
+  const sourceKey = opts.storageKey || [...(opts.folders ?? [])].sort().join(',') || opts.feed || itemsKey
   const storeKey = `vadli:sel:${sourceKey}`
   let busy = false
   let menuOpen = false
@@ -669,10 +672,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let actionsSig = ''
   function syncFooterActions() {
     const acts: [string, string, () => void][] = []
-    if (mode !== 'all') acts.push(['back', '‹ All photos', () => setMode('all')])
+    if (mode !== 'all') acts.push(['back', `‹ All ${things()}`, () => setMode('all')])
     else if (layout === 'sheet') acts.push(['cloud', 'Cloud view', () => setLayout('cloud')])
     if (opts.selectable) {
-      acts.push(['select', selectMode ? 'Stop selecting' : 'Select photos', () => {
+      acts.push(['select', selectMode ? 'Stop selecting' : `Select ${things()}`, () => {
         setSelectMode(!selectMode)
         field.scrollTo({ top: 0, behavior: 'smooth' }) // the "tap photos to select" pill is up there
       }])
@@ -990,6 +993,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   /** What the album is made of, as a plural: photos, videos, or items for a mix. */
+  const things = () => nounFor(items.length)
   const nounFor = (total: number) => {
     const videos = items.filter((i) => i.kind === 'video').length
     return videos === 0 ? (total === 1 ? 'photo' : 'photos') : videos === total ? (total === 1 ? 'video' : 'videos') : total === 1 ? 'item' : 'items'
@@ -1000,6 +1004,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const noun = nounFor(total)
     const n = total.toLocaleString()
     handleLabel.textContent = total ? `${n} ${noun}` : 'Photos'
+    // the words that name the album's contents follow it: an album of videos says "Select videos", "‹ All videos"
+    selectModeBtn.textContent = selectMode ? 'Stop selecting' : `Select ${noun}`
+    backBtn.setAttribute('aria-label', `Back to all ${noun}`)
+    backBtn.title = `Back to all ${noun}`
+    syncToolbar()
     countEl.hidden = !opts.showCount || !total
     if (countEl.hidden) return
     const shown = editor ? editor.shown : view.length
@@ -1040,11 +1049,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     setIcon(tbView, layout === 'cloud' ? 'grid' : 'cloud', layout === 'cloud' ? 'Contact sheet' : 'Cloud', layout === 'cloud' ? 'Sheet' : 'Cloud') // shows where a tap goes
     tbSelect.classList.toggle('is-on', selectMode)
     tbSelect.setAttribute('aria-pressed', String(selectMode))
-    setIcon(tbSelect, 'select', selectMode ? 'Stop selecting' : 'Select photos', selectMode ? 'Selecting' : 'Select') // on = a state ("Selecting"), not a finished action: the one "Done" is in the pill
+    setIcon(tbSelect, 'select', selectMode ? 'Stop selecting' : `Select ${things()}`, selectMode ? 'Selecting' : 'Select') // on = a state ("Selecting"), not a finished action: the one "Done" is in the pill
     const sub = mode !== 'all'
     tbPicks.hidden = !opts.selectable || (!selected.size && !sub)
     tbPicks.classList.toggle('is-on', sub)
-    setIcon(tbPicks, 'picks', sub ? 'Back to all photos' : 'View picks', sub ? 'All' : 'Picks')
+    setIcon(tbPicks, 'picks', sub ? `Back to all ${things()}` : 'View picks', sub ? 'All' : 'Picks')
     tbBadge.textContent = String(selected.size)
     tbBadge.hidden = !selected.size
     tbMusic.hidden = musicRow.hidden
@@ -1056,7 +1065,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     selectMode = on
     root.classList.toggle('vadli--selecting', on)
     selectPill.hidden = !on
-    selectModeBtn.textContent = on ? 'Stop selecting' : 'Select photos'
+    selectModeBtn.textContent = on ? 'Stop selecting' : `Select ${things()}`
     selectModeBtn.classList.toggle('is-on', on)
     syncToolbar()
     editor?.setPickMode(on) // on the sheet: a tap toggles the photo's pick instead of selecting it for editing
@@ -1506,8 +1515,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   })
   tbRo.observe(toolbar)
   const ro = new ResizeObserver(() => {
-    W = root.clientWidth
-    H = root.clientHeight
+    const w = root.clientWidth
+    const h = root.clientHeight
+    // Hidden (display:none: the tab you are not on) is a size of 0 x 0, not a resize: laying the tiles out in a box with no size squeezed
+    // them all against the top, and nothing spread them out again when it came back. Keep the layout; the next real size re-fits it.
+    if (!w || !h) return
+    W = w
+    H = h
     const reopen = open?.item.id
     if (open) collapse(false)
     const before = k
