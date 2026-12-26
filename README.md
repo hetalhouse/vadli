@@ -41,6 +41,16 @@ npm run test:e2e         # the browser tests
 npm run check:package    # every file each package.json points at exists (CI runs this)
 ```
 
+### The demo's Photos and Videos tabs
+
+For **our own** Drive album (a key and `VITE_DRIVE_FOLDERS` set), the demo is two Vadlis on one page: **Photos** (the album) and **Videos** (the
+photo-booth clips from the welcome party). The Videos Vadli is made the first time its tab is opened, so its folder is not even requested
+until then; `?tab=videos` opens straight on it. Its folder is `site.videos.folders` in `demo/site.ts` (`Pics / 2026 / wedding / Video / H.264`: web
+copies, which play in every browser; the iPhone-format HEVC originals one folder up stay as the archive), overridden by the
+`VITE_VIDEO_FOLDERS` repo variable or `?vf=<folder id>`. List the folder the files are *in*: the demo reads folders recursively, so naming the
+parent would show originals and copies together. `?albums` shows the tabs with sample tiles (the e2e tests use it). Somebody else's shared
+folders (`?f=`) and the generated samples get no tabs.
+
 ## Releasing
 
 Three npm packages go out together (`@hetalhouse/vadli`, then `-react` and `-angular`, which peer-depend on it). The

@@ -13,11 +13,37 @@
   <style>
     html, body { margin: 0; height: 100%; background: #0b0d12; overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
     /* fixed + inset 0 follows the *visible* area on phones (100vh is taller than it when the browser toolbars show) */
-    #app { position: fixed; inset: 0; }
+    #app, #app-videos { position: fixed; inset: 0; }
+    #app[hidden], #app-videos[hidden] { display: none; }
+    /* Photos / Videos: only for our own album (see main.ts); a slim bar above the two albums */
+    .albumbar {
+      position: fixed; z-index: 20; top: 0; left: 0; right: 0; height: calc(56px + env(safe-area-inset-top));
+      padding: env(safe-area-inset-top) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      background: rgb(11 13 18 / 0.94); border-bottom: 1px solid rgb(255 255 255 / 0.1);
+      -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    }
+    .albumbar[hidden] { display: none; }
+    .albummark { font: italic 400 22px/1 Georgia, 'Times New Roman', serif; color: #e8d9b0; white-space: nowrap; }
+    .albumtabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgb(255 255 255 / 0.07); }
+    .albumtab { appearance: none; border: 0; background: none; color: rgb(255 255 255 / 0.72); font: 600 14px system-ui, sans-serif; min-height: 36px; min-width: 76px; padding: 0 16px; border-radius: 999px; cursor: pointer; }
+    .albumtab:hover { color: #fff; }
+    .albumtab[aria-selected='true'] { background: #7aa2ff; color: #0b0d12; }
+    .albumtab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    body.has-albums #app, body.has-albums #app-videos { top: calc(56px + env(safe-area-inset-top)); }
+    @media (max-width: 420px) { .albummark { font-size: 19px; } .albumtab { min-width: 66px; padding: 0 12px; } }
   </style>
 </head>
 <body>
+  <header class="albumbar" id="albumbar" hidden>
+    <span class="albummark" id="albummark">Hetal &amp; Brady</span>
+    <nav class="albumtabs" role="tablist" aria-label="Photos and videos">
+      <button class="albumtab" role="tab" id="albumtab-photos" data-tab="photos" aria-selected="true">Photos</button>
+      <button class="albumtab" role="tab" id="albumtab-videos" data-tab="videos" aria-selected="false">Videos</button>
+    </nav>
+  </header>
   <div id="app"></div>
+  <div id="app-videos" hidden></div>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

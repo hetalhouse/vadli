@@ -3827,3 +3827,68 @@ test('the first-visit hint says what the album is made of: videos, not "photos"'
   await page.locator('#b .vadli-tile').first().waitFor()
   await expect(page.locator('#a .vadli-coach')).toHaveText('Scroll down for all the photos', { timeout: 6000 })
 })
+
+// ---- the demo's Photos / Videos tabs (our own album; `?albums` shows them with sample tiles): a second Vadli behind the Videos tab
+
+test.describe('photos and videos tabs', () => {
+  test.use({ viewport: { width: 1200, height: 700 } })
+  const views = (page: P) =>
+    page.evaluate(() => {
+      const w = window as unknown as { vadli?: { view: string }; vadliVideos?: { view: string } }
+      return { photos: w.vadli?.view ?? null, videos: w.vadliVideos?.view ?? null }
+    })
+
+  test('only our own album gets the tab bar (or ?albums); an ordinary demo page does not', async ({ page }) => {
+    await page.goto('/?speed=0')
+    await page.locator(tile).first().waitFor()
+    await expect(page.locator('#albumbar')).toBeHidden()
+    expect(await page.evaluate(() => !!(window as unknown as { vadli?: unknown }).vadli)).toBe(true) // made at once, as it always was
+    await page.goto('/?speed=0&albums')
+    await expect(page.locator('#albumbar')).toBeVisible()
+    await expect(page.locator('#albumtab-photos')).toHaveAttribute('aria-selected', 'true')
+    // the word in an address that merely CONTAINS "albums" (a feed at /albums/x.json) is not the ?albums switch
+    await page.goto('/?speed=0&feed=/albums/none.json')
+    await expect(page.locator('#albumbar')).toBeHidden()
+    await expect(page.locator('body')).not.toHaveClass(/has-albums/)
+  })
+
+  test('opens on the photos; the videos are not made until their tab is shown, then say "videos" with their length', async ({ page }) => {
+    await page.goto('/?speed=0&albums')
+    await page.locator('#app .vadli-tile').first().waitFor()
+    await expect(page.locator('#app-videos')).toBeHidden()
+    await expect(page.locator('#app-videos .vadli')).toHaveCount(0)
+    await page.locator('#albumtab-videos').click()
+    await expect(page.locator('#app')).toBeHidden()
+    await page.locator('#app-videos .vadli-tile').first().waitFor()
+    await expect(page.locator('#app-videos .vadli-count')).toHaveText('24 videos')
+    await expect(page.locator('#app-videos .vadli-heading')).toHaveText('Photo booth')
+    await expect(page.locator('#app-videos .vadli-tile.is-video .vadli-play').first()).toHaveText(/^▶ 0:0[345]$/)
+    const u = new URL(page.url())
+    expect(u.searchParams.get('tab')).toBe('videos')
+    expect(u.searchParams.get('speed')).toBe('0') // the other parameters are kept
+    await page.locator('#albumtab-photos').click() // and back: nothing rebuilt
+    await expect(page.locator('#app')).toBeVisible()
+    expect(new URL(page.url()).searchParams.has('tab')).toBe(false)
+  })
+
+  test('?tab=videos lands on the videos; the photos are made only when their tab is clicked', async ({ page }) => {
+    await page.goto('/?speed=0&albums&tab=videos')
+    await page.locator('#app-videos .vadli-tile').first().waitFor()
+    await expect(page.locator('#app .vadli')).toHaveCount(0)
+    expect(await page.evaluate(() => !!(window as unknown as { vadli?: unknown }).vadli)).toBe(false)
+    await page.locator('#albumtab-photos').click()
+    await page.locator('#app .vadli-tile').first().waitFor()
+    expect(await page.evaluate(() => !!(window as unknown as { vadli?: unknown }).vadli)).toBe(true)
+  })
+
+  test('the keyboard goes to the album being shown, never the hidden one', async ({ page }) => {
+    await page.goto('/?speed=0&albums&handle=1&editor=0')
+    await page.locator('#app .vadli-tile').first().waitFor()
+    await page.locator('#albumtab-videos').click()
+    await page.locator('#app-videos .vadli-tile').first().waitFor()
+    await page.mouse.move(600, 400)
+    await page.keyboard.press('PageDown')
+    await expect.poll(async () => (await views(page)).videos).toBe('sheet')
+    expect((await views(page)).photos).toBe('cloud')
+  })
+})
