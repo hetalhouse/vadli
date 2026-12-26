@@ -418,9 +418,31 @@ The visitor has to tap Play: browsers never let a page start sound by itself.
 
 ## Videos
 
-Videos play in a native `<video>` streamed from the Drive API
-(`alt=media`). If that fails (very large files hit Drive's download limits),
-Vadli falls back to Drive's embedded player.
+A video is a tile with a ▶ badge that shows how long it is ("▶ 0:03", from Drive's own figure). Opening it plays it in a native
+`<video>` streamed from the Drive API (`alt=media`), with the browser's controls. If that fails (a very large file, or a codec the
+browser cannot decode, such as an iPhone's HEVC in Chrome on Windows), Vadli falls back to Drive's embedded player.
+
+The `video` option says how it plays:
+
+| `video.…` | default | |
+|---|---|---|
+| `autoplay` | `true` | Start as soon as it is opened (the visitor just clicked it; if a browser still refuses, it waits for the play button). |
+| `loop` | `'short'` | `true` always, `false` never, `'short'` loops clips of 15 seconds or less: a photo-booth clip, a boomerang. |
+| `muted` | `false` | Start muted. |
+
+```ts
+createVadli(el, { apiKey, folders: [videosFolderId], video: { loop: true, muted: true } })
+```
+
+A folder of videos reads "49 videos" (a mixed one "N items"). The picks `.zip` leaves videos out (too big to hold in memory) and says
+so; the open video's Download button gets the file itself.
+
+## Two Vadlis on one page
+
+A photo album and a video album can share a page (a site with two sections or tabs). The keyboard (Esc, ←/→, Page Down, End...)
+belongs to the instance the visitor last used (pointer, focus or wheel); one that is not showing, such as a hidden tab, never reacts;
+before anyone has used either, the first one showing does. Set `syncUrl: false` on all but one: they would fight over the same `#m=`
+hash. With a single instance nothing changes.
 
 ## Develop
 

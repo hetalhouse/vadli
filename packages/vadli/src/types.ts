@@ -20,6 +20,8 @@ export interface VadliItem {
   video?: string
   /** Fallback embed (Drive's own player) if `video` fails to load. */
   embed?: string
+  /** Length of a video in seconds (Drive reports it); shown on the tile's play badge as "0:03". */
+  duration?: number
   /** Where to open the original. */
   page?: string
   /** Full-resolution file (Drive API media URL). */
@@ -33,6 +35,16 @@ export interface VadliItem {
   download?: string
   /** `false` when scripts can't fetch this item's images (no CORS headers): it displays fine but can't go in the picks .zip. */
   corsFetch?: false
+}
+
+/** How a video plays once it is opened. */
+export interface VadliVideoOptions {
+  /** Start playing as soon as a video is opened. Default true (the visitor just clicked it). */
+  autoplay?: boolean
+  /** `true` always loops, `false` never, `'short'` loops clips of 15 seconds or less (a photo-booth clip, a boomerang). Default `'short'`. */
+  loop?: boolean | 'short'
+  /** Start muted. Default false (autoplay with sound is allowed after the click that opened the video; if a browser refuses, the video just waits for the play button). */
+  muted?: boolean
 }
 
 export interface VadliOptions {
@@ -126,6 +138,8 @@ export interface VadliOptions {
    * only); `false` removes it.
    */
   brand?: boolean | VadliBrand
+  /** How videos play when opened (see {@link VadliVideoOptions}). */
+  video?: VadliVideoOptions
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
   showCount?: boolean
   /** Let visitors tick photos and view/share/download just their picks. Default true. */
@@ -146,7 +160,7 @@ export interface VadliOptions {
   shareLink?: (item: VadliItem) => string
   /** Base URL for share links. Default: current origin + path. */
   shareBase?: string
-  /** Read/write `#m=<id>` so the browser URL deep-links to the open item. Default true. */
+  /** Read/write `#m=<id>` so the browser URL deep-links to the open item. Default true. With several instances on one page set it to false on all but one (they would fight over the same hash). */
   syncUrl?: boolean
   onReady?: (items: VadliItem[]) => void
   onExpand?: (item: VadliItem) => void

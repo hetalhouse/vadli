@@ -12,6 +12,7 @@ export { fetchAlbum, parseAlbumUrl, parseAlbumPage, parseBatchResponse, toAlbumI
 export type { Album, AlbumOptions } from './album'
 export { resolveBrand, DEFAULT_BRAND } from './brand'
 export type { VadliBrand } from './brand'
+export type { VadliVideoOptions } from './types'
 export type { Vadli, VadliFooter, VadliHeader, VadliItem, VadliKind, VadliOptions } from './types'
 export type { ShareState } from './share'
 export type { SharePageOptions, AlbumSharePageOptions } from './share-pages'

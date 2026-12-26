@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Video playback:** a video that is opened now **plays** (and **loops** when it is short, 15 s or less), instead of waiting for the play button. New `video: { autoplay, loop, muted }` option. The tile's ▶ badge shows the clip's length ("▶ 0:03"; `VadliItem.duration`, filled from Drive)
+- **Two (or more) instances on one page:** the keyboard now belongs to the instance the visitor last used, and a hidden one never reacts. Set `syncUrl: false` on all but one
+
 ## 0.1.0 (2026-12-22): first release
 
 - **Fix: Select read as "Done" the moment it was pressed.** The Select tab's caption flipped to "Done" next to a second "Done" in the pill, with nothing picked yet, so it looked finished. The tab now says **Selecting** (a state), the pill counts ("Tap photos to select" → "3 selected") and holds the one **Done**, and the menu / end-of-sheet button says **Stop selecting**

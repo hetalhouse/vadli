@@ -37,6 +37,12 @@ describe('toItem', () => {
     expect(v.video).toBe('https://www.googleapis.com/drive/v3/files/v1?alt=media&key=k%26y')
     expect(v.embed).toBe('https://drive.google.com/file/d/v1/preview')
   })
+  it('carries a video\'s length (Drive sends durationMillis as a string) for the tile badge, and leaves it out when unknown', () => {
+    const v = toItem({ ...vid('v2'), videoMediaMetadata: { width: 1280, height: 1280, durationMillis: '3000' } }, KEY)!
+    expect(v.duration).toBe(3)
+    expect(toItem(vid('v3'), KEY)!.duration).toBeUndefined() // still processing: no metadata yet
+    expect(toItem(img('i2'), KEY)!.duration).toBeUndefined() // never on a photo
+  })
   it('points images straight at googleusercontent (no CORS-less redirect hop)', () => {
     const i = toItem(img('abc1234567'), KEY)!
     expect(i.thumb).toBe('https://lh3.googleusercontent.com/d/abc1234567=w400')

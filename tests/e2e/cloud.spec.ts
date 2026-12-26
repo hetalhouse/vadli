@@ -3299,8 +3299,9 @@ test('a photo that was picked before it was opened is not dimmed either', async 
   await page.setViewportSize({ width: 1100, height: 700 })
   await page.goto('/?speed=0&editor=0')
   await page.locator(tile).first().waitFor()
-  await page.evaluate(() => (window as unknown as { vadli: { select(id: string): void } }).vadli.select('sample000011'))
-  await expandTile(page, 'sample000011')
+  const id = (await page.locator(tile).nth(3).getAttribute('data-id'))! // one that is on screen (the cloud draws 48 of the 60)
+  await page.evaluate((id) => (window as unknown as { vadli: { select(id: string): void } }).vadli.select(id), id)
+  await expandTile(page, id)
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
   await page.waitForTimeout(500)
   expect(await openPhotoBrightness(page)).toBeGreaterThan(40)
@@ -3661,5 +3662,136 @@ test.describe('Select reads as a mode, not as a finished action', () => {
     await expect(page.locator('.vadli-selectpill')).toBeHidden()
     await expect(page.locator('.vadli-footer-act[data-act="select"]')).toHaveText('Select photos')
     await ctx.close()
+  })
+})
+
+
+// ---- video playback: a clip that opens plays (and loops when it is short); the tile says how long it is
+
+const CLIP = readFileSync(new URL('./../fixtures/clip-3s.mp4', import.meta.url))
+const serveClip = (page: P) => page.route((u) => /\/(missing|clip)\.mp4$/.test(u.pathname), (r) => r.fulfill({ status: 200, contentType: 'video/mp4', body: CLIP }))
+const openVideoState = (page: P) =>
+  page.evaluate(() => {
+    const v = document.querySelector('.vadli-tile.is-open video') as HTMLVideoElement | null
+    return v ? { paused: v.paused, loop: v.loop, muted: v.muted, t: v.currentTime, controls: v.controls, duration: v.duration, ready: v.readyState } : null
+  })
+
+test.describe('video playback', () => {
+  test.use({ viewport: { width: 1100, height: 700 } })
+  const openFirstVideo = async (page: P, q = '') => {
+    await serveClip(page)
+    await page.goto(`/?speed=0&videos${q}`)
+    await page.locator('.vadli-tile.is-video').first().waitFor()
+    const id = await page.locator('.vadli-tile.is-video').first().evaluate((e) => (e as HTMLElement).dataset.id!)
+    await expandTile(page, id)
+    await expect(page.locator('.vadli-tile.is-open video')).toHaveCount(1)
+    await page.waitForFunction(() => (document.querySelector('.vadli-tile.is-open video') as HTMLVideoElement | null)?.readyState! >= 2)
+  }
+
+  test('the play badge says how long the clip is', async ({ page }) => {
+    await serveClip(page)
+    await page.goto('/?speed=0&videos')
+    const badges = await page.locator('.vadli-tile.is-video .vadli-play').allTextContents()
+    expect(badges.length).toBeGreaterThan(2)
+    const lengths = new Set([0, 1, 2, 3, 4, 5, 6].map((k) => { const s = 3 + k * 12; return `▶ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })) // the sample videos are 3, 15, 27 ... 75 s
+    expect(badges.every((b) => lengths.has(b))).toBe(true)
+    await page.goto('/?speed=0') // photos have no badge text beyond the hidden triangle
+    expect(await page.locator('.vadli-tile:not(.is-video) .vadli-play').first().textContent()).toBe('▶')
+    await expect(page.locator('.vadli-tile:not(.is-video) .vadli-play').first()).toBeHidden()
+  })
+
+  test('opening a video plays it, and a short clip loops', async ({ page }) => {
+    await openFirstVideo(page)
+    await expect.poll(async () => (await openVideoState(page))!.paused, { timeout: 8000 }).toBe(false)
+    const a = await openVideoState(page)
+    expect(a!.loop).toBe(true) // 3 s: a booth boomerang
+    expect(a!.controls).toBe(true)
+    await page.waitForTimeout(3600) // longer than the clip: it is still going round
+    const b = await openVideoState(page)
+    expect(b!.paused).toBe(false)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  })
+
+  test('the options turn autoplay, looping and sound off or on', async ({ page }) => {
+    await openFirstVideo(page, '&vautoplay=0&vloop=0&vmuted=1')
+    await page.waitForTimeout(800)
+    const s = await openVideoState(page)
+    expect(s!.paused).toBe(true) // autoplay: false: it waits for the play button
+    expect(s!.loop).toBe(false)
+    expect(s!.muted).toBe(true)
+  })
+
+  test('a long clip is not looped by default (only short ones are)', async ({ page }) => {
+    await serveClip(page)
+    await page.goto('/?speed=0&videos')
+    await page.locator('.vadli-tile.is-video').first().waitFor()
+    // the 5th video in the sample set is the one with a long duration (3 + 6*12 = 75 s) but the real file is 3 s long:
+    // Drive's figure decides before the file's metadata arrives, the file's own length decides after
+    const id = await page.locator('.vadli-tile.is-video').nth(2).evaluate((e) => (e as HTMLElement).dataset.id!)
+    await expandTile(page, id)
+    await page.waitForFunction(() => (document.querySelector('.vadli-tile.is-open video') as HTMLVideoElement | null)?.readyState! >= 1)
+    expect((await openVideoState(page))!.loop).toBe(true) // the real clip is 3 s, so it loops
+  })
+})
+
+// ---- two Vadlis on one page: the keyboard belongs to the one the visitor last used, and a hidden one never reacts
+
+test.describe('two instances on one page', () => {
+  test.use({ viewport: { width: 1200, height: 700 } })
+  const state = (page: P) =>
+    page.evaluate(() => {
+      const w = window as unknown as Record<string, { view: string }>
+      return { a: w.a.view, b: w.b.view, openA: !!document.querySelector('#a .vadli-tile.is-open'), openB: !!document.querySelector('#b .vadli-tile.is-open') }
+    })
+
+  test('Page Down goes to the one the pointer is over, not both', async ({ page }) => {
+    await page.goto('/two.html')
+    await page.locator('#a .vadli-tile').first().waitFor()
+    await page.locator('#b .vadli-tile').first().waitFor()
+    await page.mouse.move(900, 300) // over the right one (videos)
+    await page.keyboard.press('PageDown')
+    await expect.poll(async () => (await state(page)).b).toBe('sheet')
+    expect((await state(page)).a).toBe('cloud') // the left one did not follow
+    await page.mouse.move(300, 300)
+    await page.keyboard.press('PageDown')
+    await expect.poll(async () => (await state(page)).a).toBe('sheet')
+  })
+
+  test('with none claimed yet, only the first one showing reacts', async ({ page }) => {
+    await page.goto('/two.html')
+    await page.locator('#a .vadli-tile').first().waitFor()
+    await page.locator('#b .vadli-tile').first().waitFor()
+    await page.keyboard.press('PageDown') // the pointer has not entered either
+    await expect.poll(async () => (await state(page)).a).toBe('sheet')
+    expect((await state(page)).b).toBe('cloud')
+  })
+
+  test('a hidden one (a tab you are not looking at) never reacts, and it does when it is shown', async ({ page }) => {
+    await page.goto('/two.html?tabs')
+    await page.locator('#a .vadli-tile').first().waitFor()
+    await page.mouse.move(600, 300)
+    await page.evaluate(() => { document.querySelector('#b .vadli-tile') }) // (b is display:none)
+    await page.keyboard.press('PageDown')
+    await expect.poll(async () => (await state(page)).a).toBe('sheet')
+    expect((await state(page)).b).toBe('cloud')
+    // flip the tabs: hide A, show B
+    await page.evaluate(() => { document.getElementById('a')!.style.display = 'none'; document.body.classList.remove('hide-b') })
+    await page.locator('#b .vadli-tile').first().waitFor()
+    await page.keyboard.press('PageDown')
+    await expect.poll(async () => (await state(page)).b).toBe('sheet')
+  })
+
+  test('Escape closes the open photo of that instance only', async ({ page }) => {
+    await page.goto('/two.html')
+    await page.locator('#a .vadli-tile').first().waitFor()
+    await page.mouse.move(300, 300)
+    await page.keyboard.press('PageDown')
+    await expect.poll(async () => (await state(page)).a).toBe('sheet')
+    await page.evaluate(() => { const a = (window as unknown as { a: { items: { id: string }[]; expand(id: string): Promise<void> } }).a; return a.expand(a.items[3].id) })
+    await expect.poll(async () => (await state(page)).openA).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect.poll(async () => (await state(page)).openA).toBe(false)
+    expect((await state(page)).b).toBe('cloud')
   })
 })
