@@ -52,6 +52,7 @@ jobs:
           VITE_BACKGROUND: ${{ vars.VITE_BACKGROUND }}
           VITE_TITLE: ${{ vars.VITE_TITLE }}
           VITE_SOUNDTRACK: ${{ vars.VITE_SOUNDTRACK }}
+          VITE_VIDEO_FOLDERS: ${{ vars.VITE_VIDEO_FOLDERS }} # optional: the Videos tab's folder (default: demo/site.ts)
       # One small page per photo so pasted share links unfurl with the picture. Not fatal: without them, links
       # still open the photo (404.html redirects), just with no preview.
       - name: Generate share pages
