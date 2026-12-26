@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-26)
+
+All three packages move together (the wrappers' peer range `^0.2.0` already covers it).
 
 - **Two albums no longer overwrite each other's saved picks.** Every `items`-based instance filed its picks and sheet layouts under the single key `items`; the key is now derived from the list (folders and feeds already had their own). New option `storageKey` to name it yourself
 - **The words follow the album:** an album of videos says "Select videos", "‹ All videos", "Back to all videos" (photos still say photos, a mix says items)
