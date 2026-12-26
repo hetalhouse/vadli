@@ -11,32 +11,42 @@
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./site.webmanifest" />
   <style>
+    :root { --albumbar-h: 72px; --head: clamp(22px, 6vw, 34px); }
     html, body { margin: 0; height: 100%; background: #0b0d12; overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
     /* fixed + inset 0 follows the *visible* area on phones (100vh is taller than it when the browser toolbars show) */
     #app, #app-videos { position: fixed; inset: 0; }
     #app[hidden], #app-videos[hidden] { display: none; }
     /* Photos / Videos: only for our own album (see main.ts); a slim bar above the two albums */
     .albumbar {
-      position: fixed; z-index: 20; top: 0; left: 0; right: 0; height: calc(56px + env(safe-area-inset-top));
+      position: fixed; z-index: 20; top: 0; left: 0; right: 0; height: calc(var(--albumbar-h) + env(safe-area-inset-top));
       padding: env(safe-area-inset-top) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       background: rgb(11 13 18 / 0.94); border-bottom: 1px solid rgb(255 255 255 / 0.1);
       -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     }
     .albumbar[hidden] { display: none; }
-    .albummark { font: italic 400 22px/1 Georgia, 'Times New Roman', serif; color: #e8d9b0; white-space: nowrap; }
+    .albummark {
+      /* The name is the page's heading: the SAME font, weight and colour as the albums' headings below it (Vadli's .vadli-heading), and bigger
+         (1.2x its size, which scales with the screen: clamp(22px, 6vw, 34px) in Vadli's style.css). */
+      font: 600 calc(var(--head) * 1.2) / 1.1 system-ui, sans-serif; letter-spacing: -0.01em; color: #e8ecf4; white-space: nowrap;
+    }
     .albumtabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgb(255 255 255 / 0.07); }
     .albumtab { appearance: none; border: 0; background: none; color: rgb(255 255 255 / 0.72); font: 600 14px system-ui, sans-serif; min-height: 36px; min-width: 76px; padding: 0 16px; border-radius: 999px; cursor: pointer; }
     .albumtab:hover { color: #fff; }
     .albumtab[aria-selected='true'] { background: #7aa2ff; color: #0b0d12; }
     .albumtab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    body.has-albums #app, body.has-albums #app-videos { top: calc(56px + env(safe-area-inset-top)); }
-    @media (max-width: 420px) { .albummark { font-size: 19px; } .albumtab { min-width: 66px; padding: 0 12px; } }
+    body.has-albums #app, body.has-albums #app-videos { top: calc(var(--albumbar-h) + env(safe-area-inset-top)); }
+    /* a long name and the tabs do not fit side by side on a narrower screen: the tabs go under the name */
+    @media (max-width: 760px) {
+      :root { --albumbar-h: 96px; }
+      .albumbar { flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; }
+    }
+    @media (max-width: 420px) { .albumtab { min-width: 66px; padding: 0 12px; } }
   </style>
 </head>
 <body>
   <header class="albumbar" id="albumbar" hidden>
-    <span class="albummark" id="albummark">Hetal &amp; Brady</span>
+    <span class="albummark" id="albummark">Hetal &amp; Brady's Wedding</span>
     <nav class="albumtabs" role="tablist" aria-label="Photos and videos">
       <button class="albumtab" role="tab" id="albumtab-photos" data-tab="photos" aria-selected="true">Photos</button>
       <button class="albumtab" role="tab" id="albumtab-videos" data-tab="videos" aria-selected="false">Videos</button>
