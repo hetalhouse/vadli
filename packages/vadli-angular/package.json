@@ -1,6 +1,6 @@
 {
   "name": "@hetalhouse/vadli-angular",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Angular component for Vadli: a Google Drive / Photos album as a drifting, clickable, shareable cloud.",
   "license": "MIT",
   "sideEffects": false,
