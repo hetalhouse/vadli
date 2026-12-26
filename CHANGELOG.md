@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-26)
 
+All three packages move together (the wrappers' peer range is `^0.2.0`: for a 0.x version a caret does not reach the next minor).
+
+
+- **Video autoplay works in Safari / on iPhone:** it asks to play at once instead of waiting for `canplay`, which Safari never sends before it is asked to play (caught on the real clips before the first publish of this feature)
 - **Video playback:** a video that is opened now **plays** (and **loops** when it is short, 15 s or less), instead of waiting for the play button. New `video: { autoplay, loop, muted }` option. The tile's ▶ badge shows the clip's length ("▶ 0:03"; `VadliItem.duration`, filled from Drive)
 - **Two (or more) instances on one page:** the keyboard now belongs to the instance the visitor last used, and a hidden one never reacts. Set `syncUrl: false` on all but one
 

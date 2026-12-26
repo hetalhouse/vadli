@@ -894,10 +894,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     }
     v.src = item.video!
     if (vo.autoplay !== false) {
-      // the click that opened it allows sound; a browser that still refuses (a shared link opened cold) leaves it waiting for the play button
-      const go = () => void v.play().catch(() => {})
-      if (v.readyState >= 2) go()
-      else v.addEventListener('canplay', go, { once: true })
+      // play() now, not on `canplay`: with preload="metadata" Safari fetches nothing more until it is asked to play, so waiting for
+      // `canplay` never ended. The click that opened it allows sound; a browser that still refuses (a shared link opened cold)
+      // leaves it waiting for the play button.
+      void v.play().catch(() => {})
     }
     v.addEventListener('error', () => {
       if (!item.embed || !t.el.contains(v)) return
