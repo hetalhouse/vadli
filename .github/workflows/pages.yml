@@ -52,7 +52,8 @@ jobs:
           VITE_BACKGROUND: ${{ vars.VITE_BACKGROUND }}
           VITE_TITLE: ${{ vars.VITE_TITLE }}
           VITE_SOUNDTRACK: ${{ vars.VITE_SOUNDTRACK }}
-          VITE_VIDEO_FOLDERS: ${{ vars.VITE_VIDEO_FOLDERS }} # optional: the Videos tab's folder (default: demo/site.ts)
+          VITE_FRIDAY_FOLDERS: ${{ vars.VITE_FRIDAY_FOLDERS }} # optional: the Friday tab's folders (default: demo/site.ts)
+          VITE_SOUNDTRACK_FRIDAY: ${{ vars.VITE_SOUNDTRACK_FRIDAY }} # optional override of Friday's playlist (default: demo/playlists.json; empty = not set)
       # One small page per photo so pasted share links unfurl with the picture. Not fatal: without them, links
       # still open the photo (404.html redirects), just with no preview.
       - name: Generate share pages
@@ -72,6 +73,15 @@ jobs:
         run: node scripts/build-soundtrack.mjs --out demo-dist/soundtrack.json
         env:
           VITE_SOUNDTRACK: ${{ vars.VITE_SOUNDTRACK }}
+      # Friday's own playlist, the same way (soundtrack-friday.json): the link is in demo/playlists.json; the repo variable VITE_SOUNDTRACK_FRIDAY wins
+      # if it is set. Not fatal either.
+      - name: Generate Friday soundtrack
+        continue-on-error: true
+        env:
+          FRIDAY_VAR: ${{ vars.VITE_SOUNDTRACK_FRIDAY }}
+        run: |
+          link="${FRIDAY_VAR:-$(jq -r '.friday // empty' demo/playlists.json)}"
+          if [ -n "$link" ]; then VITE_SOUNDTRACK="$link" node scripts/build-soundtrack.mjs --out demo-dist/soundtrack-friday.json; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: demo-dist
