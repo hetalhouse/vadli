@@ -848,7 +848,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     root.classList.add('vadli--open')
     t.el.classList.add('is-open')
 
-    title.textContent = item.name
+    title.textContent = opts.showName === false ? '' : item.name // the bar's caption (the picture's alt text stays, for screen readers)
     dlLink.href = item.download ?? `https://drive.google.com/uc?export=download&id=${item.id}`
     dlLink.hidden = !(item.download ?? item.page)
     syncPickBtn()

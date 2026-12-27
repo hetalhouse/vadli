@@ -41,15 +41,21 @@ npm run test:e2e         # the browser tests
 npm run check:package    # every file each package.json points at exists (CI runs this)
 ```
 
-### The demo's Photos and Videos tabs
+### The demo's Friday and Saturday tabs
 
-For **our own** Drive album (a key and `VITE_DRIVE_FOLDERS` set), the demo is two Vadlis on one page: **Photos** (the album) and **Videos** (the
-photo-booth clips from the welcome party). The Videos Vadli is made the first time its tab is opened, so its folder is not even requested
-until then; `?tab=videos` opens straight on it. Its folder is `site.videos.folders` in `demo/site.ts` (`Pics / 2026 / wedding / Video / H.264`: web
-copies, which play in every browser; the iPhone-format HEVC originals one folder up stay as the archive), overridden by the
-`VITE_VIDEO_FOLDERS` repo variable or `?vf=<folder id>`. List the folder the files are *in*: the demo reads folders recursively, so naming the
-parent would show originals and copies together. `?albums` shows the tabs with sample tiles (the e2e tests use it). Somebody else's shared
-folders (`?f=`) and the generated samples get no tabs. Both albums are full Vadlis (the Videos tab has the same picks editor: move, resize, restore); switching tabs keeps the view you are in (the contact sheet stays the contact sheet), and the page's name is written once, in the bar (the albums' headings say what each album is).
+For **our own** Drive album (a key and `VITE_DRIVE_FOLDERS` set) the wedding weekend is organised by **day**, not by kind of file: two Vadlis on one
+page, **Friday** (the welcome party: the photo-booth clips) and **Saturday** (the wedding: the photos, and the ceremony film). Each is an album of
+whatever was made that day, photos and videos together (a mix says "N items"; videos have a ▶ badge and play where they are), with its own heading
+(title, then the date), its own playlist, and its own picks editor. Switching days keeps the view you are in (the contact sheet stays the contact
+sheet) and stops the other day's music. Friday is made the first time its tab is opened, so its folder is not even requested until then;
+`?tab=friday` opens straight on it (Saturday is the default).
+
+Where things come from (`demo/site.ts`): Saturday's photos are `VITE_DRIVE_FOLDERS`, and its `folders` come with them (the *Ceremony* folder:
+`Pics / 2026 / wedding / Video / Ceremony`: drop the film in and it joins the album on the next page load). Friday's folders are `days.friday.folders`
+(`Video / H.264`: the web copies, which play in every browser; the HEVC originals one folder up stay as the archive), overridden by the
+`VITE_FRIDAY_FOLDERS` repo variable or `?ff=<folder id>`. List the folder the files are *in*: the demo reads folders recursively. Playlists:
+Saturday's is `VITE_SOUNDTRACK`, Friday's is in `demo/playlists.json` (`VITE_SOUNDTRACK_FRIDAY` overrides it); the deploy makes `soundtrack.json` and `soundtrack-friday.json`. `?albums` shows
+the tabs with sample tiles (the e2e tests use it). Somebody else's shared folders (`?f=`) and the generated samples get no tabs.
 
 ## Releasing
 

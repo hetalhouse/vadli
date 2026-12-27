@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **`showName` option:** `false` takes the file's name (`IMG_4821.jpg`) out of the bar over an expanded photo or video; it stays as the picture's alt text for screen readers. Default true
+
 ## 0.2.1 (2026-12-26)
 
 All three packages move together (the wrappers' peer range `^0.2.0` already covers it).

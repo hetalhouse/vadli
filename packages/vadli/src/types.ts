@@ -144,6 +144,11 @@ export interface VadliOptions {
    * keep them when the list of items changes.
    */
   storageKey?: string
+  /**
+   * Show the file's name in the bar over an expanded photo or video. Default true. A name like `IMG_4821.jpg` says nothing to a visitor, so
+   * turn it off for an album whose files are not named for people to read; the name stays as the picture's alt text for screen readers.
+   */
+  showName?: boolean
   /** How videos play when opened (see {@link VadliVideoOptions}). */
   video?: VadliVideoOptions
   /** Show the total number of photos/videos in the corner ("449 photos"; "8 of 449" in a picks view). Default true. */
