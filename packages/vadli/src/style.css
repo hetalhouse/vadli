@@ -353,7 +353,7 @@
 .vadli-pullhint.is-ready { background: var(--vadli-accent); color: #0b0d12; font-weight: 600; }
 .vadli--rise .vadli-field { animation: vadli-rise 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes vadli-rise { from { transform: translateY(16%); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .vadli--rise .vadli-field, .vadli-coach, .vadli-arrow { animation: none !important; } .vadli-handle, .vadli-uparrow { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .vadli--rise .vadli-field, .vadli-coach, .vadli-arrow { animation: none !important; } .vadli-handle, .vadli-uparrow, .vadli-nav { transition: none; } }
 
 /* The expanded photo fills the screen: an opaque backdrop, prev / next at the sides */
 .vadli--open::after { content: ''; position: absolute; inset: 0; z-index: 900; background: rgb(0 0 0 / 0.95); pointer-events: none; animation: vadli-fade 0.22s ease both; }
@@ -363,11 +363,20 @@
    .is-open's 1000 (same specificity, later in the file) and put it under the black backdrop, dimmed to nothing. */
 .vadli--open .vadli-tile.is-open { z-index: 1000 !important; opacity: 1 !important; }
 .vadli:not(.vadli--grid).vadli--open .vadli-field, .vadli--open .vadli-field { touch-action: pinch-zoom; }
-.vadli-nav { position: absolute; z-index: 1110; top: 50%; transform: translateY(-50%); display: none !important; background: rgb(0 0 0 / 0.5); border-radius: 50%; width: 46px; height: 46px; }
-.vadli-nav-prev { left: max(8px, env(safe-area-inset-left)); }
-.vadli-nav-next { right: max(8px, env(safe-area-inset-right)); }
-.vadli--open .vadli-nav:not([hidden]) { display: inline-grid !important; }
-@media (max-width: 640px) { .vadli-nav { width: 40px; height: 40px; opacity: 0.8; } }
+.vadli-nav {
+  position: absolute; z-index: 1110; top: var(--vadli-open-mid, 50%); transform: translateY(-50%); display: none !important; align-items: center; justify-content: center;
+  width: 56px; height: 96px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity 0.6s ease;
+}
+.vadli-nav svg { display: block; width: 28px; height: 56px; overflow: visible; opacity: 0.85; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)) drop-shadow(0 3px 8px rgb(0 0 0 / 0.4)); }
+.vadli-nav path { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.vadli-nav:hover svg, .vadli-nav:focus-visible svg { opacity: 1; }
+.vadli-nav:focus-visible { outline: 2px solid var(--vadli-accent); outline-offset: -4px; border-radius: 14px; }
+.vadli-nav-prev { left: max(4px, env(safe-area-inset-left)); }
+.vadli-nav-next { right: max(4px, env(safe-area-inset-right)); }
+.vadli--open .vadli-nav:not([hidden]) { display: flex !important; }
+.vadli--quiet .vadli-nav { opacity: 0.32; }
+.vadli--quiet .vadli-nav:hover, .vadli--quiet .vadli-nav:focus-visible { opacity: 1; }
+@media (max-width: 640px) { .vadli-nav { width: 48px; height: 88px; } }
 
 /* The end of the contact sheet: the menu's links, then the note */
 .vadli-footer-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 0 0 16px; }
