@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-28)
+
+All three packages move together; the wrappers' peer range moves to `^0.3.0` (for 0.x versions a caret does not reach the next minor).
 
 - **Arrows between the cloud and the contact sheet:** the bottom handle is now a big white, see-through arrow with a shadow (the count, "449 photos", under it), and the contact sheet has one at the top to go back, so the way back is no longer an invisible pull-down. Tap or drag either. A finger sees the arrow point the way it goes (up, then down); a mouse the way it scrolls (down, then up). After 15 seconds of no activity they fade to a faint hint and come back at the next touch. Part of `handle` (default true)
 - **`showName` option:** `false` takes the file's name (`IMG_4821.jpg`) out of the bar over an expanded photo or video; it stays as the picture's alt text for screen readers. Default true
