@@ -3104,19 +3104,27 @@ test.describe('the arrows between the cloud and the contact sheet (a phone)', ()
       const rr = root.getBoundingClientRect()
       const chev = (document.querySelector('.vadli-uparrow .vadli-arrow') as HTMLElement).getBoundingClientRect()
       const range = document.createRange()
-      range.selectNodeContents(document.querySelector('.vadli-head')!)
+      range.selectNodeContents(document.querySelector('.vadli-heading')!)
+      // does the drawn chevron (the middle of its 28px box: the stroke runs from a quarter to three quarters of the height) touch any line of the title block's text?
+      const touches = [...document.querySelectorAll('.vadli-head > *')].some((e) => {
+        const r = document.createRange()
+        r.selectNodeContents(e)
+        return [...r.getClientRects()].some((t) => t.width > 0 && t.left < chev.right && t.right > chev.left && t.top < chev.bottom - 7 && t.bottom > chev.top + 7)
+      })
       const first = [...document.querySelectorAll('.vadli-tile')].map((t) => t.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => a.top - b.top)[0]
-      return { W: rr.width, chevLeft: chev.left - rr.left, chevRight: chev.right - rr.left, chevTop: chev.top - rr.top, chevBottom: chev.bottom - rr.top, textRight: range.getBoundingClientRect().right - rr.left, head: parseFloat(root.style.getPropertyValue('--vadli-head')), firstTop: first ? first.top - rr.top : 0 }
+      return { W: rr.width, chevLeft: chev.left - rr.left, chevRight: chev.right - rr.left, chevTop: chev.top - rr.top, chevBottom: chev.bottom - rr.top, textRight: range.getBoundingClientRect().right - rr.left, touches, head: parseFloat(root.style.getPropertyValue('--vadli-head')), firstTop: first ? first.top - rr.top : 0 }
     })
 
   test('the arrow at the top of the sheet sits in the title band, centred and clear of the photos, and stays there however far you scroll', async ({ page }) => {
-    await page.goto('/?speed=0&editor=0&handle=1&tabs=1&title=Wedding%20day&subtitle=Saturday')
+    await page.emulateMedia({ reducedMotion: 'reduce' }) // measure the arrow at rest, not mid-nudge
+    await page.goto('/?speed=0&editor=0&handle=1&tabs=1&title=Wedding%20day&subtitle=Saturday,%20September%2019,%202026%20%C2%B7%20Asheville,%20North%20Carolina') // (the real Saturday date line runs nearly the width of a phone)
     await page.locator(tile).first().waitFor()
     await handleEl(page).tap()
     await expect(upArrow(page)).toBeVisible()
     await page.waitForTimeout(600)
     const g = await bandGeometry(page)
     expect(Math.abs((g.chevLeft + g.chevRight) / 2 - g.W / 2)).toBeLessThanOrEqual(2) // centred, like the cloud's arrow at the bottom
+    expect(g.touches).toBe(false) // it is beside the short title, not on the long line under it
     expect(g.chevBottom).toBeLessThanOrEqual(g.firstTop) // above the first row: it covers no photo
     expect(g.chevTop).toBeGreaterThanOrEqual(0)
     await page.locator('.vadli-field').evaluate((f) => { f.scrollTop = 500 })
@@ -3127,6 +3135,7 @@ test.describe('the arrows between the cloud and the contact sheet (a phone)', ()
   })
 
   test('a long title pushes the arrow right just far enough to clear it (a 360px phone)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 360, height: 664 })
     await page.goto('/?speed=0&editor=0&handle=1&tabs=1&title=Welcome%20party&subtitle=Friday,%20September%2018,%202026')
     await page.locator(tile).first().waitFor()
@@ -3134,7 +3143,8 @@ test.describe('the arrows between the cloud and the contact sheet (a phone)', ()
     await expect(upArrow(page)).toBeVisible()
     await page.waitForTimeout(600)
     const g = await bandGeometry(page)
-    expect(g.chevLeft).toBeGreaterThanOrEqual(g.textRight + 12) // clear of the words
+    expect(g.chevLeft).toBeGreaterThanOrEqual(g.textRight + 12) // clear of the title
+    expect(g.touches).toBe(false) // and of every other line
     expect(g.chevRight).toBeLessThanOrEqual(g.W) // and on the screen
     await page.setViewportSize({ width: 600, height: 664 }) // more room: back to the middle
     await page.waitForTimeout(500)

@@ -728,20 +728,32 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   /**
-   * The arrow that leads back from the contact sheet sits in the title band, centred (the way the cloud's arrow is centred at the bottom). The band does not
-   * scroll, so the arrow never covers a photo and is there however far down the sheet is. If a long title reaches the middle, the arrow moves right
-   * just far enough to clear it (a gap of 16px), and never past the edge.
+   * The arrow that leads back from the contact sheet sits in the title band, centred (the way the cloud's arrow is centred at the bottom), level with the
+   * title's first line: the lines under it (a date and place) can run the whole width of a phone, but the title is short, so the middle is free beside it.
+   * Only if the title itself reaches the middle does the arrow move right, just far enough to clear it (a 16px gap, never past the edge). The band does not
+   * scroll, so the arrow covers no photo and is there however far down the sheet is.
    */
   function placeUpArrow() {
     const w = root.clientWidth
     if (!w) return
     const half = 28 // half the chevron's width
     const rr = root.getBoundingClientRect()
-    const r = document.createRange()
-    r.selectNodeContents(head)
-    const right = titleEl.hidden && subtitleEl.hidden ? 0 : r.getBoundingClientRect().right - rr.left
+    let right = 0
+    let y = ''
+    if (!titleEl.hidden && titleEl.textContent) {
+      const r = document.createRange()
+      r.selectNodeContents(titleEl)
+      const rects = [...r.getClientRects()].filter((c) => c.width > 0).sort((p, q) => p.top - q.top)
+      if (rects.length) {
+        const line = rects.filter((c) => c.top < rects[0].top + rects[0].height / 2) // the first line of the title
+        right = Math.max(...line.map((c) => c.right)) - rr.left
+        y = `${Math.round(rects[0].top - rr.top + rects[0].height / 2 - 20)}px` // the chevron's middle level with that line's middle
+      }
+    }
     const x = Math.min(Math.max(w / 2, right + 16 + half), w - half - 8)
     root.style.setProperty('--vadli-uparrow-x', `${Math.round(x)}px`)
+    if (y) root.style.setProperty('--vadli-uparrow-y', y)
+    else root.style.removeProperty('--vadli-uparrow-y')
   }
 
   /** Lay the tiles out in rows of equal square cells, top to bottom. */
@@ -2014,6 +2026,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       for (const c of [...root.classList]) if (c === 'vadli' || c.startsWith('vadli--')) root.classList.remove(c)
       root.style.removeProperty('--vadli-head')
       root.style.removeProperty('--vadli-uparrow-x')
+      root.style.removeProperty('--vadli-uparrow-y')
       root.style.removeProperty('--vadli-tb-w')
       root.style.removeProperty('--vadli-tabs-h')
       bg.remove()

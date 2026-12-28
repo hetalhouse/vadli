@@ -327,15 +327,15 @@
   bottom: var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom)));
 }
 .vadli--explore.vadli--sheet:not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-uparrow {
-  top: max(6px, calc(var(--vadli-head, 0px) / 2 - 20px)); /* the chevron centred on the title block; left: where placeUpArrow puts it */
+  top: max(4px, var(--vadli-uparrow-y, calc(var(--vadli-head, 0px) / 2 - 20px))); /* the chevron level with the title's first line; where placeUpArrow puts it */
   left: var(--vadli-uparrow-x, 50%);
 }
-.vadli-arrow { display: block; width: 56px; height: 28px; opacity: 0.85; --nd: -6px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)) drop-shadow(0 3px 8px rgb(0 0 0 / 0.4)); animation: vadli-nudge 1.5s ease-in-out 3; }
+.vadli-arrow { display: block; width: 56px; height: 28px; opacity: 0.85; --nd: -4px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)) drop-shadow(0 3px 8px rgb(0 0 0 / 0.4)); animation: vadli-nudge 1.5s ease-in-out 3; }
 .vadli-arrow svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .vadli-arrow path { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
 .vadli-handle:hover .vadli-arrow, .vadli-uparrow:hover .vadli-arrow, .vadli-handle:focus-visible .vadli-arrow, .vadli-uparrow:focus-visible .vadli-arrow { opacity: 1; }
 .vadli-handle:focus-visible, .vadli-uparrow:focus-visible { outline: 2px solid var(--vadli-accent); outline-offset: -4px; border-radius: 14px; }
-.vadli--touch .vadli-uparrow .vadli-arrow, .vadli--explore:not(.vadli--touch) .vadli-handle .vadli-arrow { transform: rotate(180deg); --nd: 6px; } /* pointing down */
+.vadli--touch .vadli-uparrow .vadli-arrow, .vadli--explore:not(.vadli--touch) .vadli-handle .vadli-arrow { transform: rotate(180deg); --nd: 4px; } /* pointing down */
 @keyframes vadli-nudge { 0%, 100% { translate: 0 0; } 50% { translate: 0 var(--nd); } }
 .vadli--quiet .vadli-handle, .vadli--quiet .vadli-uparrow { opacity: 0.32; }
 .vadli--quiet .vadli-arrow { animation: none; }

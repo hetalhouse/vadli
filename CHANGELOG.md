@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fix: the contact sheet's arrow was pushed to the right edge when the line under the title is long** (0.3.1 cleared the widest line of the whole title block, and a date-and-place line such as "Saturday, September 19, 2026 · Asheville, North Carolina" runs nearly the width of a phone, so the arrow ended up on its last word). It now lines up with the title's first line only, so it stays centred and moves right only if the title itself reaches the middle. The nudge animation is a little smaller too
+
 ## 0.3.1 (2026-12-28)
 
 All three packages move together (the wrappers' peer range `^0.3.0` already covers it).
