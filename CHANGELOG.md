@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The contact sheet's arrow moved into the title band.** It floated over the first row of photos while the band above them was empty; now it sits in the band, centred (like the cloud's arrow at the bottom), covers no photo, and, as the band does not scroll, is there however far down the sheet is (before, it stepped aside once you had scrolled). A long title or date line moves it right just far enough to clear the words
+
 ## 0.3.0 (2026-12-28)
 
 All three packages move together; the wrappers' peer range moves to `^0.3.0` (for 0.x versions a caret does not reach the next minor).

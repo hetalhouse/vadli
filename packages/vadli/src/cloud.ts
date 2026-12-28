@@ -718,12 +718,30 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   /** Keep the sheet / grid below the title block, and move them again when it changes height. */
   function measureHead() {
+    placeUpArrow()
     const h = titleEl.hidden && subtitleEl.hidden ? 0 : Math.ceil(head.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 8)
     if (h === headH) return
     headH = h
     root.style.setProperty('--vadli-head', `${h}px`)
     if (grid && !editor) layoutGrid()
     editor?.resize()
+  }
+
+  /**
+   * The arrow that leads back from the contact sheet sits in the title band, centred (the way the cloud's arrow is centred at the bottom). The band does not
+   * scroll, so the arrow never covers a photo and is there however far down the sheet is. If a long title reaches the middle, the arrow moves right
+   * just far enough to clear it (a gap of 16px), and never past the edge.
+   */
+  function placeUpArrow() {
+    const w = root.clientWidth
+    if (!w) return
+    const half = 28 // half the chevron's width
+    const rr = root.getBoundingClientRect()
+    const r = document.createRange()
+    r.selectNodeContents(head)
+    const right = titleEl.hidden && subtitleEl.hidden ? 0 : r.getBoundingClientRect().right - rr.left
+    const x = Math.min(Math.max(w / 2, right + 16 + half), w - half - 8)
+    root.style.setProperty('--vadli-uparrow-x', `${Math.round(x)}px`)
   }
 
   /** Lay the tiles out in rows of equal square cells, top to bottom. */
@@ -1162,7 +1180,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     io?.disconnect()
     grid = mode !== 'all' || layout === 'sheet'
     root.classList.toggle('vadli--grid', grid)
-    syncScrolled()
     root.classList.toggle('vadli--sheet', layout === 'sheet' && mode === 'all')
     cloudBtn.setAttribute('aria-pressed', String(layout === 'cloud'))
     sheetBtn.setAttribute('aria-pressed', String(layout === 'sheet'))
@@ -1805,18 +1822,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     wakeArrows()
   }
   for (const ev of ['pointerdown', 'pointermove', 'touchstart', 'wheel', 'keydown']) root.addEventListener(ev, nudgeArrows, { capture: true, passive: true })
-  /** The arrow at the top of the sheet is for when you are at the top of it: scrolled down, pulling does not lead back, so it steps aside. */
-  function syncScrolled() {
-    root.classList.toggle('vadli--scrolled', field.scrollTop > 8)
-  }
-  field.addEventListener(
-    'scroll',
-    () => {
-      syncScrolled()
-      nudgeArrows()
-    },
-    { passive: true },
-  )
+  field.addEventListener('scroll', nudgeArrows, { passive: true })
   wakeArrows()
 
   // Mouse and keyboard: scrolling is how you go on. In the cloud nothing scrolls, so a wheel (or ↓ / Page Down / End / Space) opens the
@@ -2007,6 +2013,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       // leave the element as we found it, so it can be reused (a framework re-mounting a component does exactly that)
       for (const c of [...root.classList]) if (c === 'vadli' || c.startsWith('vadli--')) root.classList.remove(c)
       root.style.removeProperty('--vadli-head')
+      root.style.removeProperty('--vadli-uparrow-x')
       root.style.removeProperty('--vadli-tb-w')
       root.style.removeProperty('--vadli-tabs-h')
       bg.remove()

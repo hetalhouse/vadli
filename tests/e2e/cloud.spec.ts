@@ -3097,14 +3097,49 @@ test.describe('the arrows between the cloud and the contact sheet (a phone)', ()
     await expect.poll(() => view(page)).toBe('cloud')
   })
 
-  test('scrolled down the sheet the top arrow steps aside (pulling only leads back from the top), and returns at the top', async ({ page }) => {
-    await open(page)
+  /** Where the top arrow's chevron is, and the right edge of the title block's text, in the root's own coordinates. */
+  const bandGeometry = (page: P) =>
+    page.evaluate(() => {
+      const root = document.querySelector('.vadli') as HTMLElement
+      const rr = root.getBoundingClientRect()
+      const chev = (document.querySelector('.vadli-uparrow .vadli-arrow') as HTMLElement).getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(document.querySelector('.vadli-head')!)
+      const first = [...document.querySelectorAll('.vadli-tile')].map((t) => t.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => a.top - b.top)[0]
+      return { W: rr.width, chevLeft: chev.left - rr.left, chevRight: chev.right - rr.left, chevTop: chev.top - rr.top, chevBottom: chev.bottom - rr.top, textRight: range.getBoundingClientRect().right - rr.left, head: parseFloat(root.style.getPropertyValue('--vadli-head')), firstTop: first ? first.top - rr.top : 0 }
+    })
+
+  test('the arrow at the top of the sheet sits in the title band, centred and clear of the photos, and stays there however far you scroll', async ({ page }) => {
+    await page.goto('/?speed=0&editor=0&handle=1&tabs=1&title=Wedding%20day&subtitle=Saturday')
+    await page.locator(tile).first().waitFor()
     await handleEl(page).tap()
     await expect(upArrow(page)).toBeVisible()
-    await page.locator('.vadli-field').evaluate((f) => { f.scrollTop = 400 })
-    await expect(upArrow(page)).toBeHidden()
-    await page.locator('.vadli-field').evaluate((f) => { f.scrollTop = 0 })
+    await page.waitForTimeout(600)
+    const g = await bandGeometry(page)
+    expect(Math.abs((g.chevLeft + g.chevRight) / 2 - g.W / 2)).toBeLessThanOrEqual(2) // centred, like the cloud's arrow at the bottom
+    expect(g.chevBottom).toBeLessThanOrEqual(g.firstTop) // above the first row: it covers no photo
+    expect(g.chevTop).toBeGreaterThanOrEqual(0)
+    await page.locator('.vadli-field').evaluate((f) => { f.scrollTop = 500 })
+    await page.waitForTimeout(200)
+    await expect(upArrow(page)).toBeVisible() // the band does not scroll, and neither does the way back
+    await upArrow(page).tap() // and from down here it still goes back
+    await expect.poll(() => view(page)).toBe('cloud')
+  })
+
+  test('a long title pushes the arrow right just far enough to clear it (a 360px phone)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 664 })
+    await page.goto('/?speed=0&editor=0&handle=1&tabs=1&title=Welcome%20party&subtitle=Friday,%20September%2018,%202026')
+    await page.locator(tile).first().waitFor()
+    await handleEl(page).tap()
     await expect(upArrow(page)).toBeVisible()
+    await page.waitForTimeout(600)
+    const g = await bandGeometry(page)
+    expect(g.chevLeft).toBeGreaterThanOrEqual(g.textRight + 12) // clear of the words
+    expect(g.chevRight).toBeLessThanOrEqual(g.W) // and on the screen
+    await page.setViewportSize({ width: 600, height: 664 }) // more room: back to the middle
+    await page.waitForTimeout(500)
+    const wide = await bandGeometry(page)
+    expect(Math.abs((wide.chevLeft + wide.chevRight) / 2 - wide.W / 2)).toBeLessThanOrEqual(2)
   })
 
   test('no arrow while you select, or have a photo open, or the menu up', async ({ page }) => {
