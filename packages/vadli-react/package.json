@@ -1,6 +1,6 @@
 {
   "name": "@hetalhouse/vadli-react",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "React (and Next.js) component and hook for Vadli: a Google Drive / Photos album as a drifting, clickable, shareable cloud.",
   "license": "MIT",
   "type": "module",
