@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.3 (2026-12-28)
+
+All three packages move together (the wrappers' peer range `^0.3.0` already covers it).
 
 - **Previous / next beside an expanded photo use the same arrows:** big white, see-through chevrons with a drop shadow (no box), on the left and right, level with the photo's middle (they were round buttons centred in the window), fading to a faint hint after 15 seconds of no activity like the others
 - **Fix: an expanded photo is centred in the free space when the box does not start at the top of the page** (the page's own bar above the album pushed it down by that bar's height)
