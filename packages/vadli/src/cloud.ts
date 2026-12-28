@@ -245,10 +245,17 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   titleEl.hidden = true
   const subtitleEl = el('p', 'vadli-subheading') // a date and place, say
   subtitleEl.hidden = true
-  const prevBtn = iconBtn('button', 'back', 'Previous photo') // beside an expanded photo
-  const nextBtn = iconBtn('button', 'next', 'Next photo')
-  prevBtn.classList.add('vadli-nav', 'vadli-nav-prev')
-  nextBtn.classList.add('vadli-nav', 'vadli-nav-next')
+  // Previous / next, beside an expanded photo: the same big, white, see-through chevrons with a shadow as the arrows between the cloud and the sheet
+  const navBtn = (side: 'prev' | 'next', label: string) => {
+    const b = el('button', `vadli-nav vadli-nav-${side}`)
+    b.type = 'button'
+    b.setAttribute('aria-label', label)
+    b.title = label
+    b.innerHTML = `<svg viewBox="0 0 24 48" aria-hidden="true" focusable="false"><path d="${side === 'prev' ? 'M18 5 L6 24 L18 43' : 'M6 5 L18 24 L6 43'}"/></svg>`
+    return b
+  }
+  const prevBtn = navBtn('prev', 'Previous photo')
+  const nextBtn = navBtn('next', 'Next photo')
   const backBtn = iconBtn('button', 'back', 'Back to all photos') // in a picks / shared view
   backBtn.classList.add('vadli-back')
   backBtn.hidden = true
@@ -902,7 +909,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     // Fill the screen: the photo as big as it can be without being cropped, on a black backdrop, below the bar with its buttons
     // (edge to edge on a phone, a hair of margin on a big screen).
     const ar = item.width / item.height
-    const top = Math.max(56, Math.ceil(bar.getBoundingClientRect().bottom) + 6)
+    const top = Math.max(56, Math.ceil(bar.getBoundingClientRect().bottom - root.getBoundingClientRect().top) + 6) // (relative to this box, which may start part-way down the page)
     const availH = Math.max(120, H - top - 10)
     const availW = W <= 640 ? W : W * 0.96
     const w = Math.min(availW, availH * ar)
@@ -911,7 +918,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     t.el.style.height = `${h}px`
     // In the scrolling grid, centre on what's currently in view.
     t.el.style.transform = `translate3d(${field.scrollLeft + (W - w) / 2}px,${field.scrollTop + top + (availH - h) / 2}px,0)`
+    root.style.setProperty('--vadli-open-mid', `${Math.round(top + availH / 2)}px`) // the photo's own middle: the previous / next arrows float level with it
     syncNav()
+    wakeArrows()
 
     const big = new Image()
     big.onload = () => {
@@ -2026,6 +2035,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       for (const c of [...root.classList]) if (c === 'vadli' || c.startsWith('vadli--')) root.classList.remove(c)
       root.style.removeProperty('--vadli-head')
       root.style.removeProperty('--vadli-uparrow-x')
+      root.style.removeProperty('--vadli-open-mid')
       root.style.removeProperty('--vadli-uparrow-y')
       root.style.removeProperty('--vadli-tb-w')
       root.style.removeProperty('--vadli-tabs-h')

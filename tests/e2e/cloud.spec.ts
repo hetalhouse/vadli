@@ -3047,6 +3047,63 @@ test.describe('touch explore (a phone)', () => {
   })
 })
 
+test.describe('previous / next beside an expanded photo', () => {
+  const expandAt = (page: P, n: number, win = 'vadli') => page.evaluate(([n, win]) => { const v = (window as unknown as Record<string, { items: { id: string }[]; expand(id: string): Promise<void> }>)[win as string]; return v.expand(v.items[n as number].id) }, [n, win] as const)
+  const geometry = (page: P, root = '.vadli') =>
+    page.evaluate((root) => {
+      const r = document.querySelector(root)!
+      const photo = r.querySelector('.vadli-tile.is-open')!.getBoundingClientRect()
+      const navs = [...r.querySelectorAll('.vadli-nav')].map((e) => { const b = e.getBoundingClientRect(); return { cx: b.left + b.width / 2, cy: b.top + b.height / 2, w: b.width, h: b.height } })
+      const bar = r.querySelector('.vadli-bar')!.getBoundingClientRect()
+      const rr = r.getBoundingClientRect()
+      return { photo: { top: photo.top, bottom: photo.bottom, cy: photo.top + photo.height / 2 }, navs, barBottom: bar.bottom, rootBottom: rr.bottom, vw: innerWidth }
+    }, root)
+
+  test('are big white see-through chevrons with a shadow (no box), on the left and right, level with the photo\'s middle', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await page.goto('/?speed=0&editor=0')
+    await page.locator(tile).first().waitFor()
+    await page.evaluate(() => (window as unknown as { vadli: { setView(v: string): void } }).vadli.setView('sheet'))
+    await page.waitForTimeout(500)
+    for (const n of [2, 5]) { // a landscape photo and a squarer one: both middles
+      await expandAt(page, n)
+      await page.waitForTimeout(700)
+      const g = await geometry(page)
+      expect(g.navs).toHaveLength(2)
+      expect(g.navs[0].cx).toBeLessThan(80)
+      expect(g.navs[1].cx).toBeGreaterThan(g.vw - 80)
+      for (const nav of g.navs) expect(Math.abs(nav.cy - g.photo.cy)).toBeLessThanOrEqual(2) // level with the photo
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(400)
+    }
+    const nav = page.locator('.vadli-nav-prev')
+    await expandAt(page, 2)
+    await expect(nav).toBeVisible()
+    expect(await nav.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)') // a chevron, not a button in a circle
+    expect(await nav.locator('path').evaluate((p) => getComputedStyle(p).stroke)).toBe('rgb(255, 255, 255)')
+    expect(await nav.locator('svg').evaluate((s) => getComputedStyle(s).filter)).toContain('drop-shadow')
+    expect(((await nav.boundingBox())!).height).toBeGreaterThanOrEqual(44) // a finger-sized target
+    await nav.click()
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await page.locator('.vadli-nav-next').click() // and they still step
+  })
+
+  test('on a page with a bar above the album (the demo\'s day tabs) the photo is centred in the free space and the arrows follow it', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await page.goto('/?speed=0&editor=0&albums')
+    await page.locator('#app .vadli-tile').first().waitFor()
+    await expandAt(page, 2, 'vadli')
+    await page.waitForTimeout(700)
+    const g = await geometry(page, '#app')
+    const above = g.photo.top - g.barBottom
+    const below = g.rootBottom - g.photo.bottom
+    expect(Math.abs(above - below)).toBeLessThanOrEqual(8) // not pushed down by the height of the tabs bar
+    for (const nav of g.navs) expect(Math.abs(nav.cy - g.photo.cy)).toBeLessThanOrEqual(2)
+  })
+})
+
 /** Is the chevron turned round (pointing down)? It is drawn pointing up. */
 const pointsDown = (arrow: ReturnType<P['locator']>) => arrow.evaluate((e) => getComputedStyle(e).transform !== 'none')
 
