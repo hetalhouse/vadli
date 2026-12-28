@@ -108,6 +108,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   root.classList.toggle('vadli--explore', explore)
   // ...and the quick actions become a labelled bar along the bottom (see `tabs` in types.ts)
   const tabs = opts.tabs !== false && typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
+  // On a touch screen a tap on an expanded photo hides everything but the photo (and, where the browser allows it, takes the screen: see `immersive` in types.ts)
+  const immersiveOk = opts.immersive !== false && typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
   root.classList.toggle('vadli--tabs', tabs)
   const bg = el('div', 'vadli-bg')
   const sheetHost = el('div', 'vadli-sheet') // the fabric canvas lives here (contact sheet / picks view)
@@ -602,6 +604,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       e.addEventListener('click', () => {
         // Select mode: a tap toggles the photo instead of opening it.
         if (selectMode) return toggle(t.item.id)
+        if (open === t && immersiveOk && t.item.kind !== 'video') return setImmersive(!immersive) // a tap on the open photo (a video keeps its own controls)
         // Drifting cloud: a tile partly hidden behind another comes to the front first; click again to expand.
         if (!grid && !open && isCovered(t)) bringToFront(t)
         else void expand(t.item.id)
@@ -906,21 +909,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     syncPickBtn()
     bar.classList.add('is-on')
 
-    // Fill the screen: the photo as big as it can be without being cropped, on a black backdrop, below the bar with its buttons
-    // (edge to edge on a phone, a hair of margin on a big screen).
-    const ar = item.width / item.height
-    const top = Math.max(56, Math.ceil(bar.getBoundingClientRect().bottom - root.getBoundingClientRect().top) + 6) // (relative to this box, which may start part-way down the page)
-    const availH = Math.max(120, H - top - 10)
-    const availW = W <= 640 ? W : W * 0.96
-    const w = Math.min(availW, availH * ar)
-    const h = w / ar
-    t.el.style.width = `${w}px`
-    t.el.style.height = `${h}px`
-    // In the scrolling grid, centre on what's currently in view.
-    t.el.style.transform = `translate3d(${field.scrollLeft + (W - w) / 2}px,${field.scrollTop + top + (availH - h) / 2}px,0)`
-    root.style.setProperty('--vadli-open-mid', `${Math.round(top + availH / 2)}px`) // the photo's own middle: the previous / next arrows float level with it
+    layoutOpen(t, item)
     syncNav()
     wakeArrows()
+    if (immersiveOk && item.kind !== 'video') window.setTimeout(() => open === t && showCoach('Tap the photo for full screen', 'vadli:coach-fullscreen', 4500), 700)
 
     const big = new Image()
     big.onload = () => {
@@ -932,6 +924,47 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     setHash(id)
     opts.onExpand?.(item)
   }
+
+  /**
+   * Size and place the open photo: as big as it can be without being cropped, on a black backdrop, below the bar with its buttons (edge to edge on a
+   * phone, a hair of margin on a big screen). Immersive: the whole box, no bar.
+   */
+  function layoutOpen(t: Tile, item: VadliItem) {
+    const ar = item.width / item.height
+    const top = immersive ? 0 : Math.max(56, Math.ceil(bar.getBoundingClientRect().bottom - root.getBoundingClientRect().top) + 6) // (relative to this box, which may start part-way down the page)
+    const availH = immersive ? H : Math.max(120, H - top - 10)
+    const availW = immersive || W <= 640 ? W : W * 0.96
+    const w = Math.min(availW, availH * ar)
+    const h = w / ar
+    t.el.style.width = `${w}px`
+    t.el.style.height = `${h}px`
+    // In the scrolling grid, centre on what's currently in view.
+    t.el.style.transform = `translate3d(${field.scrollLeft + (W - w) / 2}px,${field.scrollTop + top + (availH - h) / 2}px,0)`
+    root.style.setProperty('--vadli-open-mid', `${Math.round(top + availH / 2)}px`) // the photo's own middle: the previous / next arrows float level with it
+  }
+
+  // ---- immersive (touch screens): tap the open photo and the bar and arrows go, leaving the photo on black; where the browser has a Fullscreen API
+  // (Android, iPad; not an iPhone, which allows it for a video only) it takes the whole screen too. Tap again, Esc or the back gesture return.
+  let immersive = false
+  const fullscreenOk = () => typeof document !== 'undefined' && !!document.fullscreenEnabled && typeof root.requestFullscreen === 'function'
+  function setImmersive(on: boolean, fromBrowser = false) {
+    if (on === immersive || (on && !open)) return
+    immersive = on
+    root.classList.toggle('vadli--immersive', on)
+    if (open) layoutOpen(open, open.item)
+    opts.onImmersive?.(on)
+    if (on) {
+      if (fullscreenOk()) void root.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})
+      window.setTimeout(() => immersive && showCoach('Tap to bring the controls back', 'vadli:coach-immersive', 3500), 500)
+    } else {
+      dismissCoach()
+      if (!fromBrowser && document.fullscreenElement === root) void document.exitFullscreen().catch(() => {})
+    }
+  }
+  const onFullscreenChange = () => {
+    if (immersive && document.fullscreenElement !== root) setImmersive(false, true) // the back gesture / Esc took the browser out of it: take the controls back
+  }
+  document.addEventListener('fullscreenchange', onFullscreenChange)
 
   function mountVideo(t: Tile, item: VadliItem) {
     const v = document.createElement('video')
@@ -962,6 +995,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       f.className = 'vadli-video'
       f.src = item.embed
       f.allow = 'autoplay; fullscreen'
+      f.allowFullscreen = true
       v.replaceWith(f)
     })
     t.el.append(v)
@@ -973,6 +1007,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (!t) return
     open = null
     syncNav()
+    queueMicrotask(() => !open && immersive && setImmersive(false)) // closed for good (not a step to the next photo, nor a re-fit after a resize)
     t.el.querySelectorAll('.vadli-video').forEach((v) => {
       if (v instanceof HTMLVideoElement) v.pause()
       v.remove()
@@ -1555,6 +1590,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     }
     if (e.key !== 'Escape') return
     if (menuOpen) setMenu(false)
+    else if (immersive) setImmersive(false)
     else if (open) collapse()
     else if (selectMode) setSelectMode(false)
     else if (editor?.activeIds().length) editor.clearActive()
@@ -1666,7 +1702,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (mode === 'picks') setMode('all')
   })
   field.addEventListener('click', (e) => {
-    if (open && e.target === field) collapse()
+    if (open && e.target === field) {
+      if (immersive) setImmersive(false) // with the controls gone, the black around the photo brings them back, not closes
+      else collapse()
+    }
   })
 
   // ---- touch explore: drag to pan the cloud, a handle to open the sheet, pull down to come back, and a one-time hint
@@ -1753,6 +1792,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     coach.textContent = text
     coach.dataset.key = key
     coach.classList.toggle('vadli-coach--top', where === 'top') // the pull-down hint belongs where the pulling happens
+    coach.classList.toggle('vadli-coach--open', open !== null) // one of the hints for an open photo
     coach.hidden = false
     clearTimeout(coachTimer)
     coachTimer = window.setTimeout(dismissCoach, ms)
@@ -2031,6 +2071,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       if (activeSeat === seat) activeSeat = null
       for (const ev of ['pointerdown', 'pointerenter', 'focusin', 'wheel']) root.removeEventListener(ev, claimSeat, { capture: true } as EventListenerOptions)
       removeEventListener('popstate', onPop)
+      document.removeEventListener('fullscreenchange', onFullscreenChange)
+      if (document.fullscreenElement === root) void document.exitFullscreen().catch(() => {})
       // leave the element as we found it, so it can be reused (a framework re-mounting a component does exactly that)
       for (const c of [...root.classList]) if (c === 'vadli' || c.startsWith('vadli--')) root.classList.remove(c)
       root.style.removeProperty('--vadli-head')

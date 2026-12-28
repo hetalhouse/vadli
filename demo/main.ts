@@ -116,6 +116,7 @@ function makeSaturday(view?: 'cloud' | 'sheet'): Vadli {
     // `?tabs=0` keeps the quick actions at the top right on a phone (most of the e2e tests use it; the ones for the bottom bar don't)
     // `?vautoplay=0`, `?vloop=1|0` (default: short clips loop), `?vmuted=1`: the video options (the e2e tests use them)
     video: videoOptions,
+    onImmersive: (on) => document.body.classList.toggle('immersive', on),
     showName,
     ...(new URLSearchParams(location.search).get('tabs') === '0' ? { tabs: false } : {}),
     ...(new URLSearchParams(location.search).get('brand') === '0' ? { brand: false } : {}), // `?brand=0` removes the "Made with Vadli" line
@@ -157,6 +158,7 @@ function makeFriday(view?: 'cloud' | 'sheet'): Vadli {
     ...(ours && site.footer ? { footer: site.footer } : {}),
     syncUrl: false,
     video: videoOptions,
+    onImmersive: (on) => document.body.classList.toggle('immersive', on),
     showName,
     ...(fridaySoundtrack ? { soundtrack: fridaySoundtrack } : {}),
     ...(fridayLink ? { soundtrackLink: fridayLink } : {}),

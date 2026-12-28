@@ -130,6 +130,14 @@ export interface VadliOptions {
    */
   handle?: boolean
   /**
+   * On a touch screen, a tap on an expanded photo hides everything but the photo (the bar, the previous / next arrows) and lets it fill the whole box;
+   * a tap on it, on the black around it, Esc or the browser's back gesture brings the controls back. Where the browser has a Fullscreen API for any element
+   * (Android, iPad) it takes the whole screen too; an iPhone only allows that for a video, so there it is the photo on black inside the page (use
+   * `onImmersive` to hide your own header meanwhile). A video keeps its own player controls, which have a full-screen button. A one-time hint tells a
+   * first-time visitor. Default true; `false` turns it off.
+   */
+  immersive?: boolean
+  /**
    * On touch screens, show the quick actions (Sheet / Cloud, Select, Picks, Music and More) as a labelled bar along the
    * bottom, where a thumb reaches, instead of as small icons at the top right. Default true; it does nothing on
    * mouse-and-keyboard screens. `false` keeps the icons at the top.
@@ -179,6 +187,8 @@ export interface VadliOptions {
   onReady?: (items: VadliItem[]) => void
   onExpand?: (item: VadliItem) => void
   onCollapse?: () => void
+  /** The photo went full screen (`true`) or the controls came back (`false`); see `immersive`. A page can hide its own header while it lasts. */
+  onImmersive?: (on: boolean) => void
   /** Called with the current picks (file ids) whenever they change. */
   onSelectionChange?: (ids: string[]) => void
   onError?: (error: Error) => void
