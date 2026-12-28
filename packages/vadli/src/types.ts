@@ -119,8 +119,11 @@ export interface VadliOptions {
   /** A closing note shown at the end of the contact sheet, and in the ☰ menu (so it is reachable from every view). Default none. */
   footer?: VadliFooter
   /**
-   * Help a first-time visitor find their way. A "448 photos" handle at the bottom opens the contact sheet when clicked or tapped
-   * (or dragged up), and a one-time hint says so. On touch screens, dragging the drifting cloud pans it (and a flick keeps
+   * Help a first-time visitor find their way. A big white arrow at the bottom of the cloud, with "448 photos" under it, opens the
+   * contact sheet when clicked or tapped (or dragged), and a matching arrow at the top of the sheet brings you back to the cloud. On a
+   * touch screen the arrow points the way your finger goes (up to open the sheet, down to come back); with a mouse, the way you scroll
+   * (down, then up). After 15 seconds without a touch, mouse move, wheel, key or scroll the arrows fade to a faint hint (they still work,
+   * and are back at full strength at the next touch). A one-time hint says so too. On touch screens, dragging the drifting cloud pans it (and a flick keeps
    * gliding) and pulling down at the top of the sheet returns to the cloud. With a mouse and keyboard, scrolling down
    * (the wheel, ↓, Page Down, End, Space) in the cloud leads on into the sheet, so its end (the footer) can be reached by
    * scrolling, and a fresh scroll up at the top returns to the cloud. Default true. `false` turns all of it off.

@@ -3047,6 +3047,104 @@ test.describe('touch explore (a phone)', () => {
   })
 })
 
+/** Is the chevron turned round (pointing down)? It is drawn pointing up. */
+const pointsDown = (arrow: ReturnType<P['locator']>) => arrow.evaluate((e) => getComputedStyle(e).transform !== 'none')
+
+test.describe('the arrows between the cloud and the contact sheet (a phone)', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  const open = async (page: P) => {
+    await page.goto('/?speed=0&editor=0&handle=1&tabs=1') // the real phone layout, with the bottom bar
+    await page.locator(tile).first().waitFor()
+  }
+  const upArrow = (page: P) => page.locator('.vadli-uparrow')
+
+  test('the cloud has a big white arrow pointing up (swipe up), the sheet one pointing down (pull down), and a tap on either goes there', async ({ page }) => {
+    await open(page)
+    await expect(handleEl(page)).toBeVisible()
+    await expect(upArrow(page)).toBeHidden() // one arrow at a time
+    expect(await pointsDown(page.locator('.vadli-handle .vadli-arrow'))).toBe(false) // up: the sheet rises from the bottom
+    const chev = (await page.locator('.vadli-handle .vadli-arrow').boundingBox())!
+    expect(chev.width).toBeGreaterThanOrEqual(48) // "slightly large"
+    expect(await page.locator('.vadli-handle .vadli-arrow path').evaluate((p) => getComputedStyle(p).stroke)).toBe('rgb(255, 255, 255)') // white
+    expect(await page.locator('.vadli-handle .vadli-arrow').evaluate((e) => getComputedStyle(e).filter)).toContain('drop-shadow') // above everything
+    expect(await handleEl(page).evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)') // an arrow, not a box
+    await handleEl(page).tap()
+    await expect.poll(() => view(page)).toBe('sheet')
+    await expect(handleEl(page)).toBeHidden()
+    await expect(upArrow(page)).toBeVisible()
+    expect(await pointsDown(page.locator('.vadli-uparrow .vadli-arrow'))).toBe(true) // down: you pull the sheet down to leave it
+    expect((await upArrow(page).boundingBox())!.height).toBeGreaterThanOrEqual(44) // a finger-sized target
+    await page.waitForTimeout(600)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+    await upArrow(page).tap()
+    await expect.poll(() => view(page)).toBe('cloud')
+    await expect(upArrow(page)).toBeHidden()
+    await expect(handleEl(page)).toBeVisible()
+    await page.waitForTimeout(600)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0) // the tap did not open the photo that appeared under it
+  })
+
+  test('dragging the sheet\'s arrow down goes back to the cloud; a short nudge does not', async ({ page }) => {
+    await open(page)
+    await handleEl(page).tap()
+    await expect.poll(() => view(page)).toBe('sheet')
+    const b = (await upArrow(page).boundingBox())!
+    const c = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+    await touchDrag(page, c, { x: c.x, y: c.y + 18 }, { steps: 3, hold: 60 })
+    await page.waitForTimeout(300)
+    expect(await view(page)).toBe('sheet')
+    await touchDrag(page, c, { x: c.x, y: c.y + 140 }, { steps: 6, hold: 60 })
+    await expect.poll(() => view(page)).toBe('cloud')
+  })
+
+  test('scrolled down the sheet the top arrow steps aside (pulling only leads back from the top), and returns at the top', async ({ page }) => {
+    await open(page)
+    await handleEl(page).tap()
+    await expect(upArrow(page)).toBeVisible()
+    await page.locator('.vadli-field').evaluate((f) => { f.scrollTop = 400 })
+    await expect(upArrow(page)).toBeHidden()
+    await page.locator('.vadli-field').evaluate((f) => { f.scrollTop = 0 })
+    await expect(upArrow(page)).toBeVisible()
+  })
+
+  test('no arrow while you select, or have a photo open, or the menu up', async ({ page }) => {
+    await open(page)
+    await handleEl(page).tap()
+    await expect(upArrow(page)).toBeVisible()
+    await page.waitForTimeout(600) // (clicks are held back for a moment after the sheet opens)
+    await page.locator('.vadli-tb-select').tap()
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--selecting/)
+    await expect(upArrow(page)).toBeHidden()
+    await page.locator('.vadli-tb-select').tap() // back out
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--selecting/)
+    await expect(upArrow(page)).toBeVisible()
+    await page.locator('.vadli-menu-btn').click()
+    await expect(upArrow(page)).toBeHidden()
+  })
+
+  test('after 15 seconds the arrows fade to a faint hint (not gone), come back at a touch, and still work while faint', async ({ page }) => {
+    await page.clock.install()
+    await open(page)
+    const opacity = () => handleEl(page).evaluate((e) => +getComputedStyle(e).opacity)
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--quiet/)
+    await page.clock.fastForward(14000)
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--quiet/)
+    await page.clock.fastForward(2000)
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--quiet/)
+    await expect(handleEl(page)).toBeVisible() // faint, not gone
+    await expect.poll(opacity).toBeLessThan(0.5)
+    await touchDrag(page, { x: 200, y: 300 }, { x: 190, y: 300 }) // a touch brings it back
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--quiet/)
+    await expect.poll(opacity).toBeGreaterThan(0.9)
+    await page.clock.fastForward(16000)
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--quiet/)
+    await handleEl(page).tap() // and a faint arrow still works
+    await expect.poll(() => view(page)).toBe('sheet')
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--quiet/) // the new view starts at full strength, and its own 15 seconds
+    await expect(upArrow(page)).toBeVisible()
+  })
+})
+
 test('a mouse-and-keyboard screen gets the handle and the hint too, worded for scrolling (and none of the touch-only parts)', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 700 })
   await page.goto('/?speed=0&editor=0&handle=1')
@@ -3056,7 +3154,7 @@ test('a mouse-and-keyboard screen gets the handle and the hint too, worded for s
   await expect(page.locator('.vadli')).not.toHaveClass(/vadli--touch/)
   await expect(page.locator('.vadli-handle')).toBeVisible()
   await expect(page.locator('.vadli-coach')).toHaveText('Scroll down for all the photos') // not "swipe up"
-  expect(await page.locator('.vadli-handle-label').evaluate((e) => getComputedStyle(e, '::after').content)).toContain('\u25BC') // ▼: with a mouse you scroll down to it
+  expect(await pointsDown(page.locator('.vadli-handle .vadli-arrow'))).toBe(true) // ▼: with a mouse you scroll down to it
   await expect(page.locator('.vadli--tabs')).toHaveCount(0) // the header icons stay up there
 })
 

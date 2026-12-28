@@ -296,19 +296,31 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // Top-left stack: total count, Select-mode pill, and the retry note, one under the other so they never overlap.
   const corner = el('div', 'vadli-corner')
   corner.append(head, selectPill, hint)
-  // The bottom handle ("448 photos ▲"): tap it, or drag it up, to open the contact sheet.
-  const handle = el('button', 'vadli-handle')
+  // The two arrows, one at each end of the way between the cloud and the contact sheet (a big white chevron with a shadow, so it reads as floating
+  // above everything): at the bottom of the cloud, tap it or drag it to open the sheet (with a finger you swipe UP, with a mouse you scroll DOWN, so
+  // the chevron points the way your hand goes); at the top of the sheet, tap it or drag it to come back. See `handle` in types.ts.
+  const arrow = () => {
+    const s = el('span', 'vadli-arrow')
+    s.setAttribute('aria-hidden', 'true')
+    s.innerHTML = '<svg viewBox="0 0 48 24" focusable="false"><path d="M5 18 L24 6 L43 18"/></svg>' // points up; the CSS turns it round where it should point down
+    return s
+  }
+  const handle = el('button', 'vadli-handle') // "449 photos" under the arrow
   handle.type = 'button'
   handle.setAttribute('aria-label', 'Show all photos')
   const handleLabel = el('span', 'vadli-handle-label')
-  handle.append(el('span', 'vadli-handle-grip'), handleLabel)
+  handle.append(arrow(), handleLabel)
+  const upArrow = el('button', 'vadli-uparrow')
+  upArrow.type = 'button'
+  upArrow.setAttribute('aria-label', 'Back to the cloud')
+  upArrow.append(arrow())
   const coach = el('div', 'vadli-coach') // a one-time hint, over the handle
   coach.hidden = true
   coach.setAttribute('role', 'status')
   const pullHint = el('div', 'vadli-pullhint', 'Release for the cloud') // while pulling down at the top of the sheet
   pullHint.hidden = true
   root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, bar, status, prevBtn, nextBtn)
-  if (explore) root.append(handle, coach, pullHint)
+  if (explore) root.append(handle, upArrow, coach, pullHint)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
   const bgId = opts.background && isDriveId(opts.background) ? opts.background : undefined
@@ -366,6 +378,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let last = 0
   let open: Tile | null = null
   let destroyed = false
+  const QUIET_MS = 15000 // see wakeArrows
+  let quietTimer = 0
+  let wokeAt = 0
   let applying = false
   let noteTimer = 0
 
@@ -1004,6 +1019,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const noun = nounFor(total)
     const n = total.toLocaleString()
     handleLabel.textContent = total ? `${n} ${noun}` : 'Photos'
+    handle.setAttribute('aria-label', total ? `Show all ${n} ${noun}` : 'Show all photos')
     // the words that name the album's contents follow it: an album of videos says "Select videos", "‹ All videos"
     selectModeBtn.textContent = selectMode ? 'Stop selecting' : `Select ${noun}`
     backBtn.setAttribute('aria-label', `Back to all ${noun}`)
@@ -1146,6 +1162,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     io?.disconnect()
     grid = mode !== 'all' || layout === 'sheet'
     root.classList.toggle('vadli--grid', grid)
+    syncScrolled()
     root.classList.toggle('vadli--sheet', layout === 'sheet' && mode === 'all')
     cloudBtn.setAttribute('aria-pressed', String(layout === 'cloud'))
     sheetBtn.setAttribute('aria-pressed', String(layout === 'sheet'))
@@ -1356,6 +1373,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   }
 
   function setMode(m: typeof mode) {
+    wakeArrows() // a new view: the arrows are back at full strength, and the 15 seconds start again
     if (m === 'picks' && !selected.size) m = 'all'
     if (mode === 'shared' && m !== 'shared') dropSharedFromUrl()
     mode = m
@@ -1743,6 +1761,64 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   handle.addEventListener('pointercancel', endHandle)
   handle.addEventListener('click', () => openSheetFromHandle()) // a tap, or the keyboard (Enter / Space)
 
+  // The arrow at the top of the contact sheet: tap it, or drag it down, to go back to the cloud.
+  let udrag: { id: number; y: number } | null = null
+  upArrow.addEventListener('pointerdown', (e) => {
+    udrag = { id: e.pointerId, y: e.clientY }
+    upArrow.setPointerCapture(e.pointerId)
+    dismissCoach()
+  })
+  upArrow.addEventListener('pointermove', (e) => {
+    if (!udrag || e.pointerId !== udrag.id) return
+    const dy = Math.max(0, e.clientY - udrag.y)
+    upArrow.style.transform = dy > 4 ? `translate(-50%, ${Math.min(dy, 120)}px)` : '' // it follows the finger down
+  })
+  const endUpArrow = (e: PointerEvent) => {
+    if (!udrag || e.pointerId !== udrag.id) return
+    const dy = e.clientY - udrag.y
+    udrag = null
+    upArrow.style.transform = ''
+    if (e.type === 'pointerup' && dy > 36) backToCloud() // dragged down; a tap goes back through `click` below
+  }
+  upArrow.addEventListener('pointerup', endUpArrow)
+  upArrow.addEventListener('pointercancel', endUpArrow)
+  upArrow.addEventListener('click', () => backToCloud())
+  function backToCloud() {
+    if (layout !== 'sheet') return
+    clickGuardUntil = performance.now() + 450 // the finger's own click must not land on the cloud tile that appears under the arrow
+    dismissCoach()
+    setLayout('cloud')
+  }
+
+  // The arrows stay in view, then step back: 15 seconds without a touch, a mouse move, a wheel, a key or a scroll and they fade to a faint hint
+  // (the gestures still work, and they are back at full strength at the next touch). A control that vanished could never be found by the people who need it.
+  function wakeArrows() {
+    if (!explore || destroyed) return
+    root.classList.remove('vadli--quiet')
+    clearTimeout(quietTimer)
+    quietTimer = window.setTimeout(() => root.classList.add('vadli--quiet'), QUIET_MS)
+  }
+  const nudgeArrows = () => {
+    const now = performance.now()
+    if (now - wokeAt < 400 && !root.classList.contains('vadli--quiet')) return // a mouse move fires dozens of times a second
+    wokeAt = now
+    wakeArrows()
+  }
+  for (const ev of ['pointerdown', 'pointermove', 'touchstart', 'wheel', 'keydown']) root.addEventListener(ev, nudgeArrows, { capture: true, passive: true })
+  /** The arrow at the top of the sheet is for when you are at the top of it: scrolled down, pulling does not lead back, so it steps aside. */
+  function syncScrolled() {
+    root.classList.toggle('vadli--scrolled', field.scrollTop > 8)
+  }
+  field.addEventListener(
+    'scroll',
+    () => {
+      syncScrolled()
+      nudgeArrows()
+    },
+    { passive: true },
+  )
+  wakeArrows()
+
   // Mouse and keyboard: scrolling is how you go on. In the cloud nothing scrolls, so a wheel (or ↓ / Page Down / End / Space) opens the
   // contact sheet, and you carry on scrolling to the end of it (where the footer is); a fresh wheel-up at the very top goes back.
   let wheelAcc = 0
@@ -1949,6 +2025,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       clearTimeout(selTimer)
       status.remove()
       handle.remove()
+      upArrow.remove()
+      clearTimeout(quietTimer)
       coach.remove()
       pullHint.remove()
       prevBtn.remove()

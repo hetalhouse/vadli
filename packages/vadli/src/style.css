@@ -312,17 +312,33 @@
 /* Touch screens: dragging the cloud pans it, a handle at the bottom opens the contact sheet, a hint says so once */
 .vadli:not(.vadli--grid):not(.vadli--open) .vadli-field { touch-action: none; } /* the drag is ours, not the browser's scroll / pull-to-refresh */
 .vadli--panning .vadli-field { cursor: grabbing; user-select: none; -webkit-user-select: none; }
-.vadli-handle, .vadli-coach, .vadli-pullhint { display: none; }
-.vadli--explore:not(.vadli--grid):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-handle {
-  position: absolute; z-index: 1040; left: 50%; transform: translateX(-50%); bottom: var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom)));
-  display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 156px; min-height: 48px; padding: 8px 22px 9px; box-sizing: border-box;
-  border: 1px solid rgb(255 255 255 / 0.2); border-radius: 26px; background: rgb(0 0 0 / 0.62); color: var(--vadli-fg); font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1.1;
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); touch-action: none; cursor: pointer; transition: transform 0.18s ease;
+.vadli-handle, .vadli-uparrow, .vadli-coach, .vadli-pullhint { display: none; }
+/* The two arrows: a big, white, see-through chevron with a shadow (so it floats above everything, over dark and light photos alike), no box.
+   Cloud: at the bottom, "449 photos" under it. Sheet: at the top. Touch: the chevron points the way your finger goes (up to open the sheet, down to
+   come back); with a mouse it points the way you scroll (down to the sheet, up back). */
+.vadli--explore:not(.vadli--grid):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-handle,
+.vadli--explore.vadli--sheet:not(.vadli--scrolled):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-uparrow {
+  position: absolute; z-index: 1040; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 112px; min-height: 56px; box-sizing: border-box; padding: 6px 24px 4px;
+  border: 0; background: none; color: #fff; font-family: inherit; font-weight: 600; font-size: 13px; line-height: 1.1; text-shadow: 0 1px 3px rgb(0 0 0 / 0.7), 0 0 10px rgb(0 0 0 / 0.4);
+  -webkit-tap-highlight-color: transparent; touch-action: none; cursor: pointer; transition: transform 0.18s ease, opacity 0.6s ease;
 }
-.vadli-handle-grip { width: 34px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.55); }
-.vadli-handle-label::after { content: ' \25B2'; font-size: 11px; opacity: 0.85; }
-.vadli--explore:not(.vadli--touch) .vadli-handle-label::after { content: ' \25BC'; } /* with a mouse you scroll DOWN to it */
-.vadli--explore:not(.vadli--touch) .vadli-handle:hover { border-color: var(--vadli-accent); }
+.vadli--explore:not(.vadli--grid):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-handle {
+  bottom: var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom)));
+}
+.vadli--explore.vadli--sheet:not(.vadli--scrolled):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-uparrow {
+  top: calc(var(--vadli-head, 0px) + 6px);
+}
+.vadli-arrow { display: block; width: 56px; height: 28px; opacity: 0.85; --nd: -6px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55)) drop-shadow(0 3px 8px rgb(0 0 0 / 0.4)); animation: vadli-nudge 1.5s ease-in-out 3; }
+.vadli-arrow svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.vadli-arrow path { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.vadli-handle:hover .vadli-arrow, .vadli-uparrow:hover .vadli-arrow, .vadli-handle:focus-visible .vadli-arrow, .vadli-uparrow:focus-visible .vadli-arrow { opacity: 1; }
+.vadli-handle:focus-visible, .vadli-uparrow:focus-visible { outline: 2px solid var(--vadli-accent); outline-offset: -4px; border-radius: 14px; }
+.vadli--touch .vadli-uparrow .vadli-arrow, .vadli--explore:not(.vadli--touch) .vadli-handle .vadli-arrow { transform: rotate(180deg); --nd: 6px; } /* pointing down */
+@keyframes vadli-nudge { 0%, 100% { translate: 0 0; } 50% { translate: 0 var(--nd); } }
+.vadli--quiet .vadli-handle, .vadli--quiet .vadli-uparrow { opacity: 0.32; }
+.vadli--quiet .vadli-arrow { animation: none; }
+.vadli--quiet .vadli-handle:hover, .vadli--quiet .vadli-uparrow:hover, .vadli--quiet .vadli-handle:focus-visible, .vadli--quiet .vadli-uparrow:focus-visible { opacity: 1; }
 .vadli--explore .vadli-coach:not([hidden]) {
   position: absolute; z-index: 1045; left: 50%; transform: translateX(-50%); bottom: calc(var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom))) + 64px);
   display: block; max-width: min(86%, 340px); padding: 9px 16px; border-radius: 18px; text-align: center; font-size: 14px; line-height: 1.35;
@@ -330,13 +346,13 @@
 }
 @keyframes vadli-coach-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .vadli--touch .vadli-pullhint:not([hidden]) {
-  position: absolute; z-index: 1045; left: 50%; transform: translateX(-50%); top: calc(var(--vadli-head, 0px) + 8px); display: block; padding: 7px 14px;
+  position: absolute; z-index: 1045; left: 50%; transform: translateX(-50%); top: calc(var(--vadli-head, 0px) + 70px); display: block; padding: 7px 14px;
   border-radius: 16px; font-size: 13px; background: rgb(0 0 0 / 0.7); color: var(--vadli-fg); pointer-events: none;
 }
 .vadli-pullhint.is-ready { background: var(--vadli-accent); color: #0b0d12; font-weight: 600; }
 .vadli--rise .vadli-field { animation: vadli-rise 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes vadli-rise { from { transform: translateY(16%); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .vadli--rise .vadli-field, .vadli-coach { animation: none !important; } .vadli-handle { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .vadli--rise .vadli-field, .vadli-coach, .vadli-arrow { animation: none !important; } .vadli-handle, .vadli-uparrow { transition: none; } }
 
 /* The expanded photo fills the screen: an opaque backdrop, prev / next at the sides */
 .vadli--open::after { content: ''; position: absolute; inset: 0; z-index: 900; background: rgb(0 0 0 / 0.95); pointer-events: none; animation: vadli-fade 0.22s ease both; }
@@ -361,7 +377,7 @@
 .vadli-footer-act:hover { border-color: var(--vadli-accent); }
 .vadli-footer-body:empty { display: none; }
 
-.vadli--explore .vadli-coach--top:not([hidden]) { bottom: auto; top: calc(var(--vadli-head, 0px) + 10px); animation-name: vadli-coach-in-top; }
+.vadli--explore .vadli-coach--top:not([hidden]) { bottom: auto; top: calc(var(--vadli-head, 0px) + 70px); animation-name: vadli-coach-in-top; }
 @keyframes vadli-coach-in-top { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .vadli--open .vadli-coach { display: none !important; }
 
