@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Full screen on touch screens (`immersive`, default true):** tap an expanded photo and everything but the photo goes (bar, arrows), and the photo fills the whole box; tap it, the black around it, press Esc or use the back gesture to return. Where the browser can take an element full screen (Android, iPad) it takes the whole screen too (the iPhone allows that for a video only, so there it is the photo on black inside the page). New callback `onImmersive(on)` so a page can hide its own header meanwhile; a video keeps its own controls (the Drive-embed fallback is now allowed to go full screen too). A one-time hint tells a first-time visitor
+- **The selection circle goes with the other controls in full screen** (it sat on a corner of the picture)
+- **Fix: while a photo is open, a tap on the black around it could land on the selection circle of a photo you could not see** (the circles of the faded tiles set `pointer-events: auto` for themselves) and pick it
+
 ## 0.3.3 (2026-12-28)
 
 All three packages move together (the wrappers' peer range `^0.3.0` already covers it).

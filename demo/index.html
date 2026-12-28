@@ -36,6 +36,9 @@
     .albumtab[aria-selected='true'] { background: #7aa2ff; color: #0b0d12; }
     .albumtab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
     body.has-albums #app, body.has-albums #app-friday { top: calc(var(--albumbar-h) + env(safe-area-inset-top)); }
+    /* a photo tapped to full screen (on a phone): the page's own header goes too, and the album takes the whole screen */
+    body.immersive .albumbar { display: none; }
+    body.immersive #app, body.immersive #app-friday { top: 0 !important; }
     /* a long name and the tabs do not fit side by side on a narrower screen: the tabs go under the name */
     @media (max-width: 760px) {
       :root { --albumbar-h: 96px; }

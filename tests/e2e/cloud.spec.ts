@@ -3104,6 +3104,131 @@ test.describe('previous / next beside an expanded photo', () => {
   })
 })
 
+test.describe('full screen on a phone: tap the open photo', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  const openPhoto = async (page: P, n = 2, q = '') => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(`/?speed=0&editor=0&handle=1&tabs=1${q}`)
+    await page.locator(tile).first().waitFor()
+    await page.evaluate((n) => { const v = (window as unknown as { vadli: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items[n].id) }, n)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await page.waitForTimeout(600)
+  }
+  const photoCentre = (page: P) => page.evaluate(() => { const r = document.querySelector('.vadli-tile.is-open')!.getBoundingClientRect(); return { cy: r.top + r.height / 2, w: r.width, h: r.height, H: innerHeight } })
+
+  test('a tap hides the bar and arrows and centres the photo on the whole screen; a tap on it, on the black, or Esc brings them back (Esc then closes)', async ({ page }) => {
+    await openPhoto(page)
+    const before = await photoCentre(page)
+    await expect(page.locator('.vadli-bar')).toBeVisible()
+    await expect(page.locator('.vadli-nav-next')).toBeVisible()
+    await page.locator('.vadli-tile.is-open').tap()
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--immersive/)
+    await expect(page.locator('.vadli-bar')).toBeHidden()
+    await expect(page.locator('.vadli-nav:visible')).toHaveCount(0)
+    await expect(page.locator('body')).toHaveClass(/immersive/) // (the demo page hides its own header on this)
+    expect(await page.locator('.vadli-tile.is-open .vadli-check').evaluate((e) => getComputedStyle(e).display)).toBe('none') // and the circle is not on the full-screen picture
+    await page.waitForTimeout(500)
+    const during = await photoCentre(page)
+    expect(Math.abs(during.cy - during.H / 2)).toBeLessThanOrEqual(2) // in the middle of the whole screen, not of what the bar left
+    expect(Math.abs(before.cy - before.H / 2)).toBeGreaterThan(8) // (it was not)
+    await page.locator('.vadli-tile.is-open').tap() // again: back
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--immersive/)
+    await expect(page.locator('.vadli-bar')).toBeVisible()
+    await expect(page.locator('body')).not.toHaveClass(/immersive/)
+    await page.locator('.vadli-tile.is-open').tap()
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--immersive/)
+    await page.waitForTimeout(500) // (a finger is not that quick)
+    await page.touchscreen.tap(195, 20) // the black above the photo: controls back, photo still open
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--immersive/)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await page.waitForTimeout(500)
+    await page.locator('.vadli-tile.is-open').tap()
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--immersive/)
+    await page.keyboard.press('Escape') // first Esc: the controls
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--immersive/)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await page.keyboard.press('Escape') // second: closes the photo
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  })
+
+  test('while a photo is open the invisible tiles behind it catch no taps (their selection circles used to swallow a tap on the black)', async ({ page }) => {
+    await openPhoto(page)
+    const stray = await page.evaluate(() => {
+      const root = document.querySelector('.vadli')!.getBoundingClientRect()
+      const hits: string[] = []
+      for (let x = root.left + 4; x < root.right; x += 14) for (let y = root.top + 4; y < root.bottom; y += 14) {
+        const e = document.elementFromPoint(x, y)
+        const tile = e?.closest('.vadli-tile')
+        if (tile && !tile.classList.contains('is-open')) hits.push(`${Math.round(x)},${Math.round(y)}`)
+      }
+      return hits
+    })
+    expect(stray).toEqual([])
+  })
+
+  test('closing the photo, or swiping to the next, behaves: the next stays full screen, closing leaves it', async ({ page }) => {
+    await openPhoto(page)
+    await page.locator('.vadli-tile.is-open').tap()
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--immersive/)
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items[4].id) }) // another photo (a swipe does this)
+    await page.waitForTimeout(400)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--immersive/)
+    await page.evaluate(() => (window as unknown as { vadli: { collapse(): void } }).vadli.collapse())
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--immersive/)
+    await expect(page.locator('body')).not.toHaveClass(/immersive/)
+  })
+
+  test('where the browser has a Fullscreen API the screen is taken too, and the back gesture (leaving it) brings the controls back', async ({ page }) => {
+    await page.addInitScript(() => {
+      let fs: Element | null = null
+      Object.defineProperty(document, 'fullscreenElement', { get: () => fs, configurable: true })
+      Object.defineProperty(document, 'fullscreenEnabled', { get: () => true, configurable: true })
+      Element.prototype.requestFullscreen = function () { fs = this; (window as unknown as { __fs: number }).__fs = ((window as unknown as { __fs?: number }).__fs ?? 0) + 1; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve() }
+      document.exitFullscreen = () => { fs = null; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve() }
+    })
+    await openPhoto(page)
+    await page.locator('.vadli-tile.is-open').tap()
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--immersive/)
+    expect(await page.evaluate(() => (window as unknown as { __fs: number }).__fs)).toBe(1)
+    expect(await page.evaluate(() => document.fullscreenElement?.classList.contains('vadli'))).toBe(true) // the viewer, so its own controls still work
+    await page.evaluate(() => document.exitFullscreen()) // the back gesture
+    await expect(page.locator('.vadli')).not.toHaveClass(/vadli--immersive/)
+    await expect(page.locator('.vadli-bar')).toBeVisible()
+    await page.locator('.vadli-tile.is-open').tap()
+    await expect(page.locator('.vadli')).toHaveClass(/vadli--immersive/)
+    await page.locator('.vadli-tile.is-open').tap() // tapping out leaves the browser's full screen as well
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull()
+  })
+
+  test('a video keeps its own controls: a tap on it does not go full screen; a one-time hint says to tap', async ({ page }) => {
+    await openPhoto(page)
+    expect(await page.locator('.vadli-tile.is-open .vadli-check').evaluate((e) => getComputedStyle(e).display)).not.toBe('none') // (on the expanded photo it is how a finger picks it)
+    await expect(page.locator('.vadli-coach')).toHaveText('Tap the photo for full screen', { timeout: 4000 })
+    await page.evaluate(() => (window as unknown as { vadli: { collapse(): void } }).vadli.collapse())
+    await page.goto('/?speed=0&editor=0&handle=1&tabs=1&albums')
+    await page.locator('#albumtab-friday').tap()
+    await page.locator('#app-friday .vadli-tile').first().waitFor()
+    await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadliFriday; return v.expand(v.items[1].id) })
+    await page.waitForTimeout(700)
+    await page.locator('#app-friday .vadli-tile.is-open').tap({ position: { x: 150, y: 100 } })
+    await page.waitForTimeout(300)
+    await expect(page.locator('#app-friday')).not.toHaveClass(/vadli--immersive/)
+  })
+})
+
+test('with a mouse a click on the open photo does not hide the controls (that is for touch screens)', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items[2].id) })
+  await page.waitForTimeout(600)
+  await page.locator('.vadli-tile.is-open').click()
+  await page.waitForTimeout(300)
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--immersive/)
+  await expect(page.locator('.vadli-bar')).toBeVisible()
+})
+
 /** Is the chevron turned round (pointing down)? It is drawn pointing up. */
 const pointsDown = (arrow: ReturnType<P['locator']>) => arrow.evaluate((e) => getComputedStyle(e).transform !== 'none')
 
