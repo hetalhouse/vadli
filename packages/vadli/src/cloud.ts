@@ -122,6 +122,15 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const note = el('span', 'vadli-note')
   const pickBtn = iconBtn('button', 'select', 'Select')
   const shareBtn = iconBtn('button', 'share', 'Share')
+  // The header's share icon, far right: sends the picked photos and videos themselves (or the open one), or the album's link when nothing is picked
+  const shareTop = iconBtn('button', 'share', 'Share')
+  shareTop.classList.add('vadli-sharetop')
+  const shareBadge = el('span', 'vadli-sharetop-badge')
+  shareBadge.hidden = true
+  shareTop.append(shareBadge)
+  const shareNote = el('div', 'vadli-sharenote') // a line under it: "Preparing 3…", "Sent the first 10 of 14"
+  shareNote.hidden = true
+  shareNote.setAttribute('role', 'status')
   const dlLink = iconBtn('a', 'download', 'Download')
   const closeBtn = iconBtn('button', 'close', 'Close')
   dlLink.target = '_blank'
@@ -136,7 +145,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const selNote = el('span', 'vadli-note')
   const viewBtn = el('button', 'vadli-btn')
   const saveBtn = el('button', 'vadli-btn', 'Save to my picks')
-  const shareSelBtn = el('button', 'vadli-btn', 'Share picks')
+  const shareSelBtn = el('button', 'vadli-btn', 'Share picks as a link')
   const zipBtn = el('button', 'vadli-btn', 'Download .zip')
   const clearBtn = el('button', 'vadli-btn', 'Clear')
   for (const b of [viewBtn, saveBtn, shareSelBtn, zipBtn, clearBtn]) b.type = 'button'
@@ -328,7 +337,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   coach.setAttribute('role', 'status')
   const pullHint = el('div', 'vadli-pullhint', 'Release for the cloud') // while pulling down at the top of the sheet
   pullHint.hidden = true
-  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, bar, status, prevBtn, nextBtn)
+  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, shareTop, shareNote, bar, status, prevBtn, nextBtn)
   if (explore) root.append(handle, upArrow, coach, pullHint)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
@@ -387,6 +396,12 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let last = 0
   let open: Tile | null = null
   let destroyed = false
+  const SHARE_MAX_ITEMS = 10 // one send: a handful of files, not dozens (see shareFiles)
+  const SHARE_MAX_BYTES = 25 * 1024 * 1024 // a bigger file (the ceremony film) goes as a link
+  type Prepared = { file: File } | { link: true }
+  const shareCache = new Map<string, Promise<Prepared>>()
+  const shareReady = new Set<string>()
+  let shareNoteTimer = 0
   const QUIET_MS = 15000 // see wakeArrows
   let quietTimer = 0
   let wokeAt = 0
@@ -706,7 +721,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       }])
       if (selected.size && mode === 'all') acts.push(['picks', `Your picks (${selected.size})`, () => setMode('picks')])
       if (selected.size) {
-        acts.push(['share', 'Share picks', () => void shareSelection()])
+        acts.push(['share', 'Share picks as a link', () => void shareSelection()])
         acts.push(['zip', 'Download .zip', () => void downloadZip()])
       }
     }
@@ -1033,6 +1048,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   function syncNav() {
     const on = !!open && view.length > 1
     prevBtn.hidden = nextBtn.hidden = !on
+    syncShareTop() // (what a tap on Share sends is the open photo while there is one)
   }
   prevBtn.addEventListener('click', () => step(-1))
   nextBtn.addEventListener('click', () => step(1))
@@ -1147,6 +1163,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     tbBadge.textContent = String(selected.size)
     tbBadge.hidden = !selected.size
     tbMusic.hidden = musicRow.hidden
+    syncShareTop()
     syncFooterActions()
   }
 
@@ -1531,7 +1548,95 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     zipBtn.disabled = false
   }
 
-  async function share() {
+  // ---- Share: the photos and videos themselves, through the phone's share sheet (Messages is one of its choices)
+  const canShareFiles = () => typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
+  const EXT: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'image/gif': '.gif', 'image/heic': '.heic', 'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/webm': '.webm' }
+  /** The target of a share: the open photo, else what is picked, in the order it was picked. */
+  const shareTargets = (): VadliItem[] => (open ? [open.item] : [...selected].map((id) => byId.get(id)).filter((i): i is VadliItem => !!i))
+  /** Fetch one item as a File, once; a video too big (or a photo a script cannot read) is sent as a link instead. */
+  function prepareShare(item: VadliItem): Promise<Prepared> {
+    let p = shareCache.get(item.id)
+    if (p) return p
+    p = (async (): Promise<Prepared> => {
+      const url = item.kind === 'video' ? item.video : item.full
+      if (!url || item.corsFetch === false || (item.kind === 'video' && (item.duration ?? 0) > 120)) return { link: true }
+      const ctl = new AbortController()
+      try {
+        const res = await fetch(url, { signal: ctl.signal })
+        if (!res.ok) throw new Error(String(res.status))
+        if (Number(res.headers.get('content-length') ?? 0) > SHARE_MAX_BYTES) {
+          ctl.abort()
+          return { link: true }
+        }
+        const blob = await res.blob()
+        if (blob.size > SHARE_MAX_BYTES) return { link: true }
+        const type = blob.type || (item.kind === 'video' ? 'video/mp4' : 'image/jpeg')
+        const name = /\.[A-Za-z0-9]{2,5}$/.test(item.name) ? item.name : item.name + (EXT[type] ?? '')
+        shareReady.add(item.id)
+        return { file: new File([blob], name, { type }) }
+      } catch {
+        shareCache.delete(item.id) // a network hiccup: try again next time
+        return { link: true }
+      }
+    })()
+    shareCache.set(item.id, p)
+    return p
+  }
+  /** Start fetching what a tap on Share would send, so the share sheet can open the instant it is tapped (a browser only allows it right after a tap). */
+  function prefetchShare() {
+    if (!canShareFiles()) return
+    const want = shareTargets().slice(0, SHARE_MAX_ITEMS)
+    const keep = new Set(want.map((i) => i.id))
+    for (const id of [...shareCache.keys()]) if (!keep.has(id)) {
+      shareCache.delete(id)
+      shareReady.delete(id)
+    }
+    for (const item of want) void prepareShare(item)
+  }
+  function syncShareTop() {
+    const n = selected.size
+    shareBadge.textContent = String(n)
+    shareBadge.hidden = n === 0
+    const noun = things()
+    shareTop.setAttribute('aria-label', n ? `Share ${n} ${n === 1 ? noun.replace(/s$/, '') : noun}` : 'Share this album')
+    shareTop.title = shareTop.getAttribute('aria-label') ?? 'Share'
+    prefetchShare()
+  }
+  /** A line under the share icon; `ms` 0 keeps it until the next one. */
+  function sayShare(msg: string, ms = 4500) {
+    shareNote.textContent = msg
+    shareNote.hidden = !msg
+    clearTimeout(shareNoteTimer)
+    if (msg && ms) shareNoteTimer = window.setTimeout(() => (shareNote.hidden = true), ms)
+  }
+  async function shareFiles() {
+    const targets = shareTargets()
+    if (!targets.length) return void shareAlbum() // nothing picked: the album's link
+    if (!canShareFiles()) return void (open ? shareLink() : shareSelection()) // this browser cannot send files: the link, as before
+    const batch = targets.slice(0, SHARE_MAX_ITEMS)
+    const pending = batch.some((i) => !shareReady.has(i.id))
+    if (pending) sayShare(batch.length > 1 ? `Preparing ${batch.length}…` : 'Preparing…', 0)
+    const prepared = await Promise.all(batch.map(prepareShare))
+    const files = prepared.flatMap((p) => ('file' in p ? [p.file] : []))
+    const links = batch.filter((_, i) => 'link' in prepared[i]).map((i) => shareUrl(i.id))
+    const album = titleEl.textContent || 'Photos'
+    const data: ShareData = { title: files.length === 1 ? files[0].name : album }
+    if (files.length && navigator.canShare({ files })) data.files = files
+    else links.push(...batch.filter((_, i) => 'file' in prepared[i]).map((i) => shareUrl(i.id))) // the browser would not take them: links instead
+    if (links.length) data.text = [album, ...links].join('\n')
+    try {
+      await navigator.share(data)
+      sayShare(targets.length > SHARE_MAX_ITEMS ? `Sent the first ${SHARE_MAX_ITEMS} of ${targets.length}: send the rest in another go` : '')
+    } catch (e) {
+      const name = (e as Error).name
+      if (name === 'AbortError') return sayShare('')
+      // the tap's permission ran out while the files were fetched: they are ready now, so the next tap sends at once
+      sayShare(name === 'NotAllowedError' ? 'Ready: tap Share to send' : 'Could not share')
+    }
+  }
+
+  /** Share the open photo as a link (the fallback where a browser cannot send files). */
+  async function shareLink() {
     if (!open) return
     const url = shareUrl(open.item.id)
     try {
@@ -1599,7 +1704,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const headRo = new ResizeObserver(() => measureHead()) // the title wraps differently as the window changes
   headRo.observe(head)
   const tbRo = new ResizeObserver(() => {
-    root.style.setProperty('--vadli-tb-w', `${toolbar.offsetWidth + 32}px`) // the heading stays clear of the icons (a gap each side, as the old fixed 76px)
+    root.style.setProperty('--vadli-tb-w', `${(tabs ? 0 : toolbar.offsetWidth + 8) + 52 + 32}px`) // the heading stays clear of the icons (a gap each side); the share icon is always up there, far right
     if (tabs) {
       root.style.setProperty('--vadli-tabs-h', `${toolbar.offsetHeight}px`) // everything docked to the bottom sits above the bar, however tall it is (home indicator, landscape)
       if (layout === 'sheet' && tiles.length) layoutGrid() // room under the last row
@@ -1683,7 +1788,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     setMenu(false)
   })
   closeBtn.addEventListener('click', () => collapse())
-  shareBtn.addEventListener('click', () => void share())
+  shareBtn.addEventListener('click', () => void shareFiles())
+  shareTop.addEventListener('click', () => void shareFiles())
   pickBtn.addEventListener('click', () => open && toggle(open.item.id))
   viewBtn.addEventListener('click', () => {
     setMode(mode === 'all' ? 'picks' : 'all')
@@ -2091,6 +2197,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       menu.remove()
       menuBtn.remove()
       toolbar.remove() // the header icons
+      shareTop.remove()
+      shareNote.remove()
+      clearTimeout(shareNoteTimer)
+      shareCache.clear()
       scrim.remove()
       corner.remove()
       io?.disconnect()

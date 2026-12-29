@@ -225,7 +225,7 @@ test('Share picks: a friend sees only that subset, apart from their own picks, a
   await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   const ids = await tick(page, 3)
-  await pick(page, 'Share picks')
+  await pick(page, 'Share picks as a link')
   await expect(page.locator('.vadli-sel .vadli-note')).toHaveText('Link copied')
   const link = await page.evaluate(() => navigator.clipboard.readText())
   expect(link).toContain('#s=')
@@ -638,7 +638,7 @@ test('picks and shared views show "N of total" [plain grid]', async ({ page, bro
   await expect(countEl(page)).toHaveText('3 of 60 photos')
   await pick(page, 'Show all')
   await expect(countEl(page)).toHaveText('60 photos')
-  await pick(page, 'Share picks')
+  await pick(page, 'Share picks as a link')
   const link = await page.evaluate(() => navigator.clipboard.readText())
   const friend = await (await browser.newContext()).newPage()
   await friend.goto(link.replace('#', '?editor=0#')) // plain grid: its tiles can be waited for
@@ -1045,7 +1045,7 @@ test('picks: the heart icon shows how many, and the share / download / clear act
   await menuBtn(page).click()
   await expect(page.locator('.vadli-sel')).toBeVisible()
   await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (2)')
-  for (const name of ['Share picks', 'Download .zip', 'Clear']) await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeVisible()
+  for (const name of ['Share picks as a link', 'Download .zip', 'Clear']) await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeVisible()
   await expect(menuPanel(page).getByRole('button', { name: 'View picks', exact: true })).toBeHidden() // that is the heart
   await pick(page, 'Clear')
   await expect(page.locator('.vadli-menu-badge')).toBeHidden()
@@ -3229,6 +3229,137 @@ test('with a mouse a click on the open photo does not hide the controls (that is
   await expect(page.locator('.vadli-bar')).toBeVisible()
 })
 
+type ShareRecord = { title?: string; text?: string; url?: string; files: { name: string; type: string; size: number }[] }
+/** A browser that can send files (a phone's share sheet): records what would be shared. */
+const stubShare = (page: P) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { __shares: unknown[]; __failNext: boolean }
+    w.__shares = []
+    navigator.canShare = (d?: ShareData) => !!d && Array.isArray(d.files) && d.files.length > 0
+    navigator.share = async (d?: ShareData) => {
+      if (w.__failNext) {
+        w.__failNext = false
+        const e = new Error('no permission')
+        e.name = 'NotAllowedError'
+        throw e
+      }
+      w.__shares.push({ title: d?.title, text: d?.text, url: d?.url, files: (d?.files ?? []).map((f) => ({ name: f.name, type: f.type, size: f.size })) })
+    }
+  })
+const shares = (page: P) => page.evaluate(() => (window as unknown as { __shares: ShareRecord[] }).__shares)
+
+test.describe('the share icon: the picked photos and videos themselves', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  const open = async (page: P, q = '') => {
+    await stubShare(page)
+    await page.goto(`/?speed=0&editor=0&handle=1&tabs=1${q}`)
+    await page.locator(tile).first().waitFor()
+  }
+  const pickN = (page: P, from: number, n: number) => page.evaluate(([from, n]) => { const v = (window as unknown as { vadli: { items: { id: string }[]; select(id: string): void } }).vadli; v.items.slice(from, from + n).forEach((i) => v.select(i.id)) }, [from, n] as const)
+  const names = (page: P, from: number, n: number) => page.evaluate(([from, n]) => (window as unknown as { vadli: { items: { name: string }[] } }).vadli.items.slice(from, from + n).map((i) => i.name), [from, n] as const)
+
+  test('it is at the far right of the header with the count on it, and the other icons are left of it', async ({ page }) => {
+    await open(page)
+    const share = page.locator('.vadli-sharetop')
+    await expect(share).toBeVisible()
+    const b = (await share.boundingBox())!
+    expect(b.x + b.width).toBeGreaterThan(390 - 14) // against the right edge
+    expect(b.y).toBeLessThan(20) // in the header, at the top
+    expect(b.width).toBeGreaterThanOrEqual(44)
+    await expect(page.locator('.vadli-sharetop-badge')).toBeHidden()
+    await pickN(page, 2, 3)
+    await expect(page.locator('.vadli-sharetop-badge')).toHaveText('3')
+    await expect(share).toHaveAttribute('aria-label', /Share 3/)
+    // on a screen with the icons at the top (no bottom bar) they sit left of it
+    const d = await page.context().newPage()
+    await d.setViewportSize({ width: 1100, height: 700 })
+    await d.goto('/?speed=0&editor=0&handle=0&tabs=0')
+    await d.locator(tile).first().waitFor()
+    const sb = (await d.locator('.vadli-sharetop').boundingBox())!
+    const tb = (await d.locator('.vadli-toolbar').boundingBox())!
+    expect(sb.x + sb.width).toBeGreaterThan(1100 - 14)
+    expect(tb.x + tb.width).toBeLessThanOrEqual(sb.x) // the toolbar ends before the share icon starts
+    await d.close()
+  })
+
+  test('with photos picked it sends the photos themselves (not a link to the picks page)', async ({ page }) => {
+    await open(page)
+    await pickN(page, 2, 3)
+    await expect(page.locator('.vadli-sharetop-badge')).toHaveText('3')
+    await page.waitForTimeout(600) // (the files are fetched as soon as they are picked)
+    await page.locator('.vadli-sharetop').tap()
+    await expect.poll(async () => (await shares(page)).length).toBe(1)
+    const sent = (await shares(page))[0]
+    expect(sent.files).toHaveLength(3)
+    expect(sent.files.map((f) => f.name.replace(/\.\w+$/, ''))).toEqual((await names(page, 2, 3)).map((n) => n.replace(/\.\w+$/, ''))) // in the order picked, named as they are
+    expect(sent.files.every((f) => f.size > 0)).toBe(true)
+    expect(sent.url).toBeUndefined() // no link
+    expect(sent.text).toBeUndefined() // and no text: just the pictures
+  })
+
+  test('with nothing picked it shares the album link; with a photo open, that photo itself', async ({ page }) => {
+    await open(page)
+    // (the album link is a plain share: with files unavailable it goes through navigator.share({ url }), which the stub does not record as files)
+    await page.locator('.vadli-sharetop').tap()
+    await expect.poll(async () => (await shares(page)).length).toBe(1)
+    const a = (await shares(page))[0]
+    expect(a.files).toHaveLength(0)
+    expect(a.url).toMatch(/^https?:\/\//)
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items[3].id) })
+    await page.waitForTimeout(800)
+    await expect(page.locator('.vadli-sharetop')).toBeHidden() // the open photo has its own bar
+    await page.locator('.vadli-bar button[aria-label="Share"]').tap()
+    await expect.poll(async () => (await shares(page)).length).toBe(2)
+    const one = (await shares(page))[1]
+    expect(one.files).toHaveLength(1)
+    expect(one.url).toBeUndefined()
+  })
+
+  test('more than ten at once: the first ten, and it says so', async ({ page }) => {
+    await open(page)
+    await pickN(page, 0, 12)
+    await page.waitForTimeout(800)
+    await page.locator('.vadli-sharetop').tap()
+    await expect.poll(async () => (await shares(page)).length).toBe(1)
+    expect((await shares(page))[0].files).toHaveLength(10)
+    await expect(page.locator('.vadli-sharenote')).toContainText('first 10 of 12')
+  })
+
+  test('a video too long to send (the ceremony film) goes as a link alongside the files', async ({ page }) => {
+    await open(page)
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: Record<string, unknown>[]; select(id: string): void } }).vadli; const film = v.items[5]; film.kind = 'video'; film.video = film.full; film.duration = 855; v.select(v.items[4].id as string); v.select(film.id as string) })
+    await page.waitForTimeout(600)
+    await page.locator('.vadli-sharetop').tap()
+    await expect.poll(async () => (await shares(page)).length).toBe(1)
+    const sent = (await shares(page))[0]
+    expect(sent.files).toHaveLength(1) // the photo
+    expect(sent.text).toMatch(/https?:\/\//) // the film as a link
+  })
+
+  test('if the phone has withdrawn permission by the time the files are ready, it says so and the next tap sends at once', async ({ page }) => {
+    await open(page)
+    await pickN(page, 2, 2)
+    await page.waitForTimeout(600)
+    await page.evaluate(() => ((window as unknown as { __failNext: boolean }).__failNext = true))
+    await page.locator('.vadli-sharetop').tap()
+    await expect(page.locator('.vadli-sharenote')).toHaveText('Ready: tap Share to send')
+    expect(await shares(page)).toHaveLength(0)
+    await page.locator('.vadli-sharetop').tap()
+    await expect.poll(async () => (await shares(page)).length).toBe(1)
+    expect((await shares(page))[0].files).toHaveLength(2)
+  })
+})
+
+test('a browser that cannot send files falls back to the picks link, as before', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string }[]; select(id: string): void } }).vadli; v.items.slice(2, 4).forEach((i) => v.select(i.id)) })
+  await page.locator('.vadli-sharetop').click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^https?:\/\/.*#.*/) // the picks link
+})
+
 /** Is the chevron turned round (pointing down)? It is drawn pointing up. */
 const pointsDown = (arrow: ReturnType<P['locator']>) => arrow.evaluate((e) => getComputedStyle(e).transform !== 'none')
 
@@ -3495,7 +3626,7 @@ test('the end of the contact sheet carries the menu\'s links', async ({ page }) 
   expect((await box(page.locator('.vadli-footer-actions'))).y).toBeGreaterThanOrEqual(last.y + last.height - 1) // under the last row
   // with picks: the picks actions appear
   await tick(page, 3)
-  await expect(acts).toHaveText(['Cloud view', 'Select photos', 'Your picks (3)', 'Share picks', 'Download .zip', 'Share album'])
+  await expect(acts).toHaveText(['Cloud view', 'Select photos', 'Your picks (3)', 'Share picks as a link', 'Download .zip', 'Share album'])
   // and they work: the picks view, and back
   await acts.filter({ hasText: 'Your picks' }).click()
   await expect(titleEl(page)).toHaveText('Your picks')
