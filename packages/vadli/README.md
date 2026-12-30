@@ -305,7 +305,8 @@ Tune with `imageConcurrency`, `imageRetries`, `imageRetryDelay`.
 Tick the ✓ badge on any tile, or press **Select** while one is open. A bar at the bottom then offers:
 
 - **View picks** / **Show all**: your picks as a still, scrolling grid (no drifting); click one to expand it in place. Untick a cell to drop it from your picks (it stays in the grid until you leave the view).
-- **Share picks**: copies `…?f=<folder>#s=<id>,<id>,…`. Whoever opens it sees only those photos, in the same still grid, as a
+- **The share icon** (far right of the header, on every screen): with photos or videos picked it sends **the pictures themselves** through the browser's share sheet (on a phone, Messages is one of its choices; on a phone the files are fetched in the background as they are picked, so the sheet opens the instant you tap), with the count on the icon; with a photo open (its own bar has the same button) that photo; with nothing picked, the album's link. One send is up to 10 files of up to 25 MB each; the first 10 go, with a note, and a video too long to send (over two minutes, such as a ceremony film) or a photo a script cannot read (Google Photos albums) goes as a link in the message instead. Pictures are the sizes shown when expanded (around 300 KB), not the originals (those are in **Download .zip**). A browser that cannot send files (most desktops) copies the link as before.
+- **Share picks as a link** (in the menu): copies `…?f=<folder>#s=<id>,<id>,…`. Whoever opens it sees only those photos, in the same still grid, as a
   *Shared selection*, kept separate from their own picks; **Save to my picks** adds them. Links carry up to 100 ids.
 - **Download .zip**: the picked photos, built in the browser (1600 px renditions by default, `zipOriginals` for full
   size). Videos are skipped (too big to hold in memory); download them one at a time from the open view.

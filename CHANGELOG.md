@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Share, as a header icon and as files:** a share icon at the far right of the header (every screen; the other icons move left of it) with the count of what is picked. Picked photos and videos are sent **as the pictures themselves** through the browser's share sheet (Messages is one of a phone's choices), not as a link to the picks page; with a photo open it sends that photo (the bar's Share button does the same); with nothing picked, the album's link. They are fetched in the background as they are picked so the sheet opens at the tap. Up to 10 files of 25 MB at once (the first 10, with a note); a long video or a photo a script cannot read goes as a link in the text; if the phone has withdrawn permission by the time the files are ready it says "Ready: tap Share to send". A browser that cannot send files copies the link as before. The menu's "Share picks" is now "Share picks as a link"
+
 ## 0.4.0 (2026-12-28)
 
 All three packages move together; the wrappers' peer range moves to `^0.4.0` (for 0.x versions a caret does not reach the next minor).

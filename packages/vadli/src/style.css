@@ -162,6 +162,24 @@
 .vadli-selectpill[hidden] { display: none; }
 .vadli-selectpill .vadli-btn { padding: 4px 12px; background: #0b0d12; color: var(--vadli-fg); border-color: transparent; min-height: 32px; }
 
+/* The share icon, far right of the header; the toolbar's icons move left of it (on a phone the toolbar is the bottom bar, so it has the corner to itself) */
+.vadli-sharetop {
+  position: absolute; z-index: 1075; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
+  min-width: 44px; min-height: 44px; padding: 0 10px; background: rgb(0 0 0 / 0.6);
+}
+.vadli-sharetop-badge {
+  position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; box-sizing: border-box;
+  background: var(--vadli-accent); color: #0b0d12; font: 700 12px/20px system-ui, sans-serif; text-align: center;
+}
+.vadli-sharetop-badge[hidden] { display: none; }
+.vadli-sharenote {
+  position: absolute; z-index: 1075; top: calc(max(8px, env(safe-area-inset-top)) + 52px); right: max(8px, env(safe-area-inset-right)); max-width: min(80%, 300px);
+  padding: 7px 14px; border-radius: 16px; font-size: 13px; line-height: 1.3; background: rgb(0 0 0 / 0.75); color: var(--vadli-fg); pointer-events: none;
+}
+.vadli-sharenote[hidden] { display: none; }
+.vadli:not(.vadli--tabs) .vadli-toolbar { right: calc(max(8px, env(safe-area-inset-right)) + 52px); }
+.vadli--open .vadli-sharetop { display: none; }
+
 /* the one menu, top-right. Docked (not a pop-up); the scrim only catches an outside tap to close it. */
 .vadli-toolbar {
   position: absolute; z-index: 1070; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
