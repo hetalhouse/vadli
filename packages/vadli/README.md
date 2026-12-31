@@ -371,11 +371,8 @@ the link is the page's own address with the view after the `#`, which works but 
 Everything that isn't a photo lives behind one **☰** button (top-right; 44px, so it is easy to hit on a phone):
 
 - **View:** Cloud or Contact sheet.
-- **Picking** has no button: every photo has a **circle**; tap it to pick the photo (on a phone, **holding a finger on a photo** picks it too).
-  The first pick starts picking: **a tap on a photo then picks it instead of opening it**, and a pill sits at the bottom, where the handle was:
-  "1 picked", "3 picked", with the one **Done** button. You can also finish with Escape, or by unpicking the last one; the picks stay.
-  The picks view is always plain: a tap opens a photo there. (The opt-in editor sheet, `editor: 'all'`, keeps its circles and its edit bar, without the
-  picking state.)
+- **Picking** has no button and no mode: every photo has a **circle**; tap it to pick the photo (on a phone, **holding a finger on a photo** picks it too).
+  A tap on the photo itself always opens it. The count rides on the share icon and the heart.
 - **Music:** Play / Pause, Next track, what's playing, and a link to the full playlist (see below).
 - **Picks:** once you have picks: View picks, Share picks, Download .zip, Clear (and Save to my picks on a shared link).
 

@@ -293,14 +293,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let headerState: VadliHeader = {}
   /** Height taken by the title block at the top, so the sheet / grid start below it (0 without a title). */
   let headH = 0
-  // Shown while picking (from the first pick until Done or the last one is unpicked).
-  const selectPill = el('div', 'vadli-selectpill')
-  const doneBtn = el('button', 'vadli-btn', 'Done')
-  doneBtn.type = 'button'
-  const pillText = el('span', 'vadli-selectpill-text', 'Tap photos to pick')
-  selectPill.append(pillText, doneBtn)
-  selectPill.setAttribute('role', 'status') // announces the count as it changes
-  selectPill.hidden = true
 
   // Top-left stack: total count and the retry note, one under the other so they never overlap. (The "N picked · Done" pill is at the bottom, where the handle is.)
   const corner = el('div', 'vadli-corner')
@@ -328,7 +320,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   coach.setAttribute('role', 'status')
   const pullHint = el('div', 'vadli-pullhint', 'Release for the cloud') // while pulling down at the top of the sheet
   pullHint.hidden = true
-  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, shareTop, shareNote, selectPill, bar, status, prevBtn, nextBtn)
+  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, shareTop, shareNote, bar, status, prevBtn, nextBtn)
   if (explore) root.append(handle, upArrow, coach, pullHint)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
@@ -360,7 +352,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let editorGen = 0 // a newer mount supersedes one still loading fabric
   let editorFailed = false // fabric couldn't be loaded: stay on the plain grid
   let armedReset = 0
-  let selectMode = false
   let player: ReturnType<typeof createPlayer> | null = null
   // Picks and shared selections show as a still, scrollable grid; the drifting cloud is for browsing everything.
   let grid = false
@@ -637,8 +628,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       e.addEventListener('contextmenu', (ev) => ev.pointerType !== 'mouse' && ev.preventDefault()) // (no "save image" sheet over the hold)
       e.addEventListener('click', () => {
         if (performance.now() - heldAt < 700) return // the end of a hold, not a tap
-        // Picking: a tap toggles the photo instead of opening it.
-        if (selectMode) return toggle(t.item.id)
         if (open === t && immersiveOk && t.item.kind !== 'video') return setImmersive(!immersive) // a tap on the open photo (a video keeps its own controls)
         // Drifting cloud: a tile partly hidden behind another comes to the front first; click again to expand.
         if (!grid && !open && isCovered(t)) bringToFront(t)
@@ -1091,18 +1080,14 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     syncEditUi()
     syncPickBtn()
     syncSelBar()
-    if (!selected.size && selectMode) setSelectMode(false) // nothing left picked: taps open photos again
     opts.onSelectionChange?.([...selected])
   }
 
-  /** Pick / unpick. `byVisitor`: a visitor's own tap (not the host's `select()` call): the first pick then starts "N picked · Done". */
-  function toggle(id: string, byVisitor = true) {
+  /** Pick / unpick. */
+  function toggle(id: string) {
     if (!opts.selectable || !byId.has(id)) return
     if (!selected.delete(id)) selected.add(id)
     changed()
-    // The first pick starts the "N picked · Done" state (a tap on a photo then picks it instead of opening it). In the picks view the photos are
-    // already picks, so a tap opens one. Unpicking the last one (or Clear) ends it: see changed().
-    if (byVisitor && selected.size && !selectMode && mode === 'all' && !open && !editor) setSelectMode(true) // (the opt-in editor sheet keeps its circles and its edit bar)
   }
 
   function syncPickBtn() {
@@ -1151,7 +1136,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     saveBtn.hidden = mode !== 'shared'
     shareSelBtn.hidden = zipBtn.hidden = clearBtn.hidden = mode === 'shared' || selected.size === 0
     viewBtn.hidden = mode === 'all' && selected.size === 0
-    pillText.textContent = selected.size ? `${selected.size} picked` : 'Tap photos to pick' // the pill says how it is going, so it never reads as finished
     menuBadge.textContent = String(selected.size)
     menuBadge.hidden = selected.size === 0
     menuBtn.setAttribute('aria-label', selected.size ? `Menu, ${selected.size} selected` : 'Menu')
@@ -1183,17 +1167,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     tbMusic.hidden = musicRow.hidden
     syncShareTop()
     syncFooterActions()
-  }
-
-  function setSelectMode(on: boolean) {
-    if (!opts.selectable) return
-    selectMode = on
-    root.classList.toggle('vadli--selecting', on)
-    selectPill.hidden = !on
-    syncToolbar()
-    editor?.setPickMode(on) // on the sheet: a tap toggles the photo's pick instead of selecting it for editing
-    syncEditUi()
-    if (on) setMenu(false)
   }
 
   const playable = (u: unknown): u is string => {
@@ -1370,7 +1343,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         return
       }
       editor = ed
-      if (selectMode) ed.setPickMode(true) // already in Select mode when the sheet opened
       syncEditUi()
       syncCount()
     } catch (e) {
@@ -1402,7 +1374,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   function syncEditUi() {
     const on = root.classList.contains('vadli--editor')
     const ids = editor?.activeIds() ?? []
-    editBar.hidden = !on || !editor || selectMode // Select mode has its own pill; the edit bar waits
+    editBar.hidden = !on || !editor
     ebOpen.hidden = ids.length !== 1
     ebPick.hidden = !ids.length || !opts.selectable
     ebBigger.hidden = ebSmaller.hidden = ebDelete.hidden = ebDone.hidden = !ids.length
@@ -1482,7 +1454,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (m === 'picks' && !selected.size) m = 'all'
     if (mode === 'shared' && m !== 'shared') dropSharedFromUrl()
     mode = m
-    if (m !== 'all' && selectMode) setSelectMode(false) // the picks view: a tap opens a photo
     applyHeader()
     syncToolbar()
     rebuild()
@@ -1713,7 +1684,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (menuOpen) setMenu(false)
     else if (immersive) setImmersive(false)
     else if (open) collapse()
-    else if (selectMode) setSelectMode(false)
     else if (editor?.activeIds().length) editor.clearActive()
   }
   const onPop = () => opts.syncUrl && applyHash()
@@ -1770,7 +1740,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   tbPicks.addEventListener('click', () => setMode(mode === 'all' ? 'picks' : 'all'))
   tbMusic.addEventListener('click', () => musicBtn.click())
   backBtn.addEventListener('click', () => setMode('all'))
-  doneBtn.addEventListener('click', () => setSelectMode(false))
   musicBtn.addEventListener('click', () => {
     player?.toggle() // synchronous, inside the tap: browsers only start sound from a user gesture
     setMenu(false)
@@ -2011,7 +1980,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let wheelAcc = 0
   let wheelAt = 0
   let gestureAtTop = false
-  const canLeadOn = () => explore && !open && !menuOpen && !selectMode && mode === 'all' && !editor
+  const canLeadOn = () => explore && !open && !menuOpen && mode === 'all' && !editor
   root.addEventListener(
     'wheel',
     (e) => {
@@ -2045,7 +2014,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // Pull down at the very top of the contact sheet to go back to the cloud.
   const PULL = 90
   let pull: { y: number; dy: number } | null = null
-  const pullable = () => touchUi && layout === 'sheet' && mode === 'all' && !open && !editor && !selectMode
+  const pullable = () => touchUi && layout === 'sheet' && mode === 'all' && !open && !editor
   field.addEventListener(
     'touchstart',
     (e) => {
@@ -2152,10 +2121,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     shareUrl,
     selection: () => [...selected],
     select(id) {
-      if (opts.selectable && byId.has(id) && !selected.has(id)) toggle(id, false)
+      if (opts.selectable && byId.has(id) && !selected.has(id)) toggle(id)
     },
     deselect(id) {
-      if (selected.has(id)) toggle(id, false)
+      if (selected.has(id)) toggle(id)
     },
     clearSelection() {
       selected.clear()
@@ -2212,7 +2181,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       menuBtn.remove()
       toolbar.remove() // the header icons
       shareTop.remove()
-      selectPill.remove()
       shareNote.remove()
       clearTimeout(shareNoteTimer)
       shareCache.clear()
