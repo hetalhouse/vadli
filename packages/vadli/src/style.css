@@ -388,7 +388,7 @@
 /* immersive (see `immersive` in types.ts): only the photo, on black */
 .vadli--open.vadli--immersive .vadli-nav, .vadli--immersive .vadli-bar { display: none !important; }
 /* the selection circle sits on the photo's corner: in full screen it is part of the picture, so it goes with the rest of the controls */
-.vadli--immersive .vadli-tile.is-open .vadli-check { display: none; }
+.vadli--immersive .vadli-tile.is-open .vadli-check, .vadli-tile.is-video-open .vadli-check { display: none; } /* (on a video the circle sat on the phone's own full-screen button; the bar's check button picks it) */
 /* ...and the other tiles' circles (they set pointer-events: auto for themselves, so the tile's own `none` did not reach them) caught taps on the black
    around the photo: a tap meant to close or bring back the controls picked a photo you could not see */
 .vadli--open .vadli-tile:not(.is-open) .vadli-check { pointer-events: none !important; }

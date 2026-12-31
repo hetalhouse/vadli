@@ -3493,6 +3493,34 @@ test.describe('the arrows between the cloud and the contact sheet (a phone)', ()
   })
 })
 
+test.describe('an open video', () => {
+  test('has no selection circle over the phone\'s own full-screen button (the bar\'s check button picks it)', async ({ page }) => {
+    await page.route((u) => /\/no-such-clip\.mp4$/.test(u.pathname), (r) => r.fulfill({ status: 200, contentType: 'video/mp4', body: CLIP }))
+    await page.setViewportSize({ width: 390, height: 664 })
+    await page.goto('/?speed=0&albums&editor=0&tab=friday')
+    await page.locator('#app-friday .vadli-tile').first().waitFor()
+    await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadliFriday; return v.expand(v.items[1].id) })
+    await expect(page.locator('#app-friday .vadli-tile.is-open video')).toHaveCount(1)
+    expect(await page.locator('#app-friday .vadli-tile.is-open .vadli-check').evaluate((e) => getComputedStyle(e).display)).toBe('none')
+    await expect(page.locator('#app-friday .vadli-bar button[aria-label="Select"], #app-friday .vadli-bar button[aria-label="Selected"]')).toBeVisible() // picking is still one tap away
+  })
+
+  test('a load that never gets going (no answer for 15 seconds) falls back to Drive\'s own player; one that works is left alone', async ({ page }) => {
+    await page.clock.install()
+    await page.route((u) => /\/no-such-clip\.mp4$/.test(u.pathname), () => { /* never answers */ })
+    await page.setViewportSize({ width: 390, height: 664 })
+    await page.goto('/?speed=0&albums&editor=0&tab=friday')
+    await page.locator('#app-friday .vadli-tile').first().waitFor()
+    await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadliFriday; return v.expand(v.items[1].id) })
+    await expect(page.locator('#app-friday .vadli-tile.is-open video')).toHaveCount(1)
+    await page.clock.fastForward(14000)
+    await expect(page.locator('#app-friday .vadli-tile.is-open video')).toHaveCount(1) // still waiting
+    await page.clock.fastForward(2000)
+    await expect(page.locator('#app-friday .vadli-tile.is-open iframe')).toHaveCount(1) // Drive's player
+    await expect(page.locator('#app-friday .vadli-tile.is-open video')).toHaveCount(0)
+  })
+})
+
 test('a mouse-and-keyboard screen gets the handle and the hint too, worded for scrolling (and none of the touch-only parts)', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 700 })
   await page.goto('/?speed=0&editor=0&handle=1')
@@ -4476,6 +4504,29 @@ test.describe('the days: Friday and Saturday tabs', () => {
     await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadliFriday; return v.expand(v.items[2].id) })
     await expect(page.locator('#app-friday .vadli-tile.is-open')).toHaveCount(1)
     expect((await bar('#app-friday')).text).toBe('')
+  })
+
+  test('switching days closes what is open on the day you leave and stops its video (it used to play on, hidden)', async ({ page }) => {
+    await page.route((u) => /\/no-such-clip\.mp4$/.test(u.pathname), (r) => r.fulfill({ status: 200, contentType: 'video/mp4', body: CLIP }))
+    await page.goto('/?speed=0&albums&editor=0')
+    await page.locator('#app .vadli-tile').first().waitFor()
+    // a Saturday photo open, then Friday: it is closed, and the address no longer carries it
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items[2].id) })
+    await expect(page.locator('#app .vadli-tile.is-open')).toHaveCount(1)
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain('m=')
+    await page.locator('#albumtab-friday').click()
+    await page.locator('#app-friday .vadli-tile').first().waitFor()
+    await expect(page.locator('#app .vadli-tile.is-open')).toHaveCount(0)
+    expect(await page.evaluate(() => location.hash)).not.toContain('m=')
+    // a Friday video playing, then Saturday: it stops (and the viewer is closed)
+    await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadliFriday; return v.expand(v.items[1].id) })
+    await expect.poll(() => page.evaluate(() => { const v = document.querySelector('#app-friday .vadli-tile.is-open video') as HTMLVideoElement | null; return !!v && !v.paused && v.currentTime > 0 })).toBe(true)
+    await page.locator('#albumtab-saturday').click()
+    await expect(page.locator('#app-friday .vadli-tile.is-open')).toHaveCount(0)
+    expect(await page.evaluate(() => [...document.querySelectorAll('video')].filter((v) => !v.paused).length)).toBe(0) // nothing is playing behind the scenes
+    // and back on Friday it is just the list, not a half-open viewer
+    await page.locator('#albumtab-friday').click()
+    await expect(page.locator('#app-friday .vadli-tile.is-open')).toHaveCount(0)
   })
 
   test('the old ?tab=videos link still lands on Friday', async ({ page }) => {

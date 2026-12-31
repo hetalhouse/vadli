@@ -185,6 +185,9 @@ const made: Partial<Record<AlbumTab, Vadli>> = {}
 const roots: Record<AlbumTab, string> = { saturday: 'app', friday: 'app-friday' }
 let saturdayDocTitle = ''
 function show(tab: AlbumTab) {
+  // Leaving a day closes whatever is open on it. A hidden viewer used to keep playing (the ceremony film, with its sound, went on behind the other tab)
+  // and stay open, with its #m= still in the address.
+  for (const t of ['friday', 'saturday'] as const) if (t !== tab) made[t]?.collapse()
   for (const t of ['friday', 'saturday'] as const) {
     document.getElementById(roots[t])!.hidden = t !== tab
     document.getElementById(`albumtab-${t}`)?.setAttribute('aria-selected', String(t === tab))

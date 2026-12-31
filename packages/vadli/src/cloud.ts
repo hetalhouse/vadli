@@ -378,6 +378,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let last = 0
   let open: Tile | null = null
   let destroyed = false
+  const VIDEO_STALL_MS = 15000 // see mountVideo
   const HOLD_MS = 450 // how long a finger stays on a photo to pick it
   let heldAt = -1e9
   const SHARE_MAX_ITEMS = 10 // one send: a handful of files, not dozens (see shareFiles)
@@ -1009,7 +1010,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       // leaves it waiting for the play button.
       void v.play().catch(() => {})
     }
-    v.addEventListener('error', () => {
+    // Drive's own player instead, when this one cannot play it: at once if it errors, and also if it never even learns what the file is (a stalled load
+    // that neither plays nor fails showed a black frame with a spinner for ever).
+    const toEmbed = () => {
       if (!item.embed || !t.el.contains(v)) return
       const f = document.createElement('iframe')
       f.className = 'vadli-video'
@@ -1017,7 +1020,14 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       f.allow = 'autoplay; fullscreen'
       f.allowFullscreen = true
       v.replaceWith(f)
-    })
+    }
+    v.addEventListener('error', toEmbed)
+    if (item.embed) {
+      // (only a load that is under way: a browser that holds back loading until the play button is pressed, such as low-power mode, is left alone)
+      const stalled = window.setTimeout(() => v.readyState === 0 && v.networkState === HTMLMediaElement.NETWORK_LOADING && toEmbed(), VIDEO_STALL_MS)
+      v.addEventListener('loadedmetadata', () => clearTimeout(stalled), { once: true })
+    }
+    t.el.classList.add('is-video-open') // (its selection circle would sit on the phone's own full-screen button)
     t.el.append(v)
     t.el.querySelector('.vadli-play')?.setAttribute('hidden', '')
   }
@@ -1034,7 +1044,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     })
     t.el.querySelector('.vadli-play')?.removeAttribute('hidden')
     t.img.src = thumbSrc(t)
-    t.el.classList.remove('is-open')
+    t.el.classList.remove('is-open', 'is-video-open')
     root.classList.remove('vadli--open')
     bar.classList.remove('is-on')
     dims(t)
