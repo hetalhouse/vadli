@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Fix: a video no longer plays on, hidden, when the demo's day tab is switched** (the ceremony film kept playing with its sound behind the other day, and its viewer stayed open with `#m=` in the address). Leaving a day now closes what is open on it. In the library: `collapse()` already stops a video; the demo just did not call it
+- **Fix: an open video has no selection circle over the phone's own full-screen button** (the bar's check button picks it)
+- **A video that never gets going falls back to Drive's own player:** if the file has not even reported what it is after 15 seconds of loading (a stalled load showed a black frame and a spinner for ever), the Drive embed takes over, as it already did on an error. A browser that holds loading back until Play (low-power mode) is left alone
+
 ## 0.5.0 (2026-12-31)
 
 All three packages move together; the wrappers' peer range moves to `^0.5.0` (for 0.x versions a caret does not reach the next minor).
