@@ -58,8 +58,14 @@ jobs:
       # still open the photo (404.html redirects), just with no preview.
       - name: Generate share pages
         continue-on-error: true
-        run: node scripts/build-share-pages.mjs --out demo-dist --site "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+        # A page for every photo AND video the site shows: the Photos folders, plus each day's own folders (the ceremony film, the Friday clips) from
+        # demo/folders.json. Without a page a shared video link was a 404 with no preview.
+        run: |
+          extra=$(jq -r '[.friday[], .saturday[]] | join(",")' demo/folders.json)
+          [ -n "$FRIDAY_VAR" ] && extra="$extra,$FRIDAY_VAR"
+          EXTRA_FOLDERS="$extra" node scripts/build-share-pages.mjs --out demo-dist --site "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
         env:
+          FRIDAY_VAR: ${{ vars.VITE_FRIDAY_FOLDERS }}
           VITE_DRIVE_API_KEY: ${{ vars.VITE_DRIVE_API_KEY }}
           VITE_DRIVE_FOLDERS: ${{ vars.VITE_DRIVE_FOLDERS }}
           VITE_TITLE: ${{ vars.VITE_TITLE }} # the preview's title, for the contact sheet's page and the site's own

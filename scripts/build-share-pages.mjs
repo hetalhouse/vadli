@@ -24,6 +24,9 @@ const out = arg('out', 'SHARE_OUT') ?? 'demo-dist'
 const site = arg('site', 'SITE_URL')
 const key = arg('key', 'VITE_DRIVE_API_KEY')
 const folders = (arg('folders', 'VITE_DRIVE_FOLDERS') ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+// More folders to make pages for (each day's own: the ceremony film, the Friday clips) that links should NOT carry in their `?f=`: they open the
+// album, and the site adds those itself. --extra-folders / EXTRA_FOLDERS.
+const extraFolders = (arg('extra-folders', 'EXTRA_FOLDERS') ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 
 // A Google Photos album written by scripts/fetch-album.mjs replaces Drive: --album-json / ALBUM_JSON.
 const albumJson = arg('album-json', 'ALBUM_JSON')
@@ -39,7 +42,7 @@ const fetchWithReferer = (url, init = {}) => fetch(url, { ...init, headers: { ..
 
 const items = albumJson
   ? JSON.parse(await readFile(albumJson, 'utf8')).items
-  : await loadFolders(folders, { apiKey: key, recursive: true, fetch: fetchWithReferer })
+  : await loadFolders([...folders, ...extraFolders.filter((f) => !folders.includes(f))], { apiKey: key, recursive: true, fetch: fetchWithReferer })
 const pages = buildSharePages(items, {
   site,
   folders,
@@ -60,6 +63,9 @@ const background = arg('image-id', 'VITE_BACKGROUND')
 const albumTitle = arg('album-title', 'VITE_TITLE') || undefined
 const shown = items.filter((i) => i.id !== background) // the background picture is not one of the album's photos
 const image = background ? thumbUrl(background, 1200) : undefined
+const nVideos = shown.filter((i) => i.kind === 'video').length
+const plural = (k, one, many) => `${k.toLocaleString('en-US')} ${k === 1 ? one : many}`
+const counts = nVideos && nVideos < shown.length ? `${plural(shown.length - nVideos, 'photo', 'photos')} and ${plural(nVideos, 'video', 'videos')}` : nVideos ? plural(nVideos, 'video', 'videos') : plural(shown.length, 'photo', 'photos')
 const albumHtml = renderAlbumSharePage(shown, { site, folders, albumTitle, image })
 await mkdir(join(out, 's', 'sheet'), { recursive: true })
 await writeFile(join(out, 's', 'sheet', 'index.html'), albumHtml)
@@ -73,7 +79,7 @@ try {
     const tags = [
       ['meta', 'property="og:type" content="website"'],
       ['meta', `property="og:title" content="${pick('og:title')}"`],
-      ['meta', `property="og:description" content="${esc(`${shown.length.toLocaleString('en-US')} photos. Tap one to open it.`)}"`],
+      ['meta', `property="og:description" content="${esc(`${counts}. Tap one to open it.`)}"`],
       ['meta', `property="og:url" content="${esc(site)}"`],
       ['meta', `property="og:image" content="${pick('og:image')}"`],
       ['meta', 'name="twitter:card" content="summary_large_image"'],

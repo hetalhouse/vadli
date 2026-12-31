@@ -1,4 +1,5 @@
 import type { VadliFooter } from '../packages/vadli/src'
+import dayFolders from './folders.json' // (the deploy reads the same file, to build a share page for every photo and video here)
 
 /**
  * The details of this album's occasion: the line under the title and the closing note. All optional; the demo shows
@@ -25,10 +26,10 @@ export const site: { mark?: string; subtitle?: string; footer?: VadliFooter; day
   days: {
     // The welcome party. Drive: Pics / 2026 / wedding / Video / H.264, the photo-booth clips' web copies (H.264 plays in every browser; the
     // iPhone-format HEVC originals one folder up stay as the archive). VITE_FRIDAY_FOLDERS (or ?ff=) overrides it.
-    friday: { label: 'Friday', title: 'Welcome party', subtitle: 'Friday, September 18, 2026', folders: ['17bvjgxaK6GvfN022ecX71O2D_Kd2UBot'] },
+    friday: { label: 'Friday', title: 'Welcome party', subtitle: 'Friday, September 18, 2026', folders: dayFolders.friday },
     // The wedding. The photos are VITE_DRIVE_FOLDERS; Pics / 2026 / wedding / Video / Ceremony is where the ceremony film goes (drop the file
     // in: it joins this album on the next page load).
-    saturday: { label: 'Saturday', title: 'Wedding day', subtitle: 'Saturday, September 19, 2026 \u00b7 Asheville, North Carolina', folders: ['1glFH-nR__ExLgQ3eXnIOO2jAr0XnLp4I'] },
+    saturday: { label: 'Saturday', title: 'Wedding day', subtitle: 'Saturday, September 19, 2026 \u00b7 Asheville, North Carolina', folders: dayFolders.saturday },
   },
   subtitle: 'Saturday, September 19, 2026 \u00b7 Asheville, North Carolina',
   footer: {

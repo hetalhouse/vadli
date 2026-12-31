@@ -331,10 +331,10 @@ The title is generic ("A photo shared with you"): file names are never put in a 
 ```bash
 npm run build && npm run build:demo       # the script reuses the built library's Drive code
 node scripts/build-share-pages.mjs --out demo-dist \
-     --site https://you.github.io/vadli/ --folders <id>,<id> --key <driveApiKey>
+     --site https://you.github.io/vadli/ --folders <id>,<id> --key <driveApiKey> [--extra-folders <id>,<id>]
 ```
 
-(`--title`, `--description` and `--referer` are optional; every option also reads an env var: see the script header.
+(`--extra-folders` makes pages for more folders (videos included) without putting them in the links' `?f=`; `--title`, `--description` and `--referer` are optional; every option also reads an env var: see the script header.
 A referrer-restricted key needs a Referer, which Node doesn't send: the script sends your `--site`.)
 Then point the Share button at them with the `shareLink` option:
 
