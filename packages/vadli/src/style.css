@@ -156,14 +156,6 @@
   max-width: calc(100% - var(--vadli-tb-w, 76px)); /* leaves room for the menu button and the header icons */
   pointer-events: none; /* the tiles underneath stay clickable */
 }
-.vadli-selectpill {
-  position: absolute; z-index: 1060; left: 50%; transform: translateX(-50%); bottom: var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom)));
-  pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 14px; border-radius: 22px; white-space: nowrap;
-  background: var(--vadli-accent); color: #0b0d12; font-size: 14px; font-weight: 600; box-shadow: 0 2px 12px rgb(0 0 0 / 0.5);
-}
-.vadli--open .vadli-selectpill { display: none; }
-.vadli-selectpill[hidden] { display: none; }
-.vadli-selectpill .vadli-btn { padding: 4px 12px; background: #0b0d12; color: var(--vadli-fg); border-color: transparent; min-height: 32px; }
 
 /* The share icon, far right of the header; the toolbar's icons move left of it (on a phone the toolbar is the bottom bar, so it has the corner to itself) */
 .vadli-sharetop {
@@ -225,8 +217,6 @@
 /* an expanded photo has its own bar; the menu steps aside (the music keeps playing) */
 .vadli--open .vadli-menu-btn, .vadli--open .vadli-menu, .vadli--open .vadli-scrim { display: none !important; }
 /* Select mode: every preview shows its circle and a tap toggles it */
-.vadli--selecting .vadli-tile .vadli-check { opacity: 1; pointer-events: auto; width: clamp(22px, 22%, 30px); }
-.vadli--selecting .vadli-tile { cursor: copy; }
 
 /* phone fit: the bar clears the notch and its buttons are compact */
 .vadli-bar { padding-top: max(8px, env(safe-area-inset-top)); padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
@@ -337,17 +327,17 @@
 /* The two arrows: a big, white, see-through chevron with a shadow (so it floats above everything, over dark and light photos alike), no box.
    Cloud: at the bottom, "449 photos" under it. Sheet: at the top. Touch: the chevron points the way your finger goes (up to open the sheet, down to
    come back); with a mouse it points the way you scroll (down to the sheet, up back). */
-.vadli--explore:not(.vadli--grid):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-handle,
-.vadli--explore.vadli--sheet:not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-uparrow {
+.vadli--explore:not(.vadli--grid):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--menuopen) .vadli-handle,
+.vadli--explore.vadli--sheet:not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--menuopen) .vadli-uparrow {
   position: absolute; z-index: 1040; left: 50%; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 112px; min-height: 56px; box-sizing: border-box; padding: 6px 24px 4px;
   border: 0; background: none; color: #fff; font-family: inherit; font-weight: 600; font-size: 13px; line-height: 1.1; text-shadow: 0 1px 3px rgb(0 0 0 / 0.7), 0 0 10px rgb(0 0 0 / 0.4);
   -webkit-tap-highlight-color: transparent; touch-action: none; cursor: pointer; transition: transform 0.18s ease, opacity 0.6s ease;
 }
-.vadli--explore:not(.vadli--grid):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-handle {
+.vadli--explore:not(.vadli--grid):not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--menuopen) .vadli-handle {
   bottom: var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom)));
 }
-.vadli--explore.vadli--sheet:not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--selecting):not(.vadli--menuopen) .vadli-uparrow {
+.vadli--explore.vadli--sheet:not(.vadli--open):not(.vadli--subview):not(.vadli--editor):not(.vadli--menuopen) .vadli-uparrow {
   top: max(4px, var(--vadli-uparrow-y, calc(var(--vadli-head, 0px) / 2 - 20px))); /* the chevron level with the title's first line; where placeUpArrow puts it */
   left: var(--vadli-uparrow-x, 50%);
 }

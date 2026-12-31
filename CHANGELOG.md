@@ -11,7 +11,7 @@
 
 ## Unreleased
 
-- **The Select button is gone.** Visitors found it unintuitive and unnecessary: a photo's circle already picks it. Now the circle is the way to pick (bigger on touch screens, 22 to 28 px), **holding a finger on a photo picks it too**, and the **first pick starts picking** by itself: a tap on a photo then picks it instead of opening it, and a pill at the bottom (where the handle was) says "3 picked" with the one **Done**. Unpicking the last photo, Done or Escape ends it; the picks stay. The Select tab, the menu item and the footer link are removed; the picks view is always plain (a tap opens a photo). The opt-in editor sheet (`editor: 'all'`) keeps its circles and edit bar without the picking state. The public `select()` / `deselect()` do not start the picking state (that is for a visitor's own taps)
+- **The Select button is gone, and so is the mode behind it.** Visitors found it unintuitive and unnecessary: a photo's circle already picks it. Now the circle is the way to pick (bigger on touch screens, 22 to 28 px) and **holding a finger on a photo picks it too** (450 ms, a small vibration where there is one; the tap that ends the hold does not open it). A tap on a photo always opens it: there is no picking state, no "N picked · Done" pill. The count rides on the share icon and the heart. The Select tab, the menu item and the footer link are removed. The opt-in editor sheet (`editor: 'all'`) keeps its circles and edit bar
 
 ## 0.4.0 (2026-12-28)
 
