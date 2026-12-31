@@ -9,6 +9,10 @@
 - **A shared video now has a page and a preview.** Share pages (what a pasted link unfurls from) were made only for the photos folder, so a link to the ceremony film or a Friday clip was a 404 with no preview. `scripts/build-share-pages.mjs` takes `--extra-folders` / `EXTRA_FOLDERS` (pages for more folders without putting them in the links' `?f=`), the demo's deploy passes each day's folders, a video's page says "A video shared with you" / "Open it in Vadli to watch it.", and the album's preview counts "448 photos and 50 videos"
 - **Demo: a shared link to our own album opens the whole site** (header, day tabs, the occasion's details, no file name), not the plain viewer; a link to somebody else's folders is still shown plain
 
+## Unreleased
+
+- **The Select button is gone.** Visitors found it unintuitive and unnecessary: a photo's circle already picks it. Now the circle is the way to pick (bigger on touch screens, 22 to 28 px), **holding a finger on a photo picks it too**, and the **first pick starts picking** by itself: a tap on a photo then picks it instead of opening it, and a pill at the bottom (where the handle was) says "3 picked" with the one **Done**. Unpicking the last photo, Done or Escape ends it; the picks stay. The Select tab, the menu item and the footer link are removed; the picks view is always plain (a tap opens a photo). The opt-in editor sheet (`editor: 'all'`) keeps its circles and edit bar without the picking state. The public `select()` / `deselect()` do not start the picking state (that is for a visitor's own taps)
+
 ## 0.4.0 (2026-12-28)
 
 All three packages move together; the wrappers' peer range moves to `^0.4.0` (for 0.x versions a caret does not reach the next minor).

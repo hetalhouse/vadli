@@ -164,14 +164,14 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 | `showName` | `true` | Show the file's name in the bar over an expanded photo or video. A name like `IMG_4821.jpg` says nothing to a visitor: `false` takes it away (it stays as the picture's alt text, for screen readers). |
 | `storageKey` | derived | What the visitor's saved picks and contact-sheet layouts are filed under (in their browser). By default it comes from the `folders`, the `feed` or the `items`, so each album on a page has its own; set it to share them between instances, or to keep them when the list changes. |
 | `immersive` | `true` | On touch screens, a tap on an expanded **photo** hides everything but the photo (the bar and the previous / next arrows) and lets it fill the whole box; a tap on it, on the black around it, Esc or the browser's back gesture brings them back. Where the browser can take any element full screen (Android, iPad) it takes the whole screen too; an iPhone only allows that for a video, so there it is the photo on black inside the page. A video keeps its own player controls (with their full-screen button). A one-time hint tells a first-time visitor. `false` turns it off. |
-| `tabs` | `true` | On touch screens: the quick actions (**Sheet / Cloud**, **Select**, **Picks** with its count, **Play**, **More**) are a labelled bar along the bottom, where a thumb reaches, instead of small icons at the top right. `false` keeps the icons at the top. Does nothing on mouse-and-keyboard screens. |
+| `tabs` | `true` | On touch screens: the quick actions (**Sheet / Cloud**, **Picks** with its count, **Play**, **More**) are a labelled bar along the bottom, where a thumb reaches, instead of small icons at the top right. `false` keeps the icons at the top. Does nothing on mouse-and-keyboard screens. |
 | `handle` | `true` | Helps a first-time visitor find the way on. A big white arrow at the bottom of the cloud ("448 photos" under it) opens the contact sheet when clicked or tapped (or dragged), a matching arrow at the top of the sheet comes back, and a one-time hint says so. After 15 seconds of no activity the arrows fade to a faint hint (they still work, and return at the next touch). With a mouse and keyboard, **scrolling down** (the wheel, ↓, Page Down, End, Space) in the cloud leads on into the sheet, so its end (the footer) is reached by scrolling, and a fresh scroll up at the top returns to the cloud; in the sheet End, Page Down and Home scroll it. On touch screens: dragging the cloud pans it and pulling down at the top of the sheet returns. `false` turns all of it off. |
 | `shareViewLink` | | `(view) => url`: the link "Share this view" / "Share album" copies. Give it a share page (below) and the link unfurls with a picture. |
 | `showCount` | `true` | Show the total number of photos/videos top-left ("449 photos"; "8 of 449 photos" in a picks or shared view). |
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
 | `soundtrack` / `soundtrackLink` / `soundtrackLabel` | | Music for the site: a list of tracks (or the URL of a JSON file of them) played from **Play music** in the menu; an Apple Music link for "Open the full playlist"; and the word used in the menu (default "music"). See below. |
 | `editor` / `sheetMaxLoaded` | `true` / `120` | Open the **picks view** in the fabric.js editor (`false` = the plain still grid there too; `'all'` also puts the full contact sheet in the editor), and how many pictures the editor keeps in memory. See above. |
-| `selectable` | `true` | Visitors can tick photos (badge on each tile, or **Select** when one is open). |
+| `selectable` | `true` | Visitors can pick photos (a circle on each tile, or the check button when one is open; holding a finger on a photo picks it too). |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
 | `syncUrl` | `true` | Keep `#m=<id>` in the address bar; back button collapses. |
@@ -202,7 +202,7 @@ Out of the box a phone shows a drifting cloud, and a first-time visitor's instin
 - **Drag the cloud** and it follows your finger (nearer, bigger photos travel further, for depth); a flick keeps gliding and slows to a stop. A drag never opens the photo it started on; a tap still does.
 - **An arrow at the bottom of the cloud**, pointing up, "448 photos" under it: tap it, or drag it up, and the contact sheet slides in. At the top of the sheet an arrow points down: tap it, drag it down, or **pull down** at the very top of the sheet, and you are back in the cloud. After 15 seconds of no activity the arrows fade to a faint hint; a touch brings them back.
 - **A one-time hint** ("Drag to explore · swipe up for all photos") shows on the first visit and is gone at the first touch.
-- **A bar along the bottom** with a word under each icon: **Sheet / Cloud** (it names where the next tap goes), **Select** (becomes **Done**), **Picks** with a count (only once something is picked; **All** takes you back), **Play** (only if there is music) and **More**, which opens the rest of the menu as a sheet just above the bar. The handle, the hint and the picks editor's buttons sit above it; the end of the contact sheet has room for it; an expanded photo hides it. On a phone held sideways it slims down to icons.
+- **A bar along the bottom** with a word under each icon: **Sheet / Cloud** (it names where the next tap goes), **Picks** with a count (only once something is picked; **All** takes you back), **Play** (only if there is music) and **More**, which opens the rest of the menu as a sheet just above the bar. The handle, the hint and the picks editor's buttons sit above it; the end of the contact sheet has room for it; an expanded photo hides it. On a phone held sideways it slims down to icons.
 
 Size the control to the *visible* area (`position: fixed; inset: 0`, or `height: 100dvh`): with `100vh` a phone browser's own toolbar covers the bottom of the page, and the bar with it.
 
@@ -268,7 +268,7 @@ that opens just your picks on a [fabric.js](https://fabricjs.com) canvas, and **
 | **Resize** | drag a corner handle (keeps the shape), or **＋ Bigger / － Smaller** | the same buttons, or the (finger-sized) corner handles |
 | **Delete** | **Delete** button or the Delete key | **Delete** button |
 | **Open big** | double-click | double-tap, or select it and **Open** |
-| **Pick** | tap the **circle** on a photo (picked = filled ✓ + outline); or ☰ → **Select photos** and tap photos; or **✓ Pick** in the edit bar | same |
+| **Pick** | tap the **circle** on a photo (picked = filled ✓ + outline); or, once one is picked, tap more photos (or hold a finger on one); or **✓ Pick** in the edit bar | same |
 | **Scroll** | wheel, PageUp / PageDown, Home / End | swipe |
 | **Restore one photo** | select it and press **↺ Restore**: back at its own spot in the grid, at its original size (one tap; it shows only for a photo you have changed) | same |
 | **Reset everything** | **Reset** in the edit bar or "Reset sheet layout" in the menu; asks twice (no pop-up). It lights up and says how many photos you have edited: "Reset (3 edited)" | same |
@@ -302,7 +302,7 @@ Tune with `imageConcurrency`, `imageRetries`, `imageRetryDelay`.
 
 ## Picks (selection)
 
-Tick the ✓ badge on any tile, or press **Select** while one is open. A bar at the bottom then offers:
+Tick the circle on any tile, or press the check button while one is open. A bar at the bottom then offers:
 
 - **View picks** / **Show all**: your picks as a still, scrolling grid (no drifting); click one to expand it in place. Untick a cell to drop it from your picks (it stays in the grid until you leave the view).
 - **The share icon** (far right of the header, on every screen): with photos or videos picked it sends **the pictures themselves** through the browser's share sheet (on a phone, Messages is one of its choices; on a phone the files are fetched in the background as they are picked, so the sheet opens the instant you tap), with the count on the icon; with a photo open (its own bar has the same button) that photo; with nothing picked, the album's link. One send is up to 10 files of up to 25 MB each; the first 10 go, with a note, and a video too long to send (over two minutes, such as a ceremony film) or a photo a script cannot read (Google Photos albums) goes as a link in the message instead. Pictures are the sizes shown when expanded (around 300 KB), not the originals (those are in **Download .zip**). A browser that cannot send files (most desktops) copies the link as before.
@@ -366,15 +366,16 @@ VITE_TITLE="My album" VITE_BACKGROUND=<driveFileIdOfThePicture> node scripts/bui
 the link is the page's own address with the view after the `#`, which works but has no preview. The 404 page also forwards
 `…/s/sheet/` to `#v=sheet`, for a deploy that hasn't generated the page.
 
-## The menu and Select mode
+## The menu, and picking
 
 Everything that isn't a photo lives behind one **☰** button (top-right; 44px, so it is easy to hit on a phone):
 
 - **View:** Cloud or Contact sheet.
-- **Select photos:** turns on Select mode. Every preview shows its circle, and **a tap toggles the photo instead of
-  opening it**. While it is on, the button reads **Selecting** (it is a state, not a finished action) and a pill sits top-left:
-  "Tap photos to select", then "3 selected", with the one **Done** button. You can also finish with Escape, the **Select**
-  button again, or **Stop selecting** (menu / end of the sheet).
+- **Picking** has no button: every photo has a **circle**; tap it to pick the photo (on a phone, **holding a finger on a photo** picks it too).
+  The first pick starts picking: **a tap on a photo then picks it instead of opening it**, and a pill sits at the bottom, where the handle was:
+  "1 picked", "3 picked", with the one **Done** button. You can also finish with Escape, or by unpicking the last one; the picks stay.
+  The picks view is always plain: a tap opens a photo there. (The opt-in editor sheet, `editor: 'all'`, keeps its circles and its edit bar, without the
+  picking state.)
 - **Music:** Play / Pause, Next track, what's playing, and a link to the full playlist (see below).
 - **Picks:** once you have picks: View picks, Share picks, Download .zip, Clear (and Save to my picks on a shared link).
 

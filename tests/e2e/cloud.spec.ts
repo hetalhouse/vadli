@@ -165,6 +165,14 @@ test('background image sits behind the cloud and dims', async ({ page }) => {
 
 import { execFileSync } from 'node:child_process'
 
+/** Start picking the way a visitor does: tap a photo's circle (the first pick starts the "N picked · Done" state). Returns that photo's id. */
+const startPicking = async (page: import('@playwright/test').Page, n = 0) => {
+  const t = page.locator('.vadli-tile').nth(n)
+  const id = (await t.getAttribute('data-id'))!
+  await t.locator('.vadli-check').evaluate((e) => (e as HTMLElement).click())
+  return id
+}
+const donePicking = (page: import('@playwright/test').Page) => page.locator('.vadli-selectpill').getByRole('button', { name: 'Done' }).click()
 const tick = (page: import('@playwright/test').Page, n: number) =>
   page.evaluate((n) => {
     const ids: string[] = []
@@ -449,6 +457,7 @@ test('sheet: click expands in place from a scrolled position, ticking works, lin
   await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
   await page.locator('.vadli-tile').last().evaluate((e) => (e.querySelector('.vadli-check') as HTMLElement).click())
   await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (1)')
+  await donePicking(page) // (while picking a tap would pick)
   await page.locator('.vadli-tile').last().evaluate((e) => (e as HTMLElement).click())
   const open = page.locator('.vadli-tile.is-open')
   await expect(open).toHaveCount(1)
@@ -866,7 +875,7 @@ test.describe('touch screens', () => {
       widest: Math.max(...els.map((e) => e.getBoundingClientRect().width)),
     }))
     expect(info.visible).toBe(48)
-    expect(info.widest).toBeLessThanOrEqual(20.5)
+    expect(info.widest).toBeLessThanOrEqual(28.5)
     // a real touch tap on a badge that is actually on top (not covered by another tile)
     const spot = await page.evaluate(() => {
       for (const c of document.querySelectorAll<HTMLElement>('.vadli-check')) {
@@ -916,15 +925,15 @@ test.describe('touch screens', () => {
     await expect(page.locator('.vadli-bar').getByRole('button', { name: 'Select', exact: true })).toBeVisible()
   })
 
-  test('in the contact sheet the badge is small (20px or less) but visible and tappable [plain grid]', async ({ page }) => {
+  test('in the contact sheet the badge is thumb-sized (22 to 28px), visible and tappable [plain grid]', async ({ page }) => {
     await page.goto('/?editor=0')
     await page.locator(tile).first().waitFor()
     await pick(page, 'Contact sheet')
     await expect(badge(page)).toBeVisible()
     const box = (await badgeBox(page))!
-    expect(box.width).toBeLessThanOrEqual(20.5)
-    expect(box.width).toBeGreaterThanOrEqual(14)
-    expect(await badge(page).evaluate((e) => getComputedStyle(e).opacity)).toBe('0.8')
+    expect(box.width).toBeLessThanOrEqual(28.5)
+    expect(box.width).toBeGreaterThanOrEqual(22)
+    expect(await badge(page).evaluate((e) => getComputedStyle(e).opacity)).toBe('0.85')
     await badge(page).click() // a real tap selects it, without expanding the photo
     await expect(page.locator('.vadli-sel-label')).toHaveText('Selected (1)')
     await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
@@ -990,7 +999,7 @@ test('one menu button holds the controls; the menu is closed until you open it',
   // no loose text buttons on the screen: what is not in the menu is a header icon (no words)
   await expect(page.locator('button:visible', { hasText: 'Contact sheet' })).toHaveCount(0)
   await expect(page.locator('.vadli-tb-view')).toBeVisible() // a wide screen shows the view switch as an icon...
-  await expect(page.locator('.vadli-tb-select')).toBeVisible()
+  await expect(page.locator('.vadli-tb-select')).toHaveCount(0) // (there is no Select button: a photo's circle picks it)
   await menuBtn(page).click()
   await expect(menuBtn(page)).toHaveAttribute('aria-expanded', 'true')
   await expect(menuPanel(page)).toBeVisible()
@@ -1101,23 +1110,32 @@ test.describe('on a phone', () => {
 
 // ---- Select mode
 
-test('Select photos: taps toggle photos instead of opening them, until Done', async ({ page }) => {
+test('picking: the first pick starts "N picked · Done"; taps then pick instead of opening, until Done or the last pick is undone', async ({ page }) => {
   await page.goto('/?speed=0')
   await page.locator(tile).first().waitFor()
-  await pick(page, 'Select photos')
-  await expect(menuPanel(page)).toBeHidden() // the menu gets out of the way
-  await expect(page.locator('.vadli-selectpill')).toBeVisible()
-  await expect(page.locator('.vadli-selectpill')).toContainText('Tap photos to select')
-  await expect(page.locator('.vadli')).toHaveClass(/vadli--selecting/)
+  await expect(page.locator('.vadli-selectpill')).toBeHidden() // nothing picked: no mode, no pill
+  await expect(page.getByRole('button', { name: 'Select photos' })).toHaveCount(0) // and no Select button to find
   const spot = (await freeTilePoint(page))!
-  await page.mouse.click(spot.x, spot.y) // tap the photo itself, not its badge
-  await expect(page.locator(`[data-id="${spot.id}"]`)).toHaveClass(/is-selected/)
-  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0) // it selected; it did not open
-  await page.mouse.click(spot.x, spot.y)
-  await expect(page.locator(`[data-id="${spot.id}"]`)).not.toHaveClass(/is-selected/) // tap again unselects
-  await page.mouse.click(spot.x, spot.y)
+  await page.locator(`[data-id="${spot.id}"] .vadli-check`).evaluate((e) => (e as HTMLElement).click()) // the photo's circle
+  await expect(page.locator('.vadli-selectpill')).toBeVisible()
+  await expect(page.locator('.vadli-selectpill')).toContainText('1 picked')
+  await expect(page.locator('.vadli')).toHaveClass(/vadli--selecting/)
   await expect(page.locator('.vadli-menu-badge')).toHaveText('1')
-  await page.locator('.vadli-selectpill').getByRole('button', { name: 'Done' }).click()
+  await page.locator(`[data-id="${spot.id}"] .vadli-check`).evaluate((e) => (e as HTMLElement).click()) // the circle again: undone
+  await expect(page.locator('.vadli-selectpill')).toBeHidden() // the last pick undone ends it
+  await expect(page.locator('.vadli')).not.toHaveClass(/vadli--selecting/)
+  await page.locator(`[data-id="${spot.id}"] .vadli-check`).evaluate((e) => (e as HTMLElement).click())
+  await page.mouse.click(spot.x, spot.y) // tap the photo itself, not its circle: while picking it undoes the pick rather than opening
+  await expect(page.locator(`[data-id="${spot.id}"]`)).not.toHaveClass(/is-selected/)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  await expect(page.locator('.vadli-selectpill')).toBeHidden()
+  await page.mouse.click(spot.x, spot.y) // nothing picked any more: a tap opens it
+  if ((await page.locator('.vadli-tile.is-open').count()) === 0) await page.mouse.click(spot.x, spot.y) // (a photo partly behind another comes to the front first)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  await page.locator(`[data-id="${spot.id}"] .vadli-check`).evaluate((e) => (e as HTMLElement).click())
+  await donePicking(page)
   await expect(page.locator('.vadli-selectpill')).toBeHidden()
   await expect(page.locator('.vadli')).not.toHaveClass(/vadli--selecting/)
   await expect(page.locator(`[data-id="${spot.id}"]`)).toHaveClass(/is-selected/) // the pick stays
@@ -1125,28 +1143,65 @@ test('Select photos: taps toggle photos instead of opening them, until Done', as
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
 })
 
-test('Select mode also works in the contact sheet, and Escape leaves it [plain grid]', async ({ page }) => {
+test('picking also works in the contact sheet: more photos by a tap, and Escape ends it [plain grid]', async ({ page }) => {
   await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
   await pick(page, 'Contact sheet')
-  await pick(page, 'Select photos')
+  await startPicking(page, 1)
   await page.locator(tile).nth(3).click({ position: { x: 40, y: 40 } })
-  await expect(page.locator('.vadli-tile.is-selected')).toHaveCount(1)
+  await expect(page.locator('.vadli-tile.is-selected')).toHaveCount(2)
+  await expect(page.locator('.vadli-selectpill')).toContainText('2 picked')
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.locator('.vadli-selectpill')).toBeHidden()
+  await expect(page.locator('.vadli-tile.is-selected')).toHaveCount(2) // the picks stay
 })
 
-test('a finger tap works in Select mode on a phone', async ({ browser }) => {
+test('a finger: a tap on a circle picks, a tap on a photo then picks it too (not opens)', async ({ browser }) => {
   const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
   const page = await ctx.newPage()
   await page.goto('/?speed=0')
   await page.locator(tile).first().waitFor()
-  await page.getByRole('button', { name: 'Select photos', exact: true }).tap() // the Select tab of the bottom bar (the menu does not repeat it)
   const spot = (await freeTilePoint(page))!
-  await page.touchscreen.tap(spot.x, spot.y)
-  await expect(page.locator(`[data-id="${spot.id}"]`)).toHaveClass(/is-selected/)
+  const other = await page.evaluate((skip) => { for (const t of document.querySelectorAll<HTMLElement>('.vadli-tile')) { if (t.dataset.id === skip) continue; const r = t.getBoundingClientRect(); for (let f = 0.5; f <= 0.9; f += 0.1) { const x = r.left + r.width * f, y = r.top + r.height * f; if (x > 8 && y > 70 && x < innerWidth - 8 && y < innerHeight - 70 && document.elementFromPoint(x, y)?.closest('.vadli-tile') === t) return { id: t.dataset.id!, x, y } } } return null }, spot.id)
+  expect(other).not.toBeNull()
+  await page.locator(`[data-id="${spot.id}"] .vadli-check`).evaluate((e) => (e as HTMLElement).click())
+  await page.touchscreen.tap(other!.x, other!.y)
+  await expect(page.locator(`[data-id="${other!.id}"]`)).toHaveClass(/is-selected/)
   await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+  await expect(page.locator('.vadli-selectpill')).toContainText('2 picked')
+  await ctx.close()
+})
+
+test('holding a finger on a photo picks it (and starts picking); the tap that ends the hold does not open it, and a drag does not pick', async ({ browser }) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  const page = await ctx.newPage()
+  await page.goto('/?speed=0&editor=0&tabs=1')
+  await page.locator(tile).first().waitFor()
+  await page.locator('.vadli-tb-view').tap()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { vadli: { view: string } }).vadli.view)).toBe('sheet')
+  await page.waitForTimeout(500)
+  const t = page.locator('.vadli-tile[data-id="sample000004"]')
+  const box = (await t.boundingBox())!
+  const cx = box.x + box.width * 0.6
+  const cy = box.y + box.height * 0.6
+  const cdp = await ctx.newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+  await touch('touchStart', cx, cy)
+  await page.waitForTimeout(700) // held
+  await touch('touchEnd', cx, cy)
+  await expect(t).toHaveClass(/is-selected/)
+  await expect(page.locator('.vadli-selectpill')).toContainText('1 picked')
+  await page.waitForTimeout(800)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0) // the end of the hold did not open it
+  // a short press and a drag pick nothing
+  const u = page.locator('.vadli-tile[data-id="sample000005"]')
+  const ub = (await u.boundingBox())!
+  await touch('touchStart', ub.x + ub.width * 0.6, ub.y + ub.height * 0.6)
+  await touch('touchMove', ub.x + ub.width * 0.6 + 40, ub.y + ub.height * 0.6)
+  await page.waitForTimeout(700)
+  await touch('touchEnd', ub.x + ub.width * 0.6 + 40, ub.y + ub.height * 0.6)
+  await expect(u).not.toHaveClass(/is-selected/)
   await ctx.close()
 })
 
@@ -2049,33 +2104,7 @@ test('a photo can still be dragged from near its circle, but a press ON the circ
   await expect(menuBadge(page)).toBeHidden() // and a drag is not a pick either
 })
 
-test('Select photos mode on the sheet: a tap anywhere on a photo toggles its pick; nothing is dragged or selected', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 700 })
-  await page.goto('/?speed=0')
-  await page.locator(tile).first().waitFor()
-  await openSheet(page)
-  await pick(page, 'Select photos')
-  await expect(page.locator('.vadli-selectpill')).toBeVisible()
-  await expect(page.locator('.vadli-editbar')).toBeHidden() // the edit bar waits
-  const objs = await sheetObjs(page)
-  // (second row: the pill in the top-left corner sits over the first row's first photos)
-  const a = byId(objs, 'sample000012')
-  const b = byId(objs, 'sample000013')
-  await page.mouse.click(a.left + a.width * 0.6, a.top + a.height * 0.6)
-  await page.mouse.click(b.left + b.width * 0.6, b.top + b.height * 0.6)
-  await expect(menuBadge(page)).toHaveText('2')
-  await dragMouse(page, { x: a.left + a.width * 0.6, y: a.top + a.height * 0.6 }, { x: a.left + 200, y: a.top + 150 })
-  const aAfter = byId(await sheetObjs(page), 'sample000012')
-  expect(Math.abs(aAfter.left - a.left) + Math.abs(aAfter.top - a.top)).toBeLessThan(1) // in pick mode photos don't drag
-  expect((await sheetObjs(page)).filter((o) => o.active)).toHaveLength(0)
-  await page.mouse.click(a.left + a.width * 0.6, a.top + a.height * 0.6) // tap again: unpick
-  await expect(menuBadge(page)).toHaveText('1')
-  await page.locator('.vadli-selectpill').getByRole('button', { name: 'Done' }).click()
-  await expect(page.locator('.vadli-editbar')).toBeVisible()
-  await expect(menuBadge(page)).toHaveText('1') // the pick stays
-  await page.mouse.click(b.left + b.width * 0.6, b.top + b.height * 0.6)
-  await expect(hintOf(page)).toHaveText('1 selected') // editing works again
-})
+// (the old "Select mode" on the editor sheet, where a tap anywhere on a photo toggled its pick, went with the Select button: there the circles pick, as above)
 
 test('picks made on the sheet are exactly what View picks shows', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 700 })
@@ -2148,18 +2177,6 @@ test.describe('picking on the sheet, with a finger', () => {
     await expect(menuBadge(page)).toHaveText('1') // still only the first pick
   })
 
-  test('Select photos with a finger: taps on photos pick them, a swipe still scrolls', async ({ page }) => {
-    await phoneSheet2(page)
-    await page.locator('.vadli-menu-btn').tap()
-    await page.locator('.vadli-menu').getByRole('button', { name: 'Select photos', exact: true }).tap()
-    const objs = await sheetObjs(page)
-    for (const i of [2, 3, 4]) await page.touchscreen.tap(objs[i].left + objs[i].width * 0.6, objs[i].top + objs[i].height * 0.6)
-    await expect(menuBadge(page)).toHaveText('3')
-    const s = objs[6]
-    await finger(page, { x: s.left + s.width * 0.6, y: s.top + s.height * 0.6 }, { x: s.left + s.width * 0.6, y: s.top - 130 })
-    await expect.poll(() => sheetScroll(page)).toBeGreaterThan(90)
-    await expect(menuBadge(page)).toHaveText('3') // the swipe picked nothing
-  })
 })
 
 // ---- Restore this photo, and a Reset that shows when there is something to reset
@@ -2740,15 +2757,16 @@ test('a shared selection says "Shared selection" and the back arrow goes to all 
   await expect(page.locator(tile)).toHaveCount(48) // back to the drifting cloud (which draws 48 at a time)
 })
 
-test('a wide screen shows the view, select and picks icons in the header and the menu does not repeat them', async ({ page }) => {
+test('a wide screen shows the view and picks icons in the header and the menu does not repeat them', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 700 })
   await page.goto('/?speed=0&editor=0')
   await page.locator(tile).first().waitFor()
   await expect(tbIcon(page, 'view')).toBeVisible()
-  await expect(tbIcon(page, 'select')).toBeVisible()
+  await expect(tbIcon(page, 'select')).toHaveCount(0) // (no Select button)
   await expect(tbIcon(page, 'picks')).toBeHidden() // nothing picked yet
   await menuBtn(page).click()
-  for (const name of ['Cloud', 'Contact sheet', 'Select photos']) await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeHidden()
+  for (const name of ['Cloud', 'Contact sheet']) await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeHidden()
+  await expect(menuPanel(page).getByRole('button', { name: 'Select photos', exact: true })).toHaveCount(0)
   await menuBtn(page).click() // close
   // the view icon says where it goes, and goes there
   await expect(tbIcon(page, 'view')).toHaveAttribute('aria-label', 'Contact sheet')
@@ -2757,13 +2775,6 @@ test('a wide screen shows the view, select and picks icons in the header and the
   await expect(tbIcon(page, 'view')).toHaveAttribute('aria-label', 'Cloud')
   await tbIcon(page, 'view').click()
   await expect(page.locator('.vadli')).not.toHaveClass(/vadli--sheet/)
-  // select mode from the header
-  await tbIcon(page, 'select').click()
-  await expect(page.locator('.vadli-selectpill')).toBeVisible()
-  await expect(tbIcon(page, 'select')).toHaveClass(/is-on/)
-  await expect(tbIcon(page, 'select')).toHaveAttribute('aria-label', 'Stop selecting')
-  await tbIcon(page, 'select').click()
-  await expect(page.locator('.vadli-selectpill')).toBeHidden()
   // the heart shows the count, goes to the picks, and turns into a way back
   await tick(page, 4)
   await expect(tbIcon(page, 'picks')).toBeVisible()
@@ -2783,16 +2794,13 @@ test('a mid-size screen keeps the view switch in the menu; a phone shows only th
   await page.goto('/?speed=0&editor=0')
   await page.locator(tile).first().waitFor()
   await expect(tbIcon(page, 'view')).toBeHidden()
-  await expect(tbIcon(page, 'select')).toBeVisible()
   await menuBtn(page).click()
   await expect(menuPanel(page).getByRole('button', { name: 'Contact sheet', exact: true })).toBeVisible()
-  await expect(menuPanel(page).getByRole('button', { name: 'Select photos', exact: true })).toBeHidden() // that one is an icon here
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 390, height: 664 })
   await expect(tbIcon(page, 'view')).toBeHidden()
-  await expect(tbIcon(page, 'select')).toBeHidden()
   await menuBtn(page).click()
-  for (const name of ['Cloud', 'Contact sheet', 'Select photos']) await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeVisible()
+  for (const name of ['Cloud', 'Contact sheet']) await expect(menuPanel(page).getByRole('button', { name, exact: true })).toBeVisible()
 })
 
 test.describe('header icons on a phone', () => {
@@ -3470,10 +3478,10 @@ test.describe('the arrows between the cloud and the contact sheet (a phone)', ()
     await handleEl(page).tap()
     await expect(upArrow(page)).toBeVisible()
     await page.waitForTimeout(600) // (clicks are held back for a moment after the sheet opens)
-    await page.locator('.vadli-tb-select').tap()
+    await startPicking(page, 1) // a circle starts picking
     await expect(page.locator('.vadli')).toHaveClass(/vadli--selecting/)
     await expect(upArrow(page)).toBeHidden()
-    await page.locator('.vadli-tb-select').tap() // back out
+    await donePicking(page) // back out
     await expect(page.locator('.vadli')).not.toHaveClass(/vadli--selecting/)
     await expect(upArrow(page)).toBeVisible()
     await page.locator('.vadli-menu-btn').click()
@@ -3620,13 +3628,13 @@ test('the end of the contact sheet carries the menu\'s links', async ({ page }) 
   await pick(page, 'Contact sheet')
   await page.evaluate(() => { const f = document.querySelector('.vadli-field') as HTMLElement; f.scrollTop = f.scrollHeight })
   const acts = page.locator('.vadli-footer-actions .vadli-footer-act')
-  await expect(acts).toHaveText(['Cloud view', 'Select photos', 'Share album']) // no picks yet: no picks actions
+  await expect(acts).toHaveText(['Cloud view', 'Share album']) // no picks yet: no picks actions
   await expect(page.locator('.vadli-footer-actions')).toBeInViewport()
   const last = await box(page.locator(tile).last())
   expect((await box(page.locator('.vadli-footer-actions'))).y).toBeGreaterThanOrEqual(last.y + last.height - 1) // under the last row
   // with picks: the picks actions appear
   await tick(page, 3)
-  await expect(acts).toHaveText(['Cloud view', 'Select photos', 'Your picks (3)', 'Share picks as a link', 'Download .zip', 'Share album'])
+  await expect(acts).toHaveText(['Cloud view', 'Your picks (3)', 'Share picks as a link', 'Download .zip', 'Share album'])
   // and they work: the picks view, and back
   await acts.filter({ hasText: 'Your picks' }).click()
   await expect(titleEl(page)).toHaveText('Your picks')
@@ -3637,12 +3645,8 @@ test('the end of the contact sheet carries the menu\'s links', async ({ page }) 
   await page.evaluate(() => { const f = document.querySelector('.vadli-field') as HTMLElement; f.scrollTop = f.scrollHeight })
   await page.locator('.vadli-footer-act', { hasText: 'Cloud view' }).click() // the cloud
   await expect.poll(() => view(page)).toBe('cloud')
-  // Select photos from down there takes you to the top, where the "tap photos" pill is
-  await pick(page, 'Contact sheet')
-  await page.evaluate(() => { const f = document.querySelector('.vadli-field') as HTMLElement; f.scrollTop = f.scrollHeight })
-  await page.locator('.vadli-footer-act', { hasText: 'Select photos' }).click()
-  await expect(page.locator('.vadli-selectpill')).toBeVisible()
-  await expect.poll(() => page.evaluate(() => (document.querySelector('.vadli-field') as HTMLElement).scrollTop)).toBeLessThan(5)
+  // (there is no Select link down there any more: a photo's circle starts picking)
+  await expect(page.locator('.vadli-footer-act', { hasText: 'Select photos' })).toHaveCount(0)
 })
 
 test('Share album copies a link to the current view, with a preview page when the page provides one', async ({ page }) => {
@@ -3802,7 +3806,7 @@ test.describe('the bottom bar (a phone)', () => {
     expect(Math.round(b.x)).toBe(0)
     expect(Math.round(b.width)).toBe(390)
     expect(Math.round(b.y + b.height)).toBe(664) // flush with the bottom edge
-    expect(await labels(page)).toEqual(['Sheet', 'Select', 'More']) // no picks yet, no music: those two are not there, the rest share the width
+    expect(await labels(page)).toEqual(['Sheet', 'More']) // no picks yet, no music: those two are not there, the rest share the width
     for (const t of await page.locator(`${bar} > .vadli-btn:visible`).all()) {
       const r = (await t.boundingBox())!
       expect(r.width).toBeGreaterThanOrEqual(44)
@@ -3824,22 +3828,21 @@ test.describe('the bottom bar (a phone)', () => {
     expect(await labels(page)).toContain('Sheet')
   })
 
-  test('Select turns on picking ("Done" to stop); a Picks tab with a count appears once something is picked, and opens just the picks', async ({ page }) => {
+  test('the first pick starts picking ("Done" to stop); a Picks tab with a count appears once something is picked, and opens just the picks', async ({ page }) => {
     await open(page)
     await page.locator('.vadli-tb-view').tap()
     await expect.poll(() => view(page)).toBe('sheet')
-    await page.locator('.vadli-tb-select').tap()
-    expect(await labels(page)).toContain('Selecting')
-    expect(await page.locator('.vadli-tb-select circle').evaluate((c) => getComputedStyle(c).fill)).toBe('none') // the tick stays visible (a filled circle would swallow it)
-    for (const id of ['sample000004', 'sample000005']) await page.locator(`.vadli-tile[data-id="${id}"]`).tap() // (the first row is under the Select pill)
+    expect(await labels(page)).toEqual(['Cloud', 'More']) // no Select tab
+    await startPicking(page, 3) // a photo's circle
+    await expect(page.locator('.vadli-selectpill')).toContainText('1 picked')
+    await page.locator('.vadli-tile[data-id="sample000005"]').tap() // (the first row is under the heading)
     await expect(page.locator('.vadli-tb-picks')).toBeVisible()
     await expect(page.locator('.vadli-tb-badge')).toHaveText('2')
-    expect(await labels(page)).toEqual(['Cloud', 'Selecting', 'Picks', 'More'])
+    expect(await labels(page)).toEqual(['Cloud', 'Picks', 'More'])
     await page.locator('.vadli-tb-picks').tap()
     await expect(page.locator('.vadli-tile:visible')).toHaveCount(2)
     expect(await labels(page)).toContain('All') // the way back
-    await page.locator('.vadli-tb-select').tap()
-    expect(await labels(page)).toContain('Select')
+    await expect(page.locator('.vadli-selectpill')).toBeHidden() // in the picks a tap opens a photo
   })
 
   test('nothing docked at the bottom is hidden under the bar: the handle, the hint, the end of the sheet', async ({ page }) => {
@@ -4073,11 +4076,13 @@ test.describe('scrolling with a mouse and keyboard', () => {
     await page.keyboard.down('Control')
     await page.mouse.wheel(0, 600)
     await page.keyboard.up('Control')
-    await page.locator('.vadli-tb-select').focus()
+    await page.locator('.vadli-tb-view').focus()
     await page.keyboard.press('Space') // that is the button's own
     await page.waitForTimeout(300)
+    expect(await view(page)).toBe('sheet') // it pressed the view button, not the page scroll
+    await page.keyboard.press('Space') // and back
+    await page.waitForTimeout(300)
     expect(await view(page)).toBe('cloud')
-    await page.keyboard.press('Space') // turn Select back off
     await page.locator('.vadli-menu-btn').click()
     await page.mouse.wheel(0, 600)
     await page.waitForTimeout(300)
@@ -4092,52 +4097,29 @@ test.describe('scrolling with a mouse and keyboard', () => {
   })
 })
 
-// ---- Select is a mode, so its button says what STATE it is in ("Selecting"), and there is exactly one "Done": the pill's
+// ---- picking is a state with ONE "Done": the pill's, which says how many are picked
 
-test.describe('Select reads as a mode, not as a finished action', () => {
+test.describe('the picking pill', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
-  test('on a phone: the Select tab says "Selecting", the only "Done" is in the pill, and the pill counts what you pick', async ({ page }) => {
+  test('says how many are picked, has the only "Done", sits where the handle was, and picks stay after Done', async ({ page }) => {
     await page.goto('/?speed=0&editor=0&handle=1&tabs=1')
     await page.locator(tile).first().waitFor()
     await page.locator('.vadli-tb-view').tap()
     await expect.poll(() => view(page)).toBe('sheet')
-    const caps = () => page.locator('.vadli-toolbar .vadli-tb-label:visible').allTextContents()
     const dones = () => page.locator('button:visible, [role="button"]:visible').filter({ hasText: /^Done$/ }).count()
-    expect(await caps()).toContain('Select')
     expect(await dones()).toBe(0)
-    await page.locator('.vadli-tb-select').tap()
-    expect(await caps()).toContain('Selecting') // not "Done"
-    expect(await caps()).not.toContain('Done')
-    await expect(page.locator('.vadli-selectpill')).toContainText('Tap photos to select')
+    await startPicking(page, 4)
     expect(await dones()).toBe(1) // one way to finish, and it is the pill's
-    for (const id of ['sample000004', 'sample000005', 'sample000006']) await page.locator(`.vadli-tile[data-id="${id}"]`).tap()
-    await expect(page.locator('.vadli-selectpill')).toContainText('3 selected')
-    await page.locator('.vadli-tb-select').tap() // the tab turns it off too
+    for (const id of ['sample000005', 'sample000006']) await page.locator(`.vadli-tile[data-id="${id}"]`).tap()
+    await expect(page.locator('.vadli-selectpill')).toContainText('3 picked')
+    const pill = (await page.locator('.vadli-selectpill').boundingBox())!
+    const bar = (await page.locator('.vadli-toolbar').boundingBox())!
+    expect(pill.y + pill.height).toBeLessThanOrEqual(bar.y) // just above the bottom bar, not over the photos' circles at the top
+    await donePicking(page)
     await expect(page.locator('.vadli-selectpill')).toBeHidden()
-    expect(await caps()).toContain('Select')
-    expect(await page.locator('.vadli-tb-badge').textContent()).toBe('3') // and what was picked is kept
-  })
-
-  test('the Select button at the end of the sheet says "Stop selecting" while it is on (not "Done selecting")', async ({ browser }) => {
-    const ctx = await browser.newContext({ viewport: { width: 1100, height: 700 } })
-    const page = await ctx.newPage()
-    await page.goto('/?speed=0&editor=0')
-    await page.locator(tile).first().waitFor()
-    await page.locator('.vadli-tb-view').click()
-    await expect.poll(() => view(page)).toBe('sheet')
-    await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
-    await page.getByRole('button', { name: 'Select photos', exact: true }).last().click()
-    await expect(page.locator('.vadli-selectpill')).toBeVisible()
-    await page.locator('.vadli-field').evaluate((e) => (e.scrollTop = e.scrollHeight))
-    await expect(page.locator('.vadli-footer-act[data-act="select"]')).toHaveText('Stop selecting')
-    await expect(page.getByRole('button', { name: 'Done selecting' })).toHaveCount(0)
-    await page.locator('.vadli-footer-act[data-act="select"]').click()
-    await expect(page.locator('.vadli-selectpill')).toBeHidden()
-    await expect(page.locator('.vadli-footer-act[data-act="select"]')).toHaveText('Select photos')
-    await ctx.close()
+    expect(await page.locator('.vadli-tb-badge').textContent()).toBe('3') // what was picked is kept
   })
 })
-
 
 // ---- video playback: a clip that opens plays (and loops when it is short); the tile says how long it is
 
@@ -4414,7 +4396,6 @@ test.describe('the days: Friday and Saturday tabs', () => {
     expect(f.w).toBe(f.rootW) // across the whole page...
     expect(f.h).toBeGreaterThan(f.rootH * 0.7) // ...and down it (the room under the heading)
     // the words name what is in the album: videos here, photos on the other tab
-    await expect(page.locator('#app-friday .vadli-tb-select')).toHaveAttribute('aria-label', 'Select videos')
     await expect(page.locator('#app-friday .vadli-tb-picks')).toHaveAttribute('aria-label', 'Back to all videos')
     // switch away and back: the editor is not squeezed
     await page.locator('#albumtab-saturday').click()

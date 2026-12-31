@@ -157,11 +157,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   cloudBtn.type = sheetBtn.type = 'button'
 
   // Select mode: taps on photos toggle them instead of expanding (the obvious way to pick on a phone).
-  const selectModeBtn = el('button', 'vadli-btn', 'Select photos')
-  selectModeBtn.type = 'button'
   const shareViewBtn = el('button', 'vadli-btn', 'Share this view')
   shareViewBtn.type = 'button'
-  selectModeBtn.hidden = !opts.selectable
 
   // Music: one tap plays, nothing else appears on screen.
   const musicRow = el('div', 'vadli-menu-music')
@@ -206,18 +203,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   menuBtn.setAttribute('aria-expanded', 'false')
   // Quick icons beside the menu button (which ones show depends on the screen width; the menu keeps the rest).
   const tbView = iconBtn('button', 'grid', 'Contact sheet')
-  const tbSelect = iconBtn('button', 'select', 'Select photos')
   const tbPicks = iconBtn('button', 'picks', 'View picks')
   const tbMusic = iconBtn('button', 'music', 'Play music')
   tbView.classList.add('vadli-tb', 'vadli-tb-view')
-  tbSelect.classList.add('vadli-tb', 'vadli-tb-select')
   tbPicks.classList.add('vadli-tb', 'vadli-tb-picks')
   tbMusic.classList.add('vadli-tb', 'vadli-tb-music')
   tbPicks.hidden = tbMusic.hidden = true
-  tbSelect.hidden = !opts.selectable
-  tbSelect.setAttribute('aria-pressed', 'false')
   tabLabel(tbView, 'Sheet')
-  tabLabel(tbSelect, 'Select')
   tabLabel(tbPicks, 'Picks')
   tabLabel(tbMusic, 'Play')
   tabLabel(menuBtn, 'More')
@@ -225,7 +217,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   tbBadge.hidden = true
   tbPicks.append(tbBadge)
   const toolbar = el('div', 'vadli-toolbar')
-  toolbar.append(tbView, tbSelect, tbPicks, tbMusic, menuBtn)
+  toolbar.append(tbView, tbPicks, tbMusic, menuBtn)
   const menu = el('div', 'vadli-menu')
   menu.setAttribute('role', 'group')
   menu.setAttribute('aria-label', 'Vadli menu')
@@ -238,10 +230,9 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   viewLabel.classList.add('vadli-dup-view')
   cloudBtn.classList.add('vadli-dup-view')
   sheetBtn.classList.add('vadli-dup-view')
-  selectModeBtn.classList.add('vadli-dup-select')
   musicBtn.classList.add('vadli-dup-music')
   viewBtn.classList.add('vadli-dup-picks')
-  menu.append(viewLabel, cloudBtn, sheetBtn, selectModeBtn, shareViewBtn, menuReset, musicRow, selBar, aboutEl)
+  menu.append(viewLabel, cloudBtn, sheetBtn, shareViewBtn, menuReset, musicRow, selBar, aboutEl)
 
   // Shown while thumbnails are being retried (Google throttling): say so instead of leaving blanks unexplained.
   const hint = el('div', 'vadli-hint', 'Google is limiting image requests, retrying…')
@@ -302,18 +293,18 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let headerState: VadliHeader = {}
   /** Height taken by the title block at the top, so the sheet / grid start below it (0 without a title). */
   let headH = 0
-  // Shown while Select mode is on.
+  // Shown while picking (from the first pick until Done or the last one is unpicked).
   const selectPill = el('div', 'vadli-selectpill')
   const doneBtn = el('button', 'vadli-btn', 'Done')
   doneBtn.type = 'button'
-  const pillText = el('span', 'vadli-selectpill-text', 'Tap photos to select')
+  const pillText = el('span', 'vadli-selectpill-text', 'Tap photos to pick')
   selectPill.append(pillText, doneBtn)
   selectPill.setAttribute('role', 'status') // announces the count as it changes
   selectPill.hidden = true
 
-  // Top-left stack: total count, Select-mode pill, and the retry note, one under the other so they never overlap.
+  // Top-left stack: total count and the retry note, one under the other so they never overlap. (The "N picked · Done" pill is at the bottom, where the handle is.)
   const corner = el('div', 'vadli-corner')
-  corner.append(head, selectPill, hint)
+  corner.append(head, hint)
   // The two arrows, one at each end of the way between the cloud and the contact sheet (a big white chevron with a shadow, so it reads as floating
   // above everything): at the bottom of the cloud, tap it or drag it to open the sheet (with a finger you swipe UP, with a mouse you scroll DOWN, so
   // the chevron points the way your hand goes); at the top of the sheet, tap it or drag it to come back. See `handle` in types.ts.
@@ -337,7 +328,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   coach.setAttribute('role', 'status')
   const pullHint = el('div', 'vadli-pullhint', 'Release for the cloud') // while pulling down at the top of the sheet
   pullHint.hidden = true
-  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, shareTop, shareNote, bar, status, prevBtn, nextBtn)
+  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, shareTop, shareNote, selectPill, bar, status, prevBtn, nextBtn)
   if (explore) root.append(handle, upArrow, coach, pullHint)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
@@ -396,6 +387,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let last = 0
   let open: Tile | null = null
   let destroyed = false
+  const HOLD_MS = 450 // how long a finger stays on a photo to pick it
+  let heldAt = -1e9
   const SHARE_MAX_ITEMS = 10 // one send: a handful of files, not dozens (see shareFiles)
   const SHARE_MAX_BYTES = 25 * 1024 * 1024 // a bigger file (the ceremony film) goes as a link
   type Prepared = { file: File } | { link: true }
@@ -616,8 +609,35 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       t.x = rand(-t.w / 2, Math.max(W - t.w / 2, 1))
       t.y = rand(-t.h / 2, Math.max(H - t.h / 2, 1))
       place(t)
+      // Touch: holding a finger on a photo picks it (the way a phone's own Photos does), and starts the "N picked · Done" state. The tap that ends the hold must
+      // not then open it; moving the finger (a pan, a scroll) cancels it.
+      let hold = 0
+      let holdX = 0
+      let holdY = 0
+      const stopHold = () => {
+        clearTimeout(hold)
+        hold = 0
+      }
+      e.addEventListener('pointerdown', (ev) => {
+        if (!opts.selectable || ev.pointerType === 'mouse' || !ev.isPrimary || open || editor) return
+        holdX = ev.clientX
+        holdY = ev.clientY
+        stopHold()
+        hold = window.setTimeout(() => {
+          hold = 0
+          if (open || root.classList.contains('vadli--panning')) return
+          heldAt = performance.now()
+          navigator.vibrate?.(12) // a small tick, where a phone has one
+          toggle(t.item.id)
+        }, HOLD_MS)
+      })
+      e.addEventListener('pointermove', (ev) => hold && Math.hypot(ev.clientX - holdX, ev.clientY - holdY) > 10 && stopHold())
+      e.addEventListener('pointerup', stopHold)
+      e.addEventListener('pointercancel', stopHold)
+      e.addEventListener('contextmenu', (ev) => ev.pointerType !== 'mouse' && ev.preventDefault()) // (no "save image" sheet over the hold)
       e.addEventListener('click', () => {
-        // Select mode: a tap toggles the photo instead of opening it.
+        if (performance.now() - heldAt < 700) return // the end of a hold, not a tap
+        // Picking: a tap toggles the photo instead of opening it.
         if (selectMode) return toggle(t.item.id)
         if (open === t && immersiveOk && t.item.kind !== 'video') return setImmersive(!immersive) // a tap on the open photo (a video keeps its own controls)
         // Drifting cloud: a tile partly hidden behind another comes to the front first; click again to expand.
@@ -715,10 +735,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (mode !== 'all') acts.push(['back', `‹ All ${things()}`, () => setMode('all')])
     else if (layout === 'sheet') acts.push(['cloud', 'Cloud view', () => setLayout('cloud')])
     if (opts.selectable) {
-      acts.push(['select', selectMode ? 'Stop selecting' : `Select ${things()}`, () => {
-        setSelectMode(!selectMode)
-        field.scrollTo({ top: 0, behavior: 'smooth' }) // the "tap photos to select" pill is up there
-      }])
       if (selected.size && mode === 'all') acts.push(['picks', `Your picks (${selected.size})`, () => setMode('picks')])
       if (selected.size) {
         acts.push(['share', 'Share picks as a link', () => void shareSelection()])
@@ -1075,13 +1091,18 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     syncEditUi()
     syncPickBtn()
     syncSelBar()
+    if (!selected.size && selectMode) setSelectMode(false) // nothing left picked: taps open photos again
     opts.onSelectionChange?.([...selected])
   }
 
-  function toggle(id: string) {
+  /** Pick / unpick. `byVisitor`: a visitor's own tap (not the host's `select()` call): the first pick then starts "N picked · Done". */
+  function toggle(id: string, byVisitor = true) {
     if (!opts.selectable || !byId.has(id)) return
     if (!selected.delete(id)) selected.add(id)
     changed()
+    // The first pick starts the "N picked · Done" state (a tap on a photo then picks it instead of opening it). In the picks view the photos are
+    // already picks, so a tap opens one. Unpicking the last one (or Clear) ends it: see changed().
+    if (byVisitor && selected.size && !selectMode && mode === 'all' && !open && !editor) setSelectMode(true) // (the opt-in editor sheet keeps its circles and its edit bar)
   }
 
   function syncPickBtn() {
@@ -1111,7 +1132,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     handleLabel.textContent = total ? `${n} ${noun}` : 'Photos'
     handle.setAttribute('aria-label', total ? `Show all ${n} ${noun}` : 'Show all photos')
     // the words that name the album's contents follow it: an album of videos says "Select videos", "‹ All videos"
-    selectModeBtn.textContent = selectMode ? 'Stop selecting' : `Select ${noun}`
     backBtn.setAttribute('aria-label', `Back to all ${noun}`)
     backBtn.title = `Back to all ${noun}`
     syncToolbar()
@@ -1131,7 +1151,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     saveBtn.hidden = mode !== 'shared'
     shareSelBtn.hidden = zipBtn.hidden = clearBtn.hidden = mode === 'shared' || selected.size === 0
     viewBtn.hidden = mode === 'all' && selected.size === 0
-    pillText.textContent = selected.size ? `${selected.size} selected` : 'Tap photos to select' // the pill says how it is going, so it never reads as finished
+    pillText.textContent = selected.size ? `${selected.size} picked` : 'Tap photos to pick' // the pill says how it is going, so it never reads as finished
     menuBadge.textContent = String(selected.size)
     menuBadge.hidden = selected.size === 0
     menuBtn.setAttribute('aria-label', selected.size ? `Menu, ${selected.size} selected` : 'Menu')
@@ -1153,9 +1173,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   /** Keep the header icons in step with the view, Select mode, the picks and the music. */
   function syncToolbar() {
     setIcon(tbView, layout === 'cloud' ? 'grid' : 'cloud', layout === 'cloud' ? 'Contact sheet' : 'Cloud', layout === 'cloud' ? 'Sheet' : 'Cloud') // shows where a tap goes
-    tbSelect.classList.toggle('is-on', selectMode)
-    tbSelect.setAttribute('aria-pressed', String(selectMode))
-    setIcon(tbSelect, 'select', selectMode ? 'Stop selecting' : `Select ${things()}`, selectMode ? 'Selecting' : 'Select') // on = a state ("Selecting"), not a finished action: the one "Done" is in the pill
+    // (no Select button any more: a photo's own circle picks it, and the first pick starts the "N picked · Done" state: see toggle())
     const sub = mode !== 'all'
     tbPicks.hidden = !opts.selectable || (!selected.size && !sub)
     tbPicks.classList.toggle('is-on', sub)
@@ -1172,8 +1190,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     selectMode = on
     root.classList.toggle('vadli--selecting', on)
     selectPill.hidden = !on
-    selectModeBtn.textContent = on ? 'Stop selecting' : `Select ${things()}`
-    selectModeBtn.classList.toggle('is-on', on)
     syncToolbar()
     editor?.setPickMode(on) // on the sheet: a tap toggles the photo's pick instead of selecting it for editing
     syncEditUi()
@@ -1315,8 +1331,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     root.classList.remove('vadli--editor')
     editBar.hidden = true
     menuReset.hidden = true
-    selectModeBtn.hidden = !opts.selectable
-  }
+    }
 
   async function startEditor() {
     const gen = ++editorGen
@@ -1467,6 +1482,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     if (m === 'picks' && !selected.size) m = 'all'
     if (mode === 'shared' && m !== 'shared') dropSharedFromUrl()
     mode = m
+    if (m !== 'all' && selectMode) setSelectMode(false) // the picks view: a tap opens a photo
     applyHeader()
     syncToolbar()
     rebuild()
@@ -1746,13 +1762,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   toolbar.addEventListener('pointerdown', () => dismissCoach(), true) // using the bar is the answer to the hint (the bottom bar sits where the hint does)
   menuBtn.addEventListener('click', () => setMenu(!menuOpen))
   scrim.addEventListener('click', () => setMenu(false))
-  selectModeBtn.addEventListener('click', () => setSelectMode(!selectMode))
   shareViewBtn.addEventListener('click', () => {
     void shareAlbum()
     setMenu(false)
   })
   tbView.addEventListener('click', () => setLayout(layout === 'cloud' ? 'sheet' : 'cloud'))
-  tbSelect.addEventListener('click', () => setSelectMode(!selectMode))
   tbPicks.addEventListener('click', () => setMode(mode === 'all' ? 'picks' : 'all'))
   tbMusic.addEventListener('click', () => musicBtn.click())
   backBtn.addEventListener('click', () => setMode('all'))
@@ -2138,10 +2152,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     shareUrl,
     selection: () => [...selected],
     select(id) {
-      if (opts.selectable && byId.has(id) && !selected.has(id)) toggle(id)
+      if (opts.selectable && byId.has(id) && !selected.has(id)) toggle(id, false)
     },
     deselect(id) {
-      if (selected.has(id)) toggle(id)
+      if (selected.has(id)) toggle(id, false)
     },
     clearSelection() {
       selected.clear()
@@ -2198,6 +2212,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       menuBtn.remove()
       toolbar.remove() // the header icons
       shareTop.remove()
+      selectPill.remove()
       shareNote.remove()
       clearTimeout(shareNoteTimer)
       shareCache.clear()
