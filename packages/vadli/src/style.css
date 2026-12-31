@@ -98,7 +98,8 @@
 /* Touch screens have no hover, so the badge is always there, just small: you must always be able to see how to select.
    (Hiding it until a preview was lifted left nothing on screen saying selection existed.) */
 @media (hover: none) {
-  .vadli-check { opacity: 0.8; pointer-events: auto; width: clamp(14px, 16%, 20px); border-width: 1.5px; font-size: 10px; }
+  .vadli-check { opacity: 0.85; pointer-events: auto; width: clamp(22px, 18%, 28px); border-width: 1.5px; font-size: 12px; } /* the way to pick: big enough for a thumb */
+  .vadli-tile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } /* (a held finger picks; it must not open the browser's image menu) */
   .vadli-tile.is-raised .vadli-check { opacity: 1; }
 }
 .vadli-tile.is-selected { outline: 3px solid var(--vadli-accent); outline-offset: -3px; opacity: 1 !important; z-index: 500 !important; }
@@ -156,9 +157,11 @@
   pointer-events: none; /* the tiles underneath stay clickable */
 }
 .vadli-selectpill {
-  pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 12px; border-radius: 22px;
-  background: var(--vadli-accent); color: #0b0d12; font-size: 13px; font-weight: 600;
+  position: absolute; z-index: 1060; left: 50%; transform: translateX(-50%); bottom: var(--vadli-handle-bottom, max(12px, env(safe-area-inset-bottom)));
+  pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 14px; border-radius: 22px; white-space: nowrap;
+  background: var(--vadli-accent); color: #0b0d12; font-size: 14px; font-weight: 600; box-shadow: 0 2px 12px rgb(0 0 0 / 0.5);
 }
+.vadli--open .vadli-selectpill { display: none; }
 .vadli-selectpill[hidden] { display: none; }
 .vadli-selectpill .vadli-btn { padding: 4px 12px; background: #0b0d12; color: var(--vadli-fg); border-color: transparent; min-height: 32px; }
 
@@ -222,7 +225,7 @@
 /* an expanded photo has its own bar; the menu steps aside (the music keeps playing) */
 .vadli--open .vadli-menu-btn, .vadli--open .vadli-menu, .vadli--open .vadli-scrim { display: none !important; }
 /* Select mode: every preview shows its circle and a tap toggles it */
-.vadli--selecting .vadli-tile .vadli-check { opacity: 1; pointer-events: auto; width: clamp(18px, 22%, 26px); }
+.vadli--selecting .vadli-tile .vadli-check { opacity: 1; pointer-events: auto; width: clamp(22px, 22%, 30px); }
 .vadli--selecting .vadli-tile { cursor: copy; }
 
 /* phone fit: the bar clears the notch and its buttons are compact */
