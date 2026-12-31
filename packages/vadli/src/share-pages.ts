@@ -23,8 +23,9 @@ const js = (s: string) => JSON.stringify(s).replace(/</g, '\\u003c')
  */
 export function renderSharePage(item: VadliItem, o: SharePageOptions): string {
   const site = new URL(o.site).toString()
-  const title = o.title ?? 'A photo shared with you'
-  const description = o.description ?? 'Open it in Vadli, a drifting cloud of photos.'
+  const video = item.kind === 'video'
+  const title = o.title ?? (video ? 'A video shared with you' : 'A photo shared with you')
+  const description = o.description ?? (video ? 'Open it in Vadli to watch it.' : 'Open it in Vadli, a drifting cloud of photos.')
   const siteName = o.siteName ?? 'Vadli'
   const app = buildShare(site, { folders: o.folders, file: item.id })
   const page = buildSharePage(site, { file: item.id, folders: o.folders })
@@ -84,7 +85,10 @@ export function renderAlbumSharePage(items: VadliItem[], o: AlbumSharePageOption
   const site = new URL(o.site).toString()
   const title = o.albumTitle ?? 'A photo album'
   const n = items.length
-  const description = o.albumDescription ?? `${n.toLocaleString('en-US')} ${n === 1 ? 'photo' : 'photos'}: the contact sheet. Tap one to open it.`
+  const videos = items.filter((i) => i.kind === 'video').length
+  const count = (k: number, one: string, many: string) => `${k.toLocaleString('en-US')} ${k === 1 ? one : many}`
+  const counts = videos && videos < n ? `${count(n - videos, 'photo', 'photos')} and ${count(videos, 'video', 'videos')}` : videos ? count(n, 'video', 'videos') : count(n, 'photo', 'photos')
+  const description = o.albumDescription ?? `${counts}: the contact sheet. Tap one to open it.`
   const siteName = o.siteName ?? 'Vadli'
   const app = buildShare(site, { folders: o.folders, view: 'sheet' })
   const page = buildViewSharePage(site, { folders: o.folders, view: 'sheet' })

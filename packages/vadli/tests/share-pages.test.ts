@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildSharePage, parseSharePagePath } from '../src/share'
-import { buildSharePages, renderSharePage } from '../src/share-pages'
+import { buildSharePages, renderAlbumSharePage, renderSharePage } from '../src/share-pages'
 import type { VadliItem } from '../src/types'
 
 const F = '1PoxP3BEzQvYrAg5suIIwMhW7VQxOQW1u'
@@ -56,6 +56,18 @@ describe('renderSharePage', () => {
     const v = renderSharePage(item({ kind: 'video', width: 1080, height: 1920 }), { site: SITE, folders: [F] })
     expect(meta(v, 'og:image:height')).toBe('2133')
     expect(meta(v, 'og:image:alt')).toContain('video')
+  })
+  it('says "video" in the preview of a video (not "a photo")', () => {
+    const v = renderSharePage(item({ kind: 'video' }), { site: SITE, folders: [F] })
+    expect(meta(v, 'og:title')).toBe('A video shared with you')
+    expect(meta(v, 'og:description')).toBe('Open it in Vadli to watch it.')
+    const p = renderSharePage(item(), { site: SITE, folders: [F] })
+    expect(meta(p, 'og:title')).toBe('A photo shared with you')
+  })
+  it('counts photos and videos separately in the album preview', () => {
+    const mix = [item({ id: 'a'.repeat(33) }), item({ id: 'b'.repeat(33) }), item({ id: 'c'.repeat(33), kind: 'video' })]
+    expect(renderAlbumSharePage(mix, { site: SITE, folders: [F] })).toContain('2 photos and 1 video: the contact sheet.')
+    expect(renderAlbumSharePage([mix[2], { ...mix[2], id: 'd'.repeat(33) }], { site: SITE, folders: [F] })).toContain('2 videos: the contact sheet.')
   })
   it('escapes everything that comes from options (no injection through title/description/site name)', () => {
     const evil = renderSharePage(item(), {

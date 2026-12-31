@@ -34,7 +34,10 @@ const titleParam = new URLSearchParams(location.search).get('title')
 const title = titleParam ?? (import.meta.env.VITE_TITLE as string | undefined) ?? (albumItems ? (album?.title ?? '') : '')
 
 // The occasion's details (demo/site.ts) go with OUR album only: not the generated samples, not a link to someone else's folders.
-const ours = !!(albumItems || (key && folders.length)) && !shared.length
+// A link whose folders are our own album's (every link our share pages make: `?f=<the photos folder>#m=<id>`) is still our album: the whole site,
+// with its header, the day tabs and the occasion's details. Only a link to somebody else's folders is shown plain.
+const sharedIsOurs = shared.length > 0 && shared.every((f) => defaults.includes(f))
+const ours = !!(albumItems || (key && folders.length)) && (!shared.length || sharedIsOurs)
 const subtitle = new URLSearchParams(location.search).get('subtitle') ?? (ours ? site.subtitle : undefined)
 
 /** No Drive key/folders configured: generated tiles so the cloud still runs. */
@@ -132,7 +135,7 @@ function makeSaturday(view?: 'cloud' | 'sheet'): Vadli {
   }
   tabTitle(title)
   // No title given: a single Drive folder of our own is named after its folder, like an album.
-  if (!title && titleParam === null && !withAlbums && !albumItems && key && !shared.length && folders.length === 1) {
+  if (!title && titleParam === null && !withAlbums && !albumItems && key && (!shared.length || sharedIsOurs) && folders.length === 1) {
     fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folders[0])}?fields=name&key=${encodeURIComponent(key)}`)
       .then((r) => (r.ok ? (r.json() as Promise<{ name?: string }>) : null))
       .then((f) => {
