@@ -646,7 +646,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   function applyHeader() {
     const sub = mode !== 'all'
     const heading = sub ? (mode === 'shared' ? 'Shared selection' : 'Your picks') : (headerState.title ?? '')
-    const line = sub ? (headerState.title ?? '') : (headerState.subtitle ?? '')
+    const line = sub ? (items.some((i) => i.group) ? '' : (headerState.title ?? '')) : (headerState.subtitle ?? '') // (a day's name under "Your picks" made the picks look like that day's own)
     titleEl.textContent = heading
     titleEl.hidden = !heading
     subtitleEl.textContent = line
@@ -785,10 +785,23 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const pad = 12
     // The contact sheet packs more in (110px cells); picks get roomier 150px ones.
     const base = layout === 'sheet' && mode === 'all' ? 110 : 150
-    const cols = Math.max(2, Math.floor((W - pad * 2 + gap) / (base * k + gap)))
+    let cols = Math.max(2, Math.floor((W - pad * 2 + gap) / (base * k + gap)))
     cell = Math.floor((W - pad * 2 - gap * (cols - 1)) / cols)
+    // Picks (and a shared selection) are usually a handful: make them as big as the screen allows, not a few thumbnails in a corner. The columns that give the biggest
+    // tile for the room below the heading win, if that beats the usual size (lots of picks keep the usual grid).
+    if (mode !== 'all' && tiles.length) {
+      const room = Math.max(120, H - headH - pad * 2 - (tabs ? toolbar.offsetHeight : 0))
+      let best = cell
+      for (let c = 1; c <= Math.min(tiles.length, 12); c++) {
+        const rows = Math.ceil(tiles.length / c)
+        const size = Math.floor(Math.min((W - pad * 2 - gap * (c - 1)) / c, (room - gap * (rows - 1)) / rows))
+        if (size > best + 1) (best = size), (cols = c)
+      }
+      cell = best
+    }
+    const x0 = Math.max(pad, Math.floor((W - (cols * cell + gap * (cols - 1))) / 2)) // (centred, when the height is what limits the size)
     tiles.forEach((t, i) => {
-      t.x = pad + (i % cols) * (cell + gap)
+      t.x = x0 + (i % cols) * (cell + gap)
       t.y = headH + pad + Math.floor(i / cols) * (cell + gap)
       // The photo that is open is not in its cell: leave it be (collapse() puts it back at the new t.x / t.y). Laying it out
       // here shrank it into its cell under the black backdrop the moment anything changed, e.g. picking it with the ✓.
@@ -1106,8 +1119,8 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   /** What the album is made of, as a plural: photos, videos, or items for a mix. */
   const things = () => nounFor(scope().length)
-  const nounFor = (total: number) => {
-    const videos = scope().filter((i) => i.kind === 'video').length
+  const nounFor = (total: number, pool: VadliItem[] = scope()) => {
+    const videos = pool.filter((i) => i.kind === 'video').length
     return videos === 0 ? (total === 1 ? 'photo' : 'photos') : videos === total ? (total === 1 ? 'video' : 'videos') : total === 1 ? 'item' : 'items'
   }
   /** "449 photos" (or videos / items), or "8 of 449 photos" in a picks / shared view. */
@@ -1124,7 +1137,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     countEl.hidden = !opts.showCount || !total
     if (countEl.hidden) return
     const shown = editor ? editor.shown : view.length
-    countEl.textContent = mode === 'all' && shown === total ? `${n} ${noun}` : `${shown.toLocaleString()} of ${n} ${noun}`
+    // The picks (and a shared selection) are from the whole album, whatever day is showing: "3 of 498 items", not "3 of 49 videos"
+    countEl.textContent =
+      mode === 'all'
+        ? shown === total ? `${n} ${noun}` : `${shown.toLocaleString()} of ${n} ${noun}`
+        : `${shown.toLocaleString()} of ${items.length.toLocaleString()} ${nounFor(items.length, items)}`
   }
 
   function syncSelBar() {
