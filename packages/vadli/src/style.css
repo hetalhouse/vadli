@@ -93,8 +93,15 @@
   .vadli-tile.is-loaded .vadli-check, .vadli-tile.is-failed .vadli-check { opacity: 0.85; width: clamp(24px, 18%, 30px); border-width: 1.5px; }
 }
 .vadli-tile.is-selected .vadli-check { opacity: 1; pointer-events: auto; color: #0b0d12; background: var(--vadli-accent); border-color: var(--vadli-accent); }
-/* the photo in focus has its check button in the bar (and a circle would sit on a video's own controls) */
-.vadli-tile.is-open .vadli-check { display: none; }
+/* The photo in focus (expanded): a big, finger-sized circle right on it. Tap to pick, tap again to unpick. (The bar's check button does the same.)
+   Not on a video (it would sit on the phone's own full-screen button) and not in full screen (there it is part of the picture). */
+.vadli--open .vadli-tile.is-open .vadli-check {
+  top: 12px; left: 12px; width: 44px; height: 44px; aspect-ratio: auto; border-width: 3px; font-size: 24px;
+  opacity: 1; pointer-events: auto; background: rgb(0 0 0 / 0.5);
+}
+.vadli--open .vadli-tile.is-open .vadli-check::after { inset: -6px; }
+.vadli--open .vadli-tile.is-open.is-selected .vadli-check { color: #0b0d12; background: var(--vadli-accent); border-color: var(--vadli-accent); }
+.vadli--open .vadli-tile.is-open.is-video .vadli-check, .vadli--immersive .vadli-tile.is-open .vadli-check { display: none; }
 /* the faded tiles behind an open photo catch no taps (the circle sets pointer-events for itself, so the tile's own `none` does not reach it) */
 .vadli--open .vadli-tile:not(.is-open) .vadli-check { pointer-events: none !important; }
 .vadli-tile { -webkit-user-select: none; user-select: none; } /* (a Shift-click must not highlight text) */
