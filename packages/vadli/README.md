@@ -173,7 +173,7 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
 | `soundtrack` / `soundtrackLink` / `soundtrackLabel` | | Music for the site: a list of tracks (or the URL of a JSON file of them) played from **Play music** in the menu; an Apple Music link for "Open the full playlist"; and the word used in the menu (default "music"). See below. |
 | `editor` / `sheetMaxLoaded` | `true` / `120` | Open the **picks view** in the fabric.js editor (`false` = the plain still grid there too; `'all'` also puts the full contact sheet in the editor), and how many pictures the editor keeps in memory. See above. |
-| `selectable` | `true` | Visitors can pick photos: **hold a finger** on one, **Shift-click** (⌘ on a Mac, Ctrl elsewhere) with a mouse, or the check button when one is open. A picked photo has the accent border. There is no circle or button to learn. |
+| `selectable` | `true` | Visitors can pick photos: **hold a finger** on one, **Shift-click** (⌘ on a Mac, Ctrl elsewhere) with a mouse, or the check button when one is open. Tap or click the **circle** on a loaded photo to pick it. A picked photo's circle is filled in and the photo has the accent border. |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
 | `syncUrl` | `true` | Keep `#m=<id>` in the address bar; back button collapses. |
@@ -373,8 +373,8 @@ the link is the page's own address with the view after the `#`, which works but 
 Everything that isn't a photo lives behind one **☰** button (top-right; 44px, so it is easy to hit on a phone):
 
 - **View:** Cloud or Contact sheet.
-- **Picking** has no button, no circle and no mode: **hold a finger on a photo** to pick it, or **Shift-click** it with a mouse (⌘-click on a Mac and Ctrl-click
-  elsewhere work too; a Ctrl-click on a Mac is a right-click, which is why Shift is the one to tell people). A picked photo has the accent border. A tap or
+- **Picking** has no button and no mode: tap or click the **circle** on a photo (it appears once the photo has loaded), **hold a finger** on a photo, or **Shift-click** it with a mouse (⌘-click on a Mac and Ctrl-click
+  elsewhere work too; a Ctrl-click on a Mac is a right-click, which is why Shift is the one to tell people). A picked photo has the accent border and a filled circle. A tap or
   click on the photo itself always opens it. The count rides on the share icon and the heart; a one-time hint tells a first-time visitor.
 - **Music:** Play / Pause, Next track, what's playing, and a link to the full playlist (see below).
 - **Picks:** once you have picks: View picks, Share picks, Download .zip, Clear (and Save to my picks on a shared link).

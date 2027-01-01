@@ -13,6 +13,8 @@ import { createSheetEditor, type SheetEditor } from './sheet'
 interface Tile {
   el: HTMLElement
   img: HTMLImageElement
+  /** The pick circle (when photos can be picked). */
+  chk?: HTMLButtonElement
   item: VadliItem
   /** Long-edge size class; kept when the tile is recycled to a new item. */
   size: number
@@ -486,7 +488,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     // Remember what to load; the picture stays hidden (not the previous item's!) until it arrives.
     t.img.removeAttribute('src')
     t.img.dataset.src = thumbSrc(t)
-    t.el.classList.remove('is-failed')
+    t.el.classList.remove('is-failed', 'is-loaded')
     tileOf.set(t.img, t)
     // Grids wait until the cell nears the viewport; the cloud's tiles are all in view, so go straight to the queue.
     if (grid && io) io.observe(t.img)
@@ -520,7 +522,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
         if (!img.isConnected || img.dataset.src !== src) return
         // A drifting tile whose photo really won't load swaps to another; otherwise mark the cell.
         if (!ok && errored && !grid && view.length > tiles.length) setItem(t, nextItem())
-        else if (errored || ok) t.el.classList.toggle('is-failed', !ok)
+        else if (errored || ok) {
+          t.el.classList.toggle('is-failed', !ok)
+          t.el.classList.toggle('is-loaded', ok === true) // (the pick circle waits for this)
+        }
       })
   }
 
@@ -533,6 +538,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     const on = selected.has(t.item.id)
     t.el.classList.toggle('is-selected', on)
     t.el.setAttribute('aria-selected', String(on))
+    t.chk?.setAttribute('aria-pressed', String(on))
   }
 
   /** Stacking order the tile really has: the CSS lifts picked tiles to 500. */
@@ -589,6 +595,14 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       img.draggable = false
       img.decoding = 'async'
       e.append(img, el('span', 'vadli-play', '▶'))
+      // The pick circle: tap it to pick the photo (a tap on the photo itself opens it). It shows once the photo has loaded, not on a blank tile.
+      let chk: HTMLButtonElement | undefined
+      if (opts.selectable) {
+        chk = el('button', 'vadli-check', '✓')
+        chk.type = 'button'
+        chk.setAttribute('aria-label', 'Pick this photo')
+        e.append(chk)
+      }
       const z = Math.round(depth * 100)
       if (!grid) {
         e.style.zIndex = String(z)
@@ -598,6 +612,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       const t: Tile = {
         el: e,
         img,
+        chk,
         item: only ? only[i] : nextItem(),
         size: (opts.minSize + depth * (opts.maxSize - opts.minSize)) * k,
         depth,
@@ -640,6 +655,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       e.addEventListener('pointerup', stopHold)
       e.addEventListener('pointercancel', stopHold)
       e.addEventListener('contextmenu', (ev) => ev.pointerType !== 'mouse' && ev.preventDefault()) // (no "save image" sheet over the hold)
+      chk?.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        if (performance.now() - heldAt < 700) return // the end of a hold on the circle, which already picked it
+        toggle(t.item.id)
+      })
       e.addEventListener('click', (ev) => {
         if (performance.now() - heldAt < 700) return // the end of a hold, not a tap
         if (opts.selectable && !open && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) return toggle(t.item.id) // a mouse: Shift-click picks (so does ⌘ on a Mac, Ctrl elsewhere: a Ctrl-click on a Mac is a right-click, with no click at all)
@@ -1489,7 +1509,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     setMode('all')
     // Picking has no visible control, so say how once, after the other first-visit hints have had their turn
     if (v === 'sheet' && opts.selectable) {
-      window.setTimeout(() => layout === 'sheet' && mode === 'all' && !open && showCoach(touchUi ? 'Hold a photo to pick it' : 'Shift-click a photo to pick it', 'vadli:coach-pick', 6000), 7000)
+      window.setTimeout(() => layout === 'sheet' && mode === 'all' && !open && showCoach(touchUi ? 'Tap the circle on a photo to pick it' : 'Click the circle on a photo to pick it', 'vadli:coach-pick', 6000), 7000)
     }
   }
 
