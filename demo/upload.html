@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="robots" content="noindex">
+  <title>Add your photos &amp; videos</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b0d12; --fg: #e8ecf4; --muted: rgb(232 236 244 / 0.7); --accent: #7aa2ff; --line: rgb(255 255 255 / 0.14); --ok: #6bd49a; --bad: #ff8a8a; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 system-ui, -apple-system, sans-serif; }
+    main { max-width: 620px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+    .back { display: inline-block; color: var(--muted); text-decoration: none; padding: 8px 0; font-weight: 600; }
+    .back:hover { color: var(--fg); }
+    h1 { font-size: clamp(26px, 7vw, 34px); line-height: 1.15; margin: 10px 0 8px; letter-spacing: -0.01em; }
+    p { margin: 0 0 14px; color: var(--muted); }
+    label.field { display: block; margin: 18px 0 6px; font-weight: 600; color: var(--fg); }
+    input[type='text'] { width: 100%; min-height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: rgb(255 255 255 / 0.05); color: var(--fg); font: inherit; }
+    input[type='text']:focus-visible, .choose:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .choose { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; margin: 18px 0 8px; border-radius: 16px; background: var(--accent); color: #0b0d12; font-weight: 700; font-size: 18px; cursor: pointer; }
+    .choose input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .note { font-size: 14px; }
+    ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; }
+    li { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: rgb(255 255 255 / 0.04); }
+    li .row { display: flex; align-items: baseline; gap: 10px; justify-content: space-between; }
+    li.rejected .row, li.error .row { flex-wrap: wrap; }
+    li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; min-width: 0; }
+    li .status { flex: none; font-size: 14px; color: var(--muted); }
+    li.done .status { color: var(--ok); }
+    li.error .status, li.rejected .status { color: var(--bad); }
+    .bar { height: 6px; margin-top: 8px; border-radius: 3px; background: rgb(255 255 255 / 0.1); overflow: hidden; }
+    .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.15s linear; }
+    li.done .bar > i { background: var(--ok); }
+    li button { margin-top: 8px; min-height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: rgb(255 255 255 / 0.08); color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; }
+    .thanks { margin-top: 22px; padding: 16px; border-radius: 14px; border: 1px solid rgb(107 212 154 / 0.5); background: rgb(107 212 154 / 0.1); }
+    .thanks strong { display: block; font-size: 18px; margin-bottom: 4px; color: var(--fg); }
+    .thanks p { color: var(--fg); margin: 0 0 12px; }
+    .thanks a, .thanks button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 12px; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; margin: 0 8px 0 0; }
+    .thanks a { background: var(--accent); color: #0b0d12; border: 0; }
+    .thanks button { background: none; color: var(--fg); border: 1px solid var(--line); }
+    .closed { margin-top: 24px; padding: 16px; border-radius: 14px; border: 1px solid var(--line); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" id="back" href="./">&lsaquo; Back to the album</a>
+    <h1>Add your photos &amp; videos</h1>
+    <p>Were you at the wedding? Share what you captured on your phone. Choose as many photos and videos as you like.</p>
+
+    <div id="form">
+      <label class="field" for="from">Your name <span style="font-weight: 400; color: var(--muted)">(optional: so we know who to thank)</span></label>
+      <input type="text" id="from" maxlength="60" autocomplete="name" placeholder="e.g. Priya &amp; Sam">
+
+      <label class="choose" id="choose">
+        <span>Choose photos &amp; videos</span>
+        <input type="file" id="files" multiple accept="image/*,video/*,.heic,.heif,.mov">
+      </label>
+      <p class="note">Everything you add is reviewed by Hetal and Brady before it appears in the album. Keep this page open until each one shows &#10003;.</p>
+    </div>
+
+    <div class="closed" id="closed" hidden>Uploads are not open yet. Please check back soon.</div>
+
+    <ul id="list" aria-label="Your files"></ul>
+
+    <div class="thanks" id="thanks" role="status" aria-live="polite" hidden>
+      <strong>Thank you!</strong>
+      <p id="thanksText"></p>
+      <a id="thanksBack" href="./">Back to the album</a><button type="button" id="more">Add more</button>
+    </div>
+  </main>
+  <script type="module" src="./upload.ts"></script>
+</body>
+</html>

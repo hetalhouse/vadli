@@ -132,6 +132,11 @@ export interface VadliOptions {
   /** A closing note shown at the end of the contact sheet, and in the ☰ menu (so it is reachable from every view). Default none. */
   footer?: VadliFooter
   /**
+   * An "add yours" link: a button in the ☰ menu (so on a phone, under More) and a link at the end of the contact sheet, that goes to `href` (a page of your own
+   * where guests upload photos; Vadli itself only shows the way). Only http(s), mailto and relative links. Default none.
+   */
+  contribute?: { label?: string; href: string }
+  /**
    * Help a first-time visitor find their way. A big white arrow at the bottom of the cloud, with "448 photos" under it, opens the
    * contact sheet when clicked or tapped (or dragged), and a matching arrow at the top of the sheet brings you back to the cloud. On a
    * touch screen the arrow points the way your finger goes (up to open the sheet, down to come back); with a mouse, the way you scroll

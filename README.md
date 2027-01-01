@@ -58,6 +58,29 @@ Where things come from (`demo/site.ts`, `demo/folders.json`): Saturday's photos 
 Saturday's is `VITE_SOUNDTRACK`, Friday's is in `demo/playlists.json` (`VITE_SOUNDTRACK_FRIDAY` overrides it); the deploy makes `soundtrack.json` and `soundtrack-friday.json`. `?albums` shows
 the tabs with sample tiles (60 photos for Saturday, 24 clips for Friday; the e2e tests use it). Somebody else's shared folders (`?f=`) and the generated samples get no tabs.
 
+## Guest uploads ("Add your photos & videos")
+
+Guests who took photos or videos can add them from their phone, without an account. The album gets an **Add your photos & videos** item in the ☰ menu (and a link at the end of
+the contact sheet); it opens `demo/upload.html`. The files go to a **private** Drive folder the album does not read (`Pics / 2026 / wedding / Guest uploads (Incoming, to review)`),
+and the guest is told they will be added to the collection once Hetal and Brady have reviewed them. **You review, then move the good ones into `Photos / Guests`**: that folder is
+inside the photos folder, so they show up in the album (on Saturday) the next time the page loads. Nothing from a guest is public until you move it.
+
+How it works: the page asks a small Google Apps Script (`scripts/guest-upload.gs`, running as you) for an upload slot per file; the script makes a slot in the Incoming folder and
+hands back Google's own upload address; the page then sends the file's bytes straight to Google, in 8 MB pieces (so a long video is fine, and the script only sees a tiny request
+per file). Limits (in the script): photos and videos only, 2 GB a file, 600 slots a day.
+
+**Set it up once** (signed in as the folder's owner):
+1. The Incoming folder exists and is private (its id is `INCOMING_FOLDER_ID` at the top of the script). Do not share it.
+2. <https://script.google.com> > **New project**. Paste `scripts/guest-upload.gs` into `Code.gs`. In **Project Settings** tick *Show "appsscript.json" manifest file* and paste
+   `scripts/guest-upload.appsscript.json` into it (it asks for Drive and external-request access).
+3. **Deploy > New deployment > Web app**: *Execute as* **Me**, *Who has access* **Anyone**. Authorise when asked. Copy the address ending in `/exec`.
+4. Open that address in a browser: it should answer `{"ok":true,"service":"guest-upload"}`.
+5. In the GitHub repo: **Settings > Secrets and variables > Actions > Variables**, add `VITE_UPLOAD_URL` = that address, and re-run the deploy. (Until it is set there is no button.)
+6. Try it from a phone: upload a photo; it appears in the Incoming folder within seconds. Move it to `Photos / Guests` to publish it.
+
+`?upload=<address>` (on the album or on `upload.html`) overrides the address, which is how the tests run against a stand-in. Guests' iPhone originals (HEIC photos, HEVC videos) are kept as they
+are: Drive shows HEIC photos, and HEVC videos play in Safari (Chrome falls back to Drive's own player).
+
 ## Releasing
 
 Three npm packages go out together (`@hetalhouse/vadli`, then `-react` and `-angular`, which peer-depend on it). The
