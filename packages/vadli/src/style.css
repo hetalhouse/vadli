@@ -73,37 +73,13 @@
   .vadli-tile.is-open { transition: none; }
 }
 
-/* selection */
-.vadli-check {
-  position: absolute; top: 5px; left: 5px; z-index: 2;
-  /* scales with the preview (a 90px tile gets a 16px badge, never more than 24px) instead of a fixed size */
-  width: clamp(16px, 20%, 24px); aspect-ratio: 1; height: auto; padding: 0; border-radius: 50%;
-  display: grid; place-items: center; font: 700 11px/1 system-ui, sans-serif;
-  color: transparent; background: rgb(0 0 0 / 0.45);
-  border: 2px solid rgb(255 255 255 / 0.85); cursor: pointer;
-  opacity: 0; transition: opacity 0.15s;
-}
-/* a little extra tappable area around the small badge */
-.vadli-check::after { content: ''; position: absolute; inset: -8px; }
-.vadli-check:focus-visible { opacity: 1; }
-/* Only where there is a real hover: touch browsers leave a tapped tile "hovered", which would pin the badge on. */
-@media (hover: hover) { .vadli-tile:hover .vadli-check { opacity: 1; } }
-/* The photo in focus (expanded): a big, finger-sized circle right on it. Tap to select, tap again to unselect.
-   (The top bar's Select button does the same.) */
-.vadli-tile.is-open .vadli-check {
-  top: 12px; left: 12px; width: 44px; height: 44px; aspect-ratio: auto; border-width: 3px; font-size: 24px;
-  opacity: 1; pointer-events: auto; background: rgb(0 0 0 / 0.5);
-}
-.vadli-tile.is-open .vadli-check::after { inset: -6px; }
-/* Touch screens have no hover, so the badge is always there, just small: you must always be able to see how to select.
-   (Hiding it until a preview was lifted left nothing on screen saying selection existed.) */
+/* selection: a picked photo has the accent border. No circle: a finger held on a photo picks it, a mouse picks with Ctrl / ⌘ / Shift-click, and the open photo has
+   a check button in its bar. */
+.vadli-tile { -webkit-user-select: none; user-select: none; } /* (a Shift-click must not highlight text) */
 @media (hover: none) {
-  .vadli-check { opacity: 0.85; pointer-events: auto; width: clamp(22px, 18%, 28px); border-width: 1.5px; font-size: 12px; } /* the way to pick: big enough for a thumb */
-  .vadli-tile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } /* (a held finger picks; it must not open the browser's image menu) */
-  .vadli-tile.is-raised .vadli-check { opacity: 1; }
+  .vadli-tile { -webkit-touch-callout: none; } /* (a held finger picks; it must not open the browser's image menu) */
 }
 .vadli-tile.is-selected { outline: 3px solid var(--vadli-accent); outline-offset: -3px; opacity: 1 !important; z-index: 500 !important; }
-.vadli-tile.is-selected .vadli-check { opacity: 1; pointer-events: auto; color: #0b0d12; background: var(--vadli-accent); border-color: var(--vadli-accent); }
 .vadli-btn.is-on { background: var(--vadli-accent); color: #0b0d12; border-color: var(--vadli-accent); }
 /* picks actions: a section of the menu (shown once there are picks) */
 .vadli-sel { display: none; flex-direction: column; gap: 6px; }
@@ -117,9 +93,7 @@
 .vadli--open .vadli-field { overflow: hidden; }
 .vadli-spacer { position: absolute; left: 0; top: 0; width: 1px; height: 1px; pointer-events: none; }
 .vadli--grid .vadli-tile { opacity: 1; box-shadow: 0 2px 8px rgb(0 0 0 / 0.5); }
-.vadli--grid .vadli-tile.is-selected { outline: none; z-index: auto !important; }
-.vadli--grid .vadli-tile.is-selected .vadli-check { opacity: 1; }
-@media (hover: hover) { .vadli--grid .vadli-tile:hover .vadli-check { opacity: 1; } }
+.vadli--grid .vadli-tile.is-selected { z-index: auto !important; }
 .vadli--grid .vadli-tile.is-open { z-index: 1000 !important; }
 
 /* contact sheet + mode switch */
@@ -387,11 +361,6 @@
 .vadli--open .vadli-nav:not([hidden]) { display: flex !important; }
 /* immersive (see `immersive` in types.ts): only the photo, on black */
 .vadli--open.vadli--immersive .vadli-nav, .vadli--immersive .vadli-bar { display: none !important; }
-/* the selection circle sits on the photo's corner: in full screen it is part of the picture, so it goes with the rest of the controls */
-.vadli--immersive .vadli-tile.is-open .vadli-check, .vadli-tile.is-video-open .vadli-check { display: none; } /* (on a video the circle sat on the phone's own full-screen button; the bar's check button picks it) */
-/* ...and the other tiles' circles (they set pointer-events: auto for themselves, so the tile's own `none` did not reach them) caught taps on the black
-   around the photo: a tap meant to close or bring back the controls picked a photo you could not see */
-.vadli--open .vadli-tile:not(.is-open) .vadli-check { pointer-events: none !important; }
 .vadli--quiet .vadli-nav { opacity: 0.32; }
 .vadli--quiet .vadli-nav:hover, .vadli--quiet .vadli-nav:focus-visible { opacity: 1; }
 @media (max-width: 640px) { .vadli-nav { width: 48px; height: 88px; } }

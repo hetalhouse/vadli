@@ -14,7 +14,10 @@ const background = new URLSearchParams(location.search).get('bg') || (import.met
 // instance starts synchronously. On, but no file (a 404, or the dev server's html fallback) = Drive folders, else samples.
 const useAlbum = import.meta.env.VITE_ALBUM === '1' || location.search.includes('album')
 // `?editor=0` = the plain grid everywhere; `?editor=all` = the editor in the full contact sheet too (the e2e tests use it)
-const editorOption = new URLSearchParams(location.search).get('editor') === '0' ? { editor: false } : new URLSearchParams(location.search).get('editor') === 'all' ? { editor: 'all' as const } : {}
+// The picks page is a plain grid here: moving and resizing photos on it is not needed. `?editor=picks` brings the editor back (the library's default), `?editor=all`
+// puts it on the contact sheet too.
+const editorParam = new URLSearchParams(location.search).get('editor')
+const editorOption = editorParam === 'all' ? { editor: 'all' as const } : editorParam === 'picks' ? {} : { editor: false }
 const videoOptions = {
   ...(new URLSearchParams(location.search).get('vautoplay') === '0' ? { autoplay: false } : {}),
   ...(['1', '0'].includes(new URLSearchParams(location.search).get('vloop') ?? '') ? { loop: new URLSearchParams(location.search).get('vloop') === '1' } : {}),
