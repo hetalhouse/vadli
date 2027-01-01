@@ -902,6 +902,32 @@ test('the picks page is a plain grid on this site: nothing to move or resize (th
   await expect.poll(() => page.locator('.vadli-sheet canvas').count(), { timeout: 15000 }).toBeGreaterThan(0)
 })
 
+test('a few picks fill the screen (big tiles), lots of picks keep the usual grid', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 700 })
+  await page.goto('/?speed=0&editor=')
+  await page.locator(tile).first().waitFor()
+  for (const n of [0, 1, 2]) await pickTile(page, n)
+  await pick(page, 'View picks')
+  await expect(page.locator(tile)).toHaveCount(3)
+  const fill = () => page.evaluate(() => {
+    const rr = document.querySelector('.vadli')!.getBoundingClientRect()
+    const rs = [...document.querySelectorAll('.vadli-tile')].map((t) => t.getBoundingClientRect()).filter((r) => r.width)
+    return { w: Math.round(rs[0].width), right: Math.round(Math.max(...rs.map((r) => r.right))), bottom: Math.round(Math.max(...rs.map((r) => r.bottom)) - rr.top), rootW: Math.round(rr.width), rootH: Math.round(rr.height), left: Math.round(Math.min(...rs.map((r) => r.left))) }
+  })
+  const few = await fill()
+  expect(few.w).toBeGreaterThan(300) // (it was 168: three thumbnails in a corner)
+  expect(few.bottom).toBeLessThan(few.rootH) // and still on screen, whole
+  expect(few.right).toBeGreaterThan(few.rootW * 0.6) // across most of the width too
+  await page.goBack().catch(() => undefined)
+  await page.goto('/?speed=0&editor=')
+  await page.locator(tile).first().waitFor()
+  await page.evaluate(() => { document.querySelectorAll('.vadli-tile').forEach((t, i) => i < 40 && t.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))) })
+  await pick(page, 'View picks')
+  await expect.poll(() => page.locator(tile).count()).toBeGreaterThan(30)
+  const lots = await fill()
+  expect(lots.w).toBeLessThan(200) // the usual grid
+})
+
 test('in the contact sheet a picked photo has the border too (the grid used to show a picked photo only by its circle)', async ({ page }) => {
   await page.goto('/?editor=0')
   await page.locator(tile).first().waitFor()
@@ -4328,6 +4354,27 @@ test.describe('the days: one album, filtered to Friday, Saturday or all of it', 
     await page.locator('.vadli-tb-picks').click() // the picks, from both days
     await expect(page.locator('.vadli-heading')).toHaveText('Your picks')
     await expect(page.locator('.vadli-tile:visible')).toHaveCount(2)
+  })
+
+  test('the Picks page reads the same on every day: "Your picks", 3 of the whole album (not of that day\'s 24 videos), no day name under it', async ({ page }) => {
+    await page.goto('/?speed=0&albums&editor=0')
+    await page.locator(tile).first().waitFor()
+    await page.evaluate(() => {
+      const v = (window as unknown as { vadli: { items: { id: string; group?: string }[]; select(id: string): void } }).vadli
+      for (const i of v.items.filter((x) => x.group === 'saturday').slice(0, 2)) v.select(i.id)
+      v.select(v.items.find((i) => i.group === 'friday')!.id)
+    })
+    const seen: string[] = []
+    for (const t of ['saturday', 'friday', 'all'] as const) {
+      await tab(page, t).click()
+      await page.locator('.vadli-tb-picks').click()
+      await expect(page.locator('.vadli-heading')).toHaveText('Your picks')
+      await expect(page.locator('.vadli-subheading')).toBeHidden() // not "Welcome party" / "Wedding day"
+      seen.push((await page.locator('.vadli-count').textContent())!)
+      await expect(page.locator(tile)).toHaveCount(3) // the same three, whichever day you are on
+      await page.locator('.vadli-tb-picks').click() // back
+    }
+    expect(seen).toEqual(['3 of 84 items', '3 of 84 items', '3 of 84 items'])
   })
 
   test('the share icon sends picks from both days in one go', async ({ page }) => {
