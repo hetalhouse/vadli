@@ -10,7 +10,7 @@ export default defineConfig({
     outDir: '../demo-dist',
     emptyOutDir: true,
     target: 'esnext',
-    // two pages: the cloud demo, and the 3D contact sheet prototype (view3d.html)
-    rollupOptions: { input: { main: fileURLToPath(new URL('./demo/index.html', import.meta.url)), view3d: fileURLToPath(new URL('./demo/view3d.html', import.meta.url)) } },
+    // pages: the cloud demo, the 3D contact sheet prototype (view3d.html), and the guest upload page (upload.html)
+    rollupOptions: { input: { main: fileURLToPath(new URL('./demo/index.html', import.meta.url)), view3d: fileURLToPath(new URL('./demo/view3d.html', import.meta.url)), upload: fileURLToPath(new URL('./demo/upload.html', import.meta.url)) } },
   },
 })

@@ -149,6 +149,10 @@
 .vadli-toolbar .vadli-sharetop { position: relative; top: auto; right: auto; z-index: auto; flex: none; } /* (in the row, not in the corner) */
 .vadli--open .vadli-sharetop { display: none; }
 
+/* "Add your photos" in the menu: a link that looks like its neighbours */
+.vadli-contribute { text-decoration: none; text-align: center; display: inline-flex; align-items: center; justify-content: center; }
+.vadli-contribute[hidden] { display: none; }
+
 /* the one menu, top-right. Docked (not a pop-up); the scrim only catches an outside tap to close it. */
 .vadli-toolbar {
   position: absolute; z-index: 1070; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));

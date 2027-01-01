@@ -55,6 +55,8 @@ const soundtrack = soundtrackParam || (soundtrackLink ? new URL('soundtrack.json
 // `?sharepages` turns that on locally (the e2e tests use it).
 const sharePages = import.meta.env.VITE_SHARE_PAGES === '1' || location.search.includes('sharepages')
 const speedParam = new URLSearchParams(location.search).get('speed')
+const uploadParam = new URLSearchParams(location.search).get('upload')
+const uploadEndpoint = uploadParam || (import.meta.env.VITE_UPLOAD_URL as string | undefined) || ''
 // `?feed=<url of a JSON photo feed>` loads the photos from that JSON (Media RSS as JSON, or a plain list) instead of Drive / samples.
 const feedParam = new URLSearchParams(location.search).get('feed')
 
@@ -155,6 +157,8 @@ function makeAlbum(): Vadli {
     // `?vautoplay=0`, `?vloop=1|0` (default: short clips loop), `?vmuted=1`: the video options (the e2e tests use them)
     video: videoOptions,
     onImmersive: (on) => document.body.classList.toggle('immersive', on),
+    // "Add your photos & videos": only when the upload service is set up (VITE_UPLOAD_URL at deploy; `?upload=<url>` for the e2e tests)
+    ...(uploadEndpoint ? { contribute: { label: 'Add your photos & videos', href: `./upload.html${uploadParam ? `?upload=${encodeURIComponent(uploadParam)}` : ''}` } } : {}),
     showName,
     ...(new URLSearchParams(location.search).get('tabs') === '0' ? { tabs: false } : {}),
     ...(new URLSearchParams(location.search).get('brand') === '0' ? { brand: false } : {}), // `?brand=0` removes the "Made with Vadli" line

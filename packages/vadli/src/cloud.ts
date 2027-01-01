@@ -158,6 +158,20 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // Select mode: taps on photos toggle them instead of expanding (the obvious way to pick on a phone).
   const shareViewBtn = el('button', 'vadli-btn', 'Share this view')
   shareViewBtn.type = 'button'
+  // "Add yours": a link to the page where guests upload (see `contribute` in types.ts)
+  const contribute = (() => {
+    if (!opts.contribute?.href) return null
+    try {
+      const u = new URL(opts.contribute.href, location.href)
+      if (!['http:', 'https:', 'mailto:'].includes(u.protocol)) return null
+      return { label: opts.contribute.label || 'Add your photos', href: u.href }
+    } catch {
+      return null
+    }
+  })()
+  const contributeLink = el('a', 'vadli-btn vadli-contribute', contribute?.label ?? '') as HTMLAnchorElement
+  contributeLink.hidden = !contribute
+  if (contribute) contributeLink.href = contribute.href
 
   // Music: one tap plays, nothing else appears on screen.
   const musicRow = el('div', 'vadli-menu-music')
@@ -231,7 +245,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   sheetBtn.classList.add('vadli-dup-view')
   musicBtn.classList.add('vadli-dup-music')
   viewBtn.classList.add('vadli-dup-picks')
-  menu.append(viewLabel, cloudBtn, sheetBtn, shareViewBtn, menuReset, musicRow, selBar, aboutEl)
+  menu.append(viewLabel, cloudBtn, sheetBtn, shareViewBtn, contributeLink, menuReset, musicRow, selBar, aboutEl)
 
   // Shown while thumbnails are being retried (Google throttling): say so instead of leaving blanks unexplained.
   const hint = el('div', 'vadli-hint', 'Google is limiting image requests, retrying…')
@@ -729,6 +743,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     }
     if (!musicRow.hidden) acts.push(['music', musicBtn.textContent || '♪ Play music', () => musicBtn.click()])
     acts.push(['album', 'Share album', () => void shareAlbum()])
+    if (contribute) acts.push(['contribute', contribute.label, () => location.assign(contribute.href)])
     const sig = JSON.stringify(acts.map((a) => a.slice(0, 2)))
     if (sig === actionsSig) return
     actionsSig = sig

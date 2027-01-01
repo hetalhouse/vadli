@@ -53,6 +53,7 @@ jobs:
           VITE_TITLE: ${{ vars.VITE_TITLE }}
           VITE_SOUNDTRACK: ${{ vars.VITE_SOUNDTRACK }}
           VITE_FRIDAY_FOLDERS: ${{ vars.VITE_FRIDAY_FOLDERS }} # optional: the Friday tab's folders (default: demo/site.ts)
+          VITE_UPLOAD_URL: ${{ vars.VITE_UPLOAD_URL }} # the guest upload service (scripts/guest-upload.gs, deployed as a web app); empty = no "Add your photos" button
           VITE_SOUNDTRACK_FRIDAY: ${{ vars.VITE_SOUNDTRACK_FRIDAY }} # optional override of Friday's playlist (default: demo/playlists.json; empty = not set)
       # One small page per photo so pasted share links unfurl with the picture. Not fatal: without them, links
       # still open the photo (404.html redirects), just with no preview.
