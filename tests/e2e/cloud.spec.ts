@@ -3117,12 +3117,12 @@ test.describe('full screen on a phone: tap the open photo', () => {
     await page.evaluate(() => (window as unknown as { vadli: { collapse(): void } }).vadli.collapse())
     await page.goto('/?speed=0&editor=0&handle=1&tabs=1&albums')
     await page.locator('#albumtab-friday').tap()
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadliFriday; return v.expand(v.items[1].id) })
+    await page.locator('#app .vadli-tile').first().waitFor()
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string; kind: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items.filter((i) => i.kind === 'video')[1].id) })
     await page.waitForTimeout(700)
-    await page.locator('#app-friday .vadli-tile.is-open').tap({ position: { x: 150, y: 100 } })
+    await page.locator('#app .vadli-tile.is-open').tap({ position: { x: 150, y: 100 } })
     await page.waitForTimeout(300)
-    await expect(page.locator('#app-friday')).not.toHaveClass(/vadli--immersive/)
+    await expect(page.locator('#app')).not.toHaveClass(/vadli--immersive/)
   })
 })
 
@@ -3413,11 +3413,11 @@ test.describe('an open video', () => {
     await page.route((u) => /\/no-such-clip\.mp4$/.test(u.pathname), (r) => r.fulfill({ status: 200, contentType: 'video/mp4', body: CLIP }))
     await page.setViewportSize({ width: 390, height: 664 })
     await page.goto('/?speed=0&albums&editor=0&tab=friday')
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadliFriday; return v.expand(v.items[1].id) })
-    await expect(page.locator('#app-friday .vadli-tile.is-open video')).toHaveCount(1)
-    await expect(page.locator('#app-friday .vadli-tile.is-open .vadli-check')).toHaveCount(0)
-    await expect(page.locator('#app-friday .vadli-bar button[aria-label="Select"], #app-friday .vadli-bar button[aria-label="Selected"]')).toBeVisible() // picking is still one tap away
+    await page.locator('#app .vadli-tile').first().waitFor()
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string; kind: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items.filter((i) => i.kind === 'video')[1].id) })
+    await expect(page.locator('#app .vadli-tile.is-open video')).toHaveCount(1)
+    await expect(page.locator('#app .vadli-tile.is-open .vadli-check')).toHaveCount(0)
+    await expect(page.locator('#app .vadli-bar button[aria-label="Select"], #app .vadli-bar button[aria-label="Selected"]')).toBeVisible() // picking is still one tap away
   })
 
   test('a load that never gets going (no answer for 15 seconds) falls back to Drive\'s own player; one that works is left alone', async ({ page }) => {
@@ -3425,14 +3425,14 @@ test.describe('an open video', () => {
     await page.route((u) => /\/no-such-clip\.mp4$/.test(u.pathname), () => { /* never answers */ })
     await page.setViewportSize({ width: 390, height: 664 })
     await page.goto('/?speed=0&albums&editor=0&tab=friday')
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadliFriday; return v.expand(v.items[1].id) })
-    await expect(page.locator('#app-friday .vadli-tile.is-open video')).toHaveCount(1)
+    await page.locator('#app .vadli-tile').first().waitFor()
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string; kind: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items.filter((i) => i.kind === 'video')[1].id) })
+    await expect(page.locator('#app .vadli-tile.is-open video')).toHaveCount(1)
     await page.clock.fastForward(14000)
-    await expect(page.locator('#app-friday .vadli-tile.is-open video')).toHaveCount(1) // still waiting
+    await expect(page.locator('#app .vadli-tile.is-open video')).toHaveCount(1) // still waiting
     await page.clock.fastForward(2000)
-    await expect(page.locator('#app-friday .vadli-tile.is-open iframe')).toHaveCount(1) // Drive's player
-    await expect(page.locator('#app-friday .vadli-tile.is-open video')).toHaveCount(0)
+    await expect(page.locator('#app .vadli-tile.is-open iframe')).toHaveCount(1) // Drive's player
+    await expect(page.locator('#app .vadli-tile.is-open video')).toHaveCount(0)
   })
 })
 
@@ -4222,102 +4222,128 @@ test('the first-visit hint says what the album is made of: videos, not "photos"'
 
 // ---- the demo's Photos / Videos tabs (our own album; `?albums` shows them with sample tiles): a second Vadli behind the Videos tab
 
-test.describe('the days: Friday and Saturday tabs', () => {
+test.describe('the days: one album, filtered to Friday, Saturday or all of it', () => {
   test.use({ viewport: { width: 1200, height: 700 } })
-  const views = (page: P) =>
-    page.evaluate(() => {
-      const w = window as unknown as { vadli?: { view: string }; vadliFriday?: { view: string } }
-      return { saturday: w.vadli?.view ?? null, friday: w.vadliFriday?.view ?? null }
-    })
+  const one = (page: P) => page.evaluate(() => {
+    const v = (window as unknown as { vadli: { group: string | null; view: string; items: { group?: string; kind: string }[] } }).vadli
+    return { group: v.group, view: v.view, all: v.items.length, photos: v.items.filter((i) => i.kind === 'image').length, videos: v.items.filter((i) => i.kind === 'video').length }
+  })
+  const tab = (page: P, t: 'friday' | 'saturday' | 'all') => page.locator(`#albumtab-${t}`)
 
   test('only our own album gets the tab bar (or ?albums); an ordinary demo page does not', async ({ page }) => {
     await page.goto('/?speed=0')
     await page.locator(tile).first().waitFor()
     await expect(page.locator('#albumbar')).toBeHidden()
-    expect(await page.evaluate(() => !!(window as unknown as { vadli?: unknown }).vadli)).toBe(true) // made at once, as it always was
     await page.goto('/?speed=0&albums')
     await expect(page.locator('#albumbar')).toBeVisible()
-    await expect(page.locator('#albumtab-saturday')).toHaveAttribute('aria-selected', 'true')
+    await expect(tab(page, 'saturday')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.albumtab')).toHaveText(['Friday', 'Saturday', 'All'])
     // the word in an address that merely CONTAINS "albums" (a feed at /albums/x.json) is not the ?albums switch
     await page.goto('/?speed=0&feed=/albums/none.json')
     await expect(page.locator('#albumbar')).toBeHidden()
     await expect(page.locator('body')).not.toHaveClass(/has-albums/)
   })
 
-  test('opens on Saturday; Friday is not made until its tab is shown, then it says "videos" with their length', async ({ page }) => {
-    await page.goto('/?speed=0&albums')
-    await page.locator('#app .vadli-tile').first().waitFor()
-    await expect(page.locator('#app-friday')).toBeHidden()
-    await expect(page.locator('#app-friday .vadli')).toHaveCount(0)
-    await page.locator('#albumtab-friday').click()
-    await expect(page.locator('#app')).toBeHidden()
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await expect(page.locator('#app-friday .vadli-count')).toHaveText('24 videos')
-    await expect(page.locator('#app-friday .vadli-heading')).toHaveText('Welcome party')
-    await expect(page.locator('#app-friday .vadli-tile.is-video .vadli-play').first()).toHaveText(/^▶ 0:0[345]$/)
-    const u = new URL(page.url())
+  test('it is ONE album: Saturday, Friday and All are filters of it, each with its own heading, count and words', async ({ page }) => {
+    await page.goto('/?speed=0&albums&editor=0')
+    await page.locator(tile).first().waitFor()
+    await expect(page.locator('.vadli')).toHaveCount(1) // one viewer, not one per day
+    expect(await page.evaluate(() => !!document.getElementById('app-friday') || 'vadliFriday' in window)).toBe(false)
+    expect(await one(page)).toMatchObject({ group: 'saturday', all: 84, photos: 60, videos: 24 })
+    await expect(page.locator('.vadli-heading')).toHaveText('Wedding day')
+    await expect(page.locator('.vadli-count')).toHaveText('60 photos')
+    await tab(page, 'friday').click()
+    await expect(page.locator('.vadli-heading')).toHaveText('Welcome party')
+    await expect(page.locator('.vadli-count')).toHaveText('24 videos')
+    await expect(page.locator('.vadli-tile.is-video .vadli-play').first()).toHaveText(/^▶ 0:0[345]$/)
+    expect((await one(page)).group).toBe('friday')
+    let u = new URL(page.url())
     expect(u.searchParams.get('tab')).toBe('friday')
     expect(u.searchParams.get('speed')).toBe('0') // the other parameters are kept
-    await page.locator('#albumtab-saturday').click() // and back to Saturday: nothing rebuilt
-    await expect(page.locator('#app')).toBeVisible()
+    await tab(page, 'all').click()
+    await expect(page.locator('.vadli-heading')).toHaveText('The whole weekend')
+    await expect(page.locator('.vadli-count')).toHaveText('84 items') // a mix says "items"
+    expect((await one(page)).group).toBeNull()
+    expect(new URL(page.url()).searchParams.get('tab')).toBe('all')
+    await tab(page, 'saturday').click()
+    await expect(page.locator('.vadli-heading')).toHaveText('Wedding day')
     expect(new URL(page.url()).searchParams.has('tab')).toBe(false)
+    // and only that day's tiles are there
+    const tiles = await page.locator(tile).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.id!.startsWith('v')))
+    expect(tiles.some(Boolean)).toBe(false) // (the sample clips' ids start with v): no Friday clip on Saturday
   })
 
   test('switching days keeps the way you are looking: the contact sheet stays the contact sheet (and the cloud the cloud)', async ({ page }) => {
     await page.goto('/?speed=0&albums&editor=0')
-    await page.locator('#app .vadli-tile').first().waitFor()
-    await page.locator('#app .vadli-tb-view').click() // Saturday: into the contact sheet
-    await expect.poll(async () => (await views(page)).saturday).toBe('sheet')
-    await page.locator('#albumtab-friday').click() // Friday is made now, and made in the sheet
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    expect((await views(page)).friday).toBe('sheet')
-    await expect(page.locator('#app-friday.vadli--grid')).toHaveCount(1)
-    await page.locator('#app-friday .vadli-tb-view').click() // Friday: back to the cloud
-    await expect.poll(async () => (await views(page)).friday).toBe('cloud')
-    await page.locator('#albumtab-saturday').click() // Saturday follows: cloud again
-    await expect.poll(async () => (await views(page)).saturday).toBe('cloud')
-    await page.locator('#app .vadli-tb-view').click() // Saturday: sheet again, then to Friday, which already exists
-    await page.locator('#albumtab-friday').click()
-    await expect.poll(async () => (await views(page)).friday).toBe('sheet')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-tb-view').click()
+    await expect.poll(async () => (await one(page)).view).toBe('sheet')
+    for (const t of ['friday', 'all', 'saturday'] as const) {
+      await tab(page, t).click()
+      await page.waitForTimeout(250)
+      expect((await one(page)).view).toBe('sheet')
+      await expect(page.locator('.vadli--grid')).toHaveCount(1)
+    }
+    await page.locator('.vadli-tb-view').click() // back to the cloud; then another day
+    await expect.poll(async () => (await one(page)).view).toBe('cloud')
+    await tab(page, 'friday').click()
+    expect((await one(page)).view).toBe('cloud')
   })
 
-  test('Friday\'s picks page is the same editor as Saturday\'s (it fills the area), and its words say videos', async ({ page }) => {
-    await page.goto('/?speed=0&albums&editor=picks')
-    await page.locator('#app .vadli-tile').first().waitFor()
-    await page.locator('#albumtab-friday').click()
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; select(id: string): void } }).vadliFriday; v.items.slice(0, 5).forEach((i) => v.select(i.id)) })
-    await page.locator('#app-friday .vadli-tb-picks').click()
-    await expect.poll(() => page.evaluate(() => !!(window as unknown as { vadliFriday: { sheet: unknown } }).vadliFriday.sheet), { timeout: 15000 }).toBe(true) // the editor, not a plain grid
-    await expect(page.locator('#app-friday .vadli-editbar')).toBeVisible()
-    const fits = () => page.evaluate(() => { const r = document.querySelector('#app-friday')!.getBoundingClientRect(); const c = document.querySelector('#app-friday .vadli-sheet canvas')!.getBoundingClientRect(); return { w: Math.round(c.width), rootW: Math.round(r.width), h: Math.round(c.height), rootH: Math.round(r.height) } })
-    const f = await fits()
-    expect(f.w).toBe(f.rootW) // across the whole page...
-    expect(f.h).toBeGreaterThan(f.rootH * 0.7) // ...and down it (the room under the heading)
-    // the words name what is in the album: videos here, photos on the other tab
-    await expect(page.locator('#app-friday .vadli-tb-picks')).toHaveAttribute('aria-label', 'Back to all videos')
-    // switch away and back: the editor is not squeezed
-    await page.locator('#albumtab-saturday').click()
-    await page.waitForTimeout(500)
-    await page.locator('#albumtab-friday').click()
-    await page.waitForTimeout(500)
-    expect(await fits()).toEqual(f)
+  test('picks are for the whole album: one count on the share icon and the heart on every day, and the Picks page shows them all', async ({ page }) => {
+    await page.goto('/?speed=0&albums&editor=0')
+    await page.locator(tile).first().waitFor()
+    await page.evaluate(() => {
+      const v = (window as unknown as { vadli: { items: { id: string; group?: string }[]; select(id: string): void } }).vadli
+      v.select(v.items.find((i) => i.group === 'saturday')!.id)
+      v.select(v.items.find((i) => i.group === 'friday')!.id)
+    })
+    for (const t of ['saturday', 'friday', 'all'] as const) {
+      await tab(page, t).click()
+      await expect(page.locator('.vadli-sharetop-badge')).toHaveText('2') // a Saturday photo and a Friday clip: two, wherever you are
+      await expect(page.locator('.vadli-tb-badge')).toHaveText('2')
+    }
+    await tab(page, 'friday').click()
+    await page.locator('.vadli-tb-picks').click() // the picks, from both days
+    await expect(page.locator('.vadli-heading')).toHaveText('Your picks')
+    await expect(page.locator('.vadli-tile:visible')).toHaveCount(2)
   })
 
-  test('the name is written once: the bar says "Hetal & Brady\'s Wedding", the albums\' headings say which day it is', async ({ page }) => {
+  test('the share icon sends picks from both days in one go', async ({ page }) => {
+    await stubShare(page)
+    await page.route((u) => /\/no-such-clip\.mp4$/.test(u.pathname), (r) => r.fulfill({ status: 200, contentType: 'video/mp4', body: CLIP }))
+    await page.goto('/?speed=0&albums&editor=0')
+    await page.locator(tile).first().waitFor()
+    await page.evaluate(() => {
+      const v = (window as unknown as { vadli: { items: { id: string; group?: string }[]; select(id: string): void } }).vadli
+      v.select(v.items.find((i) => i.group === 'saturday')!.id)
+      v.select(v.items.find((i) => i.group === 'friday')!.id)
+    })
+    await tab(page, 'friday').click()
+    await page.waitForTimeout(800) // (fetched in the background as they are picked)
+    await page.locator('.vadli-sharetop').click()
+    await expect.poll(async () => (await shares(page)).length).toBe(1)
+    const sent = (await shares(page))[0]
+    expect(sent.files).toHaveLength(2)
+    expect(sent.files.map((f) => f.type.split('/')[0]).sort()).toEqual(['image', 'video']) // a photo from Saturday and a clip from Friday
+    expect(sent.url).toBeUndefined()
+  })
+
+  test('the name is written once: the bar says "Hetal & Brady\'s Wedding", the headings say which day it is', async ({ page }) => {
     await page.goto('/?speed=0&albums')
-    await page.locator('#app .vadli-tile').first().waitFor()
-    const mark = (await page.locator('#albummark').textContent())!
-    expect(mark).toBe("Hetal & Brady's Wedding")
-    await expect(page.locator('#app .vadli-heading')).toHaveText('Wedding day')
-    await page.locator('#albumtab-friday').click()
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await expect(page.locator('#app-friday .vadli-heading')).toHaveText('Welcome party')
-    // not one of the two headings repeats the name in the bar
-    for (const h of await page.locator('.vadli-heading').allTextContents()) expect(h).not.toContain('Hetal')
-    // the browser tab follows the tab
-    await expect.poll(() => page.title()).toBe("Welcome party \u00b7 Hetal & Brady's Wedding")
-    await page.locator('#albumtab-saturday').click()
+    await page.locator('.vadli-tile').first().waitFor()
+    expect(await page.locator('#albummark').textContent()).toBe("Hetal & Brady's Wedding")
+    const heads: string[] = []
+    for (const t of ['saturday', 'friday', 'all'] as const) {
+      await tab(page, t).click()
+      await page.waitForTimeout(150)
+      heads.push((await page.locator('.vadli-heading').textContent())!)
+    }
+    expect(heads).toEqual(['Wedding day', 'Welcome party', 'The whole weekend'])
+    for (const h of heads) expect(h).not.toContain('Hetal')
+    await tab(page, 'friday').click()
+    await expect.poll(() => page.title()).toBe("Welcome party \u00b7 Hetal & Brady's Wedding") // the browser tab follows the tab
+    await tab(page, 'saturday').click()
     await expect.poll(() => page.title()).not.toContain('Welcome party')
   })
 
@@ -4347,7 +4373,7 @@ test.describe('the days: Friday and Saturday tabs', () => {
     })
   }
 
-  test('an explicit ?title= still names Saturday, and the plain demo page keeps its own title', async ({ page }) => {
+  test('an explicit ?title= still names the album, and the plain demo page keeps its own title', async ({ page }) => {
     await page.goto('/?speed=0&albums&title=Our%20day')
     await expect(page.locator('#app .vadli-heading')).toHaveText('Our day')
     await page.goto('/?speed=0&title=Hello%20World') // no bar: the heading is whatever the title is, as ever
@@ -4355,118 +4381,90 @@ test.describe('the days: Friday and Saturday tabs', () => {
     await expect(page.locator('#albumbar')).toBeHidden()
   })
 
-  test('an album that was hidden and shown again is still spread over the whole screen (it was squeezed against the top)', async ({ page }) => {
-    await page.goto('/?speed=1&albums&editor=0') // drifting: that is what squeezed them
-    await page.locator('#app .vadli-tile').first().waitFor()
-    const spread = (sel: string) =>
-      page.evaluate((sel) => {
-        const ys = [...document.querySelectorAll(`${sel} .vadli-tile`)].map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 })
-        return { low: ys.filter((y) => y > innerHeight / 3).length, n: ys.length, maxY: Math.max(...ys) }
-      }, sel)
-    const before = await spread('#app')
-    expect(before.low).toBeGreaterThan(before.n / 3) // the cloud fills the screen
-    await page.locator('#albumtab-friday').click()
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await page.waitForTimeout(1200) // the photos are hidden for a while
-    await page.locator('#albumtab-saturday').click() // shown again after being hidden
-    await page.waitForTimeout(500)
-    const after = await spread('#app')
-    expect(after.low).toBeGreaterThan(after.n / 3) // ...and still does
-    expect(after.maxY).toBeGreaterThan(before.maxY * 0.7)
-    await page.locator('#albumtab-friday').click()
-    await page.waitForTimeout(400)
-    const vids = await spread('#app-friday')
-    expect(vids.low).toBeGreaterThan(vids.n / 3)
+  test('each day fills the screen (the cloud is rebuilt for the day, not squeezed)', async ({ page }) => {
+    await page.goto('/?speed=1&albums&editor=0') // drifting
+    await page.locator(tile).first().waitFor()
+    const spread = () =>
+      page.evaluate(() => {
+        const ys = [...document.querySelectorAll('.vadli-tile')].map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2 })
+        return { low: ys.filter((y) => y > innerHeight / 3).length, n: ys.length }
+      })
+    for (const t of ['saturday', 'friday', 'all', 'saturday'] as const) {
+      await tab(page, t).click()
+      await page.waitForTimeout(700)
+      const sp = await spread()
+      expect(sp.low, t).toBeGreaterThan(sp.n / 3)
+    }
   })
 
-  test('?tab=friday (and the old ?tab=videos) lands on Friday; Saturday is made only when its tab is clicked', async ({ page }) => {
-    await page.goto('/?speed=0&albums&tab=friday')
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await expect(page.locator('#app .vadli')).toHaveCount(0)
-    expect(await page.evaluate(() => !!(window as unknown as { vadli?: unknown }).vadli)).toBe(false)
-    await page.locator('#albumtab-saturday').click()
-    await page.locator('#app .vadli-tile').first().waitFor()
-    expect(await page.evaluate(() => !!(window as unknown as { vadli?: unknown }).vadli)).toBe(true)
+  test('?tab=friday (and the old ?tab=videos) lands on Friday, ?tab=all on everything', async ({ page }) => {
+    for (const q of ['tab=friday', 'tab=videos']) {
+      await page.goto(`/?speed=0&albums&${q}`)
+      await page.locator(tile).first().waitFor()
+      await expect(tab(page, 'friday')).toHaveAttribute('aria-selected', 'true')
+      expect((await one(page)).group).toBe('friday')
+      await expect(page.locator('.vadli-heading')).toHaveText('Welcome party')
+      await expect(page.locator('.vadli-count')).toHaveText('24 videos')
+    }
+    await page.goto('/?speed=0&albums&tab=all')
+    await page.locator(tile).first().waitFor()
+    await expect(tab(page, 'all')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('.vadli-count')).toHaveText('84 items')
   })
 
-  test('the keyboard goes to the album being shown, never the hidden one', async ({ page }) => {
-    await page.goto('/?speed=0&albums&handle=1&editor=0')
-    await page.locator('#app .vadli-tile').first().waitFor()
-    await page.locator('#albumtab-friday').click()
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await page.mouse.move(600, 400)
-    await page.keyboard.press('PageDown')
-    await expect.poll(async () => (await views(page)).friday).toBe('sheet')
-    expect((await views(page)).saturday).toBe('cloud')
-  })
-
-  test('an expanded photo or video does not show its file name, on either day (and the buttons stay where they were)', async ({ page }) => {
+  test('an expanded photo or video does not show its file name, on any day (and the buttons stay where they were)', async ({ page }) => {
     await page.goto('/?speed=0&albums&editor=0')
-    await page.locator('#app .vadli-tile').first().waitFor()
-    const bar = (root: string) => page.evaluate((root) => {
-      const t = document.querySelector(`${root} .vadli-title`) as HTMLElement
-      const close = [...document.querySelectorAll(`${root} .vadli-bar button`)].pop()!.getBoundingClientRect()
+    await page.locator(tile).first().waitFor()
+    const bar = () => page.evaluate(() => {
+      const t = document.querySelector('.vadli-title') as HTMLElement
+      const close = [...document.querySelectorAll('.vadli-bar button')].pop()!.getBoundingClientRect()
       return { text: t.textContent, closeRight: Math.round(close.right), vw: innerWidth }
-    }, root)
-    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items[2].id) })
-    await expect(page.locator('#app .vadli-tile.is-open')).toHaveCount(1)
-    const sat = await bar('#app')
+    })
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string; group?: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items.find((i) => i.group === 'saturday')!.id) })
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    const sat = await bar()
     expect(sat.text).toBe('') // not "Sample 3"
     expect(sat.closeRight).toBeGreaterThan(sat.vw - 60) // the buttons are still at the right edge
     await page.keyboard.press('Escape')
-    await page.locator('#albumtab-friday').click()
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadliFriday; return v.expand(v.items[2].id) })
-    await expect(page.locator('#app-friday .vadli-tile.is-open')).toHaveCount(1)
-    expect((await bar('#app-friday')).text).toBe('')
+    await tab(page, 'friday').click()
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string; group?: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items.find((i) => i.group === 'friday')!.id) })
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+    expect((await bar()).text).toBe('')
   })
 
-  test('switching days closes what is open on the day you leave and stops its video (it used to play on, hidden)', async ({ page }) => {
+  test('switching days closes what is open and stops its video (it used to play on, hidden)', async ({ page }) => {
     await page.route((u) => /\/no-such-clip\.mp4$/.test(u.pathname), (r) => r.fulfill({ status: 200, contentType: 'video/mp4', body: CLIP }))
     await page.goto('/?speed=0&albums&editor=0')
-    await page.locator('#app .vadli-tile').first().waitFor()
+    await page.locator(tile).first().waitFor()
     // a Saturday photo open, then Friday: it is closed, and the address no longer carries it
-    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items[2].id) })
-    await expect(page.locator('#app .vadli-tile.is-open')).toHaveCount(1)
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string; group?: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items.find((i) => i.group === 'saturday')!.id) })
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
     await expect.poll(() => page.evaluate(() => location.hash)).toContain('m=')
-    await page.locator('#albumtab-friday').click()
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await expect(page.locator('#app .vadli-tile.is-open')).toHaveCount(0)
+    await tab(page, 'friday').click()
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
     expect(await page.evaluate(() => location.hash)).not.toContain('m=')
-    // a Friday video playing, then Saturday: it stops (and the viewer is closed)
-    await page.evaluate(() => { const v = (window as unknown as { vadliFriday: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadliFriday; return v.expand(v.items[1].id) })
-    await expect.poll(() => page.evaluate(() => { const v = document.querySelector('#app-friday .vadli-tile.is-open video') as HTMLVideoElement | null; return !!v && !v.paused && v.currentTime > 0 })).toBe(true)
-    await page.locator('#albumtab-saturday').click()
-    await expect(page.locator('#app-friday .vadli-tile.is-open')).toHaveCount(0)
+    // a Friday video playing, then Saturday: it stops
+    await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string; group?: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items.find((i) => i.group === 'friday')!.id) })
+    await expect.poll(() => page.evaluate(() => { const v = document.querySelector('.vadli-tile.is-open video') as HTMLVideoElement | null; return !!v && !v.paused && v.currentTime > 0 })).toBe(true)
+    await tab(page, 'saturday').click()
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
     expect(await page.evaluate(() => [...document.querySelectorAll('video')].filter((v) => !v.paused).length)).toBe(0) // nothing is playing behind the scenes
-    // and back on Friday it is just the list, not a half-open viewer
-    await page.locator('#albumtab-friday').click()
-    await expect(page.locator('#app-friday .vadli-tile.is-open')).toHaveCount(0)
   })
 
-  test('the old ?tab=videos link still lands on Friday', async ({ page }) => {
-    await page.goto('/?speed=0&albums&tab=videos')
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await expect(page.locator('#albumtab-friday')).toHaveAttribute('aria-selected', 'true')
-    await expect(page.locator('#app')).toBeHidden()
-  })
-
-  test('each day has its own music: leaving a day stops its playlist, and coming back does not restart it', async ({ page }) => {
+  test('each day has its own playlist: switching to a different one replaces it (stopped), the same one keeps playing (Saturday -> All)', async ({ page }) => {
     await fakeMusic(page)
-    await page.setViewportSize({ width: 1200, height: 700 })
-    await page.goto('/?speed=0&albums&soundtrack=/__soundtrack&fridaysoundtrack=/__soundtrack&handle=0')
-    await page.locator('#app .vadli-tile').first().waitFor()
-    await page.locator('#app .vadli-tb-music').click() // Saturday's playlist
-    await expect(page.locator('#app .vadli-menu-btn')).toHaveClass(/is-playing/)
-    await page.locator('#albumtab-friday').click() // Friday: Saturday's music stops
-    await page.locator('#app-friday .vadli-tile').first().waitFor()
-    await expect(page.locator('#app .vadli-menu-btn')).not.toHaveClass(/is-playing/)
-    await expect(page.locator('#app-friday .vadli-menu-btn')).not.toHaveClass(/is-playing/) // and Friday's does not start by itself
-    await page.locator('#app-friday .vadli-tb-music').click() // Friday's own playlist
-    await expect(page.locator('#app-friday .vadli-menu-btn')).toHaveClass(/is-playing/)
-    await page.locator('#albumtab-saturday').click()
-    await expect(page.locator('#app-friday .vadli-menu-btn')).not.toHaveClass(/is-playing/) // leaving Friday stops it
-    await expect(page.locator('#app .vadli-menu-btn')).not.toHaveClass(/is-playing/) // and Saturday's does not resume on its own
+    await page.goto('/?speed=0&albums&editor=0&soundtrack=/__soundtrack&fridaysoundtrack=%2F__soundtrack%3Fd%3Dfri&handle=0')
+    await page.locator(tile).first().waitFor()
+    await page.locator('.vadli-tb-music').click() // Saturday's playlist
+    await expect(page.locator('.vadli-menu-btn')).toHaveClass(/is-playing/)
+    await tab(page, 'all').click() // "All" plays Saturday's: not interrupted
+    await expect(page.locator('.vadli-menu-btn')).toHaveClass(/is-playing/)
+    await tab(page, 'friday').click() // Friday's own: Saturday's stops, and Friday's does not start by itself
+    await expect(page.locator('.vadli-tb-music')).toBeVisible()
+    await expect(page.locator('.vadli-menu-btn')).not.toHaveClass(/is-playing/)
+    await page.locator('.vadli-tb-music').click()
+    await expect(page.locator('.vadli-menu-btn')).toHaveClass(/is-playing/)
+    await tab(page, 'saturday').click() // back: Friday's stops
+    await expect(page.locator('.vadli-menu-btn')).not.toHaveClass(/is-playing/)
   })
-
 })
