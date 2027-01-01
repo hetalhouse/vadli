@@ -189,7 +189,7 @@
 .vadli-music-now { padding: 0 2px; font-size: 12px; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vadli-music-now:empty { display: none; }
 /* an expanded photo has its own bar; the menu steps aside (the music keeps playing) */
-.vadli--open .vadli-menu-btn, .vadli--open .vadli-menu, .vadli--open .vadli-scrim { display: none !important; }
+.vadli--open .vadli-toolbar, .vadli--open .vadli-menu-btn, .vadli--open .vadli-menu, .vadli--open .vadli-scrim { display: none !important; } /* (the header's icons too: the open photo has its own bar, and they sat right behind its buttons) */
 /* Select mode: every preview shows its circle and a tap toggles it */
 
 /* phone fit: the bar clears the notch and its buttons are compact */
