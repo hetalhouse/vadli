@@ -922,8 +922,31 @@ test.describe('on a phone', () => {
     await expect(t).not.toHaveClass(/is-selected/)
     const free = (await freeTilePoint(page))!
     await page.touchscreen.tap(free.x, free.y)
-    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1) // the photo itself still opens
+    if (!(await page.locator('.vadli-tile.is-open').count())) await page.touchscreen.tap(free.x, free.y) // (a tile partly under another comes to the front first, then opens)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1) // the photo itself still opens, not picks
+    await expect(page.locator('.vadli-tile.is-selected')).toHaveCount(0)
   })
+})
+
+test('an open photo has a big circle on it: click picks it (and does not close it), click again undoes it; the bar\'s check button shows the same', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 })
+  await page.goto('/?speed=0&editor=0')
+  await page.locator(tile).first().waitFor()
+  const id = await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadli; void v.expand(v.items[2].id); return v.items[2].id })
+  const t = page.locator(`[data-id="${id}"]`)
+  await expect(t).toHaveClass(/is-open/)
+  const c = t.locator('.vadli-check')
+  await expect(c).toBeVisible()
+  const box = (await c.boundingBox())!
+  expect(box.width).toBeGreaterThanOrEqual(40) // finger-sized, not the small one of the grid
+  await c.click()
+  await expect(t).toHaveClass(/is-selected/)
+  await expect(t).toHaveClass(/is-open/) // still open
+  await expect(c).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.vadli-bar button[aria-label="Selected"]')).toBeVisible() // the bar agrees
+  await c.click()
+  await expect(t).not.toHaveClass(/is-selected/)
+  await expect(c).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('a Shift-click picks a photo (and does not open it), and a picked photo has the accent border', async ({ page }) => {
@@ -1020,7 +1043,7 @@ const freeTilePoint = (page: import('@playwright/test').Page) =>
         for (let fx = 0.4; fx <= 0.9; fx += 0.1) {
           const x = r.left + r.width * fx
           const y = r.top + r.height * fy
-          if (x > 8 && y > 70 && x < innerWidth - 8 && y < innerHeight - 8 && document.elementFromPoint(x, y)?.closest('.vadli-tile') === t)
+          if (x > 8 && y > 70 && x < innerWidth - 8 && y < innerHeight - 8 && document.elementFromPoint(x, y)?.closest('.vadli-tile') === t && !document.elementFromPoint(x, y)?.closest('.vadli-check'))
             return { id: t.dataset.id!, x, y }
         }
     }
@@ -3123,11 +3146,13 @@ test.describe('full screen on a phone: tap the open photo', () => {
     await openPhoto(page)
     const before = await photoCentre(page)
     await expect(page.locator('.vadli-bar')).toBeVisible()
+    await expect(page.locator('.vadli-tile.is-open .vadli-check')).toBeVisible() // the open photo has its big circle
     await expect(page.locator('.vadli-nav-next')).toBeVisible()
     await page.locator('.vadli-tile.is-open').tap()
     await expect(page.locator('.vadli')).toHaveClass(/vadli--immersive/)
     await expect(page.locator('.vadli-bar')).toBeHidden()
     await expect(page.locator('.vadli-nav:visible')).toHaveCount(0)
+    await expect(page.locator('.vadli-tile.is-open .vadli-check')).toBeHidden() // (in full screen the circle goes with the other controls)
     await expect(page.locator('body')).toHaveClass(/immersive/) // (the demo page hides its own header on this)
     await page.waitForTimeout(500)
     const during = await photoCentre(page)
@@ -3205,7 +3230,6 @@ test.describe('full screen on a phone: tap the open photo', () => {
 
   test('a video keeps its own controls: a tap on it does not go full screen; a one-time hint says to tap', async ({ page }) => {
     await openPhoto(page)
-    await expect(page.locator('.vadli-tile.is-open .vadli-check')).toBeHidden() // (nothing on the photo: the bar's check button picks it)
     await expect(page.locator('.vadli-coach')).toHaveText('Tap the photo for full screen', { timeout: 4000 })
     await page.evaluate(() => (window as unknown as { vadli: { collapse(): void } }).vadli.collapse())
     await page.goto('/?speed=0&editor=0&handle=1&tabs=1&albums')
