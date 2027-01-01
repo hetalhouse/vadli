@@ -3408,6 +3408,27 @@ test.describe('the arrows between the cloud and the contact sheet (a phone)', ()
   })
 })
 
+test('with a photo open, nothing from the header shows through behind the bar\'s buttons (a mouse and keyboard screen, with music too)', async ({ page }) => {
+  await fakeMusic(page)
+  await page.setViewportSize({ width: 1200, height: 760 })
+  await page.goto('/?speed=0&editor=0&handle=0&tabs=0&soundtrack=/__soundtrack')
+  await page.locator(tile).first().waitFor()
+  await expect(page.locator('.vadli-tb-view')).toBeVisible() // (the header icons are there before)
+  await expect(page.locator('.vadli-tb-music')).toBeVisible()
+  await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items[3].id) })
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1)
+  await page.waitForTimeout(500)
+  const hits = await page.evaluate(() => {
+    const vis = (e: Element) => getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0
+    const bar = [...document.querySelectorAll('.vadli-bar button')].filter(vis).map((e) => e.getBoundingClientRect())
+    const others = [...document.querySelectorAll('.vadli .vadli-btn, .vadli .vadli-sharetop, .vadli .vadli-menu-btn')].filter((e) => vis(e) && !e.closest('.vadli-bar'))
+    return others.filter((o) => { const r = o.getBoundingClientRect(); return bar.some((b) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) }).map((o) => o.className.slice(0, 40))
+  })
+  expect(hits).toEqual([]) // no second icon under any button of the bar
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.vadli-tb-view')).toBeVisible() // and the header icons are back when it closes
+})
+
 test.describe('an open video', () => {
   test('has nothing over the phone\'s own full-screen button, and picking is the bar\'s check button', async ({ page }) => {
     await page.route((u) => /\/no-such-clip\.mp4$/.test(u.pathname), (r) => r.fulfill({ status: 200, contentType: 'video/mp4', body: CLIP }))
