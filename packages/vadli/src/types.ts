@@ -12,6 +12,11 @@ export interface VadliItem {
   /** Natural size; used for aspect ratio only. */
   width: number
   height: number
+  /**
+   * Which part of the album this belongs to (a day, say). With `groups` set on the options it is filled in from the folder the file came from;
+   * `setGroup()` then shows just one group's items, and nothing else changes: picks, sharing and links stay across the whole album.
+   */
+  group?: string
   /** Small preview shown while drifting (also the video poster). */
   thumb: string
   /** Large rendition shown when expanded. */
@@ -52,6 +57,14 @@ export interface VadliOptions {
   apiKey?: string
   /** Drive folder IDs; each must be shared "Anyone with the link". */
   folders?: string[]
+  /**
+   * Drive folders in named groups (each needs `apiKey`; `recursive` applies): `{ friday: [...], saturday: [...] }`. Everything is ONE album (one
+   * cloud, one set of picks, one share icon, links that open any item); each item carries its `group`, and `setGroup()` filters the album to one of them.
+   * Can be used alongside `folders` (those items have no group).
+   */
+  groups?: Record<string, string[]>
+  /** Start showing only this group (see `groups`). Default: all of it. */
+  group?: string
   /** Skip Drive and use these items directly (tests, demos, other sources). */
   items?: VadliItem[]
   /**
@@ -231,6 +244,17 @@ export interface Vadli {
   setHeader(header: VadliHeader | null): void
   /** Set the closing note (`null` removes it). */
   setFooter(footer: VadliFooter | null): void
+  /**
+   * Show only one group of the album (`null`: all of it). Rebuilds the cloud / sheet; closes an open photo. Picks, sharing and links are not
+   * affected: they work across the whole album.
+   */
+  setGroup(group: string | null): void
+  readonly group: string | null
+  /**
+   * Replace the soundtrack: stops what is playing and loads the new list (a URL to a tracks JSON, or the tracks themselves; nothing removes the
+   * music button). `link` is the playlist the menu links to. The same source again does nothing.
+   */
+  setSoundtrack(soundtrack?: string | SoundtrackTrack[], link?: string): Promise<void>
   readonly items: readonly VadliItem[]
   /** The sheet editor while the contact sheet / picks view is showing, else null (also handy for tests). */
   readonly sheet: SheetEditor | null

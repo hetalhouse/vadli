@@ -84,34 +84,66 @@ const fridaySoundtrack = new URLSearchParams(location.search).get('fridaysoundtr
 // An expanded photo or video does not show its file name (IMG_4821.jpg, welcome-party-booth-08.mp4: nobody needs it) on our own album; the plain
 // sample demo keeps it, and `?hidenames` turns it off anywhere.
 const showName = !(ours || withAlbums || new URLSearchParams(location.search).has('hidenames'))
-type AlbumTab = 'friday' | 'saturday'
-// ?tab=friday (or the old ?tab=videos) lands on Friday; everything else on Saturday
-const landing: AlbumTab = withAlbums && ['friday', 'videos'].includes(new URLSearchParams(location.search).get('tab') ?? '') ? 'friday' : 'saturday'
+type AlbumTab = 'friday' | 'saturday' | 'all'
+// ?tab=friday (or the old ?tab=videos) lands on Friday, ?tab=all on everything; the rest on Saturday
+const tabParam = new URLSearchParams(location.search).get('tab') ?? ''
+const landing: AlbumTab = !withAlbums ? 'saturday' : ['friday', 'videos'].includes(tabParam) ? 'friday' : tabParam === 'all' ? 'all' : 'saturday'
+const dayOf = (t: AlbumTab) => (t === 'all' ? site.all : site.days[t])
+const groupOf = (t: AlbumTab) => (t === 'all' ? null : t)
+const soundtrackFor = (t: AlbumTab) => (t === 'friday' ? { soundtrack: fridaySoundtrack, soundtrackLink: fridayLink } : { soundtrack, soundtrackLink })
 
-/** Saturday: the whole demo as it always was (shared folders, share pages, the soundtrack, the editor...). */
-function makeSaturday(view?: 'cloud' | 'sheet'): Vadli {
+/** A fake video album for `?albums`: the sample tiles as 3-second clips. */
+function sampleVideos(n: number): VadliItem[] {
+  return sampleItems(n).map((it, i) => ({ ...it, id: `v${it.id}`, kind: 'video' as const, video: './no-such-clip.mp4', embed: 'about:blank', duration: 3 + (i % 3) }))
+}
+
+/**
+ * What the album is made of. With the day tabs it is ONE album (one cloud, one set of picks, one share icon, links that open any item): every item
+ * carries its day, and the tabs only filter. Saturday's group is the day's own folders (the ceremony film: FIRST, so it leads the contact sheet instead of
+ * being the last of hundreds of tiles) and then the photos folders.
+ */
+function source() {
+  if (feedParam) return { feed: feedParam }
+  if (albumItems) return { items: albumItems }
+  if (key && folders.length) {
+    if (!withAlbums) return { apiKey: key, folders, recursive: true }
+    return { apiKey: key, recursive: true, groups: { saturday: [...site.days.saturday.folders.filter((f) => !folders.includes(f)), ...folders], friday: fridayFolders } }
+  }
+  if (withAlbums) return { items: [...sample(60).map((i) => ({ ...i, group: 'saturday' })), ...sampleVideos(24).map((i) => ({ ...i, group: 'friday' }))] }
+  return { items: sample(60) }
+}
+
+let viewer: Vadli | undefined
+let current: AlbumTab = landing
+let saturdayDocTitle = ''
+
+function makeAlbum(): Vadli {
   // With the days bar showing, the bar carries the name: this album's heading says which day it is (`?title=` still wins)
-  const heading = titleParam ?? (withAlbums ? site.days.saturday.title : title)
+  const day = dayOf(landing)
+  const heading = titleParam ?? (withAlbums ? day.title : title)
+  const sub = new URLSearchParams(location.search).get('subtitle') ?? (withAlbums ? day.subtitle : subtitle)
   const instance = createVadli(document.getElementById('app')!, {
     background,
-    ...(view ? { view } : {}), // carried over from the other tab
     ...(heading ? { title: heading } : {}),
-    ...(subtitle ? { header: { title: heading, subtitle } } : {}),
+    ...(sub ? { header: { title: heading, subtitle: sub } } : {}),
     ...(ours && site.footer ? { footer: site.footer } : {}),
     // `?editor=0` = the plain grid everywhere; `?editor=all` = the editor in the full contact sheet too (the e2e tests use it)
     ...editorOption,
     ...(Number(new URLSearchParams(location.search).get('maxloaded')) ? { sheetMaxLoaded: Number(new URLSearchParams(location.search).get('maxloaded')) } : {}),
-    ...(soundtrack ? { soundtrack } : {}),
-    ...(soundtrackLink ? { soundtrackLink } : {}),
-    // Saturday keeps filing visitors' saved picks under the photos folder alone (what it was before the ceremony folder joined the album), so
-    // nobody who has already picked photos loses them
+    ...(withAlbums ? soundtrackFor(landing) : { ...(soundtrack ? { soundtrack } : {}), ...(soundtrackLink ? { soundtrackLink } : {}) }),
+    // Visitors' saved picks stay filed under the photos folder alone (what it was before the ceremony folder and the Friday clips joined the album),
+    // so nobody who had already picked photos loses them
     ...(withAlbums && key && folders.length && !feedParam && !albumItems ? { storageKey: [...folders].sort().join(',') } : {}),
     onError: (e) => console.warn('[vadli]', e.message),
     ...(sharePages
       ? {
           shareLink: (item: VadliItem) => buildSharePage(location.origin + location.pathname.replace(/[^/]*$/, ''), { file: item.id, folders }),
-          // "Share this view": the contact sheet gets its own share page, so the link unfurls with a picture
-          shareViewLink: (v: 'cloud' | 'sheet') => buildViewSharePage(location.origin + location.pathname.replace(/[^/]*$/, ''), { folders, view: v === 'sheet' ? ('sheet' as const) : undefined }),
+          // "Share this view": the contact sheet gets its own share page, so the link unfurls with a picture (Friday's and the whole weekend's open on that tab)
+          shareViewLink: (v: 'cloud' | 'sheet') => {
+            const base = location.origin + location.pathname.replace(/[^/]*$/, '')
+            if (current === 'saturday') return buildViewSharePage(base, { folders, view: v === 'sheet' ? ('sheet' as const) : undefined })
+            return `${base}?tab=${current}${v === 'sheet' ? '#v=sheet' : ''}`
+          },
         }
       : {}),
     ...(flaky ? { imageRetryDelay: 60 } : {}),
@@ -126,17 +158,28 @@ function makeSaturday(view?: 'cloud' | 'sheet'): Vadli {
     showName,
     ...(new URLSearchParams(location.search).get('tabs') === '0' ? { tabs: false } : {}),
     ...(new URLSearchParams(location.search).get('brand') === '0' ? { brand: false } : {}), // `?brand=0` removes the "Made with Vadli" line
-    // (with the days bar: the day's own folders come with the photos, e.g. the ceremony film's, and FIRST: the film leads the contact sheet
-    // instead of being the last of hundreds of tiles)
-    ...(feedParam ? { feed: feedParam } : albumItems ? { items: albumItems } : key && folders.length ? { apiKey: key, folders: withAlbums ? [...site.days.saturday.folders.filter((f) => !folders.includes(f)), ...folders] : folders, recursive: true } : { items: sample(60) }),
+    ...source(),
+    ...(withAlbums && groupOf(landing) ? { group: groupOf(landing)! } : {}),
+    // A link to a photo or video opens on ITS day (a Friday clip on the Friday tab), unless you are on All.
+    onReady: (its) => {
+      if (!withAlbums || !viewer) return
+      const id = parseShare(location).file
+      const g = id ? its.find((i) => i.id === id)?.group : undefined
+      if ((g === 'friday' || g === 'saturday') && current !== 'all' && current !== g) {
+        show(g)
+        setTabParam(g)
+      }
+    },
   })
+  viewer = instance
   ;(window as unknown as { vadli: unknown }).vadli = instance
 
   // The browser tab says the same thing as the heading.
   const tabTitle = (t: string) => {
     if (t) document.title = t
   }
-  tabTitle(title)
+  tabTitle(withAlbums ? (landing === 'saturday' ? title : [day.title, site.mark].filter(Boolean).join(' · ')) : title)
+  saturdayDocTitle = withAlbums && landing !== 'saturday' ? title : document.title
   // No title given: a single Drive folder of our own is named after its folder, like an album.
   if (!title && titleParam === null && !withAlbums && !albumItems && key && (!shared.length || sharedIsOurs) && folders.length === 1) {
     fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folders[0])}?fields=name&key=${encodeURIComponent(key)}`)
@@ -153,79 +196,40 @@ function makeSaturday(view?: 'cloud' | 'sheet'): Vadli {
   return instance
 }
 
-/** Friday: a second Vadli. syncUrl is off (two instances would fight over the same #m= hash; here the URL says which tab). */
-function makeFriday(view?: 'cloud' | 'sheet'): Vadli {
-  const day = site.days.friday
-  const v = createVadli(document.getElementById('app-friday')!, {
-    background,
-    ...(view ? { view } : {}), // carried over from the other tab
-    title: day.title,
-    ...(day.subtitle ? { header: { title: day.title, subtitle: day.subtitle } } : {}),
-    ...(ours && site.footer ? { footer: site.footer } : {}),
-    syncUrl: false,
-    video: videoOptions,
-    onImmersive: (on) => document.body.classList.toggle('immersive', on),
-    showName,
-    ...(fridaySoundtrack ? { soundtrack: fridaySoundtrack } : {}),
-    ...(fridayLink ? { soundtrackLink: fridayLink } : {}),
-    onError: (e) => console.warn('[vadli]', e.message),
-    ...(speedParam !== null && speedParam !== '' && !Number.isNaN(Number(speedParam)) ? { speed: Number(speedParam) } : {}),
-    ...(new URLSearchParams(location.search).get('handle') === '0' ? { handle: false } : {}),
-    ...(new URLSearchParams(location.search).get('tabs') === '0' ? { tabs: false } : {}),
-    ...editorOption, // the picks editor too: moving, resizing and restoring work for videos as for photos
-    ...(key && fridayFolders.length && !new URLSearchParams(location.search).has('albums') ? { apiKey: key, folders: fridayFolders, recursive: true } : { items: sampleVideos(24) }),
-  })
-  ;(window as unknown as { vadliFriday: unknown }).vadliFriday = v
-  return v
+function setTabParam(tab: AlbumTab) {
+  const u = new URL(location.href)
+  if (tab === 'saturday') u.searchParams.delete('tab')
+  else u.searchParams.set('tab', tab)
+  history.replaceState(null, '', u.pathname + u.search + u.hash)
 }
 
-/** A fake video album for `?albums`: the sample tiles as 3-second clips. */
-function sampleVideos(n: number): VadliItem[] {
-  return sampleItems(n).map((it, i) => ({ ...it, id: `v${it.id}`, kind: 'video' as const, video: './no-such-clip.mp4', embed: 'about:blank', duration: 3 + (i % 3) }))
-}
-
-const made: Partial<Record<AlbumTab, Vadli>> = {}
-const roots: Record<AlbumTab, string> = { saturday: 'app', friday: 'app-friday' }
-let saturdayDocTitle = ''
+/** A tab: the same album, filtered to that day (or all of it), with that day's heading and playlist. */
 function show(tab: AlbumTab) {
-  // Leaving a day closes whatever is open on it. A hidden viewer used to keep playing (the ceremony film, with its sound, went on behind the other tab)
-  // and stay open, with its #m= still in the address.
-  for (const t of ['friday', 'saturday'] as const) if (t !== tab) made[t]?.collapse()
-  for (const t of ['friday', 'saturday'] as const) {
-    document.getElementById(roots[t])!.hidden = t !== tab
-    document.getElementById(`albumtab-${t}`)?.setAttribute('aria-selected', String(t === tab))
-  }
-  // Each day has its own music: leaving a day stops its playlist (the music button of the one that is playing is pressed once more)
-  for (const t of ['friday', 'saturday'] as const) if (t !== tab) (document.querySelector(`#${roots[t]} .vadli-tb-music.is-on`) as HTMLElement | null)?.click()
-  // The way you are looking (the drifting cloud, or the contact sheet) goes with you: switching from one day in the contact sheet to the
-  // other shows that one in the contact sheet too, not back in the cloud.
-  const leaving = (['friday', 'saturday'] as const).find((t) => t !== tab && made[t])
-  const view = leaving ? made[leaving]!.view : undefined
-  // each one is made the first time it is shown: a hidden box has no size to lay out in
-  if (!made[tab]) {
-    made[tab] = tab === 'saturday' ? makeSaturday(view) : makeFriday(view)
-    if (tab === 'saturday') saturdayDocTitle = document.title // what makeSaturday() set it to
-  } else if (view && made[tab]!.view !== view) {
-    made[tab]!.setView(view)
-  }
+  current = tab
+  for (const t of ['friday', 'saturday', 'all'] as const) document.getElementById(`albumtab-${t}`)?.setAttribute('aria-selected', String(t === tab))
+  if (!viewer) return
+  const day = dayOf(tab)
+  viewer.setGroup(groupOf(tab)) // (closes an open photo, and so stops a video; the view you are in, cloud or sheet, stays)
+  viewer.setHeader({ title: titleParam ?? day.title, subtitle: day.subtitle })
+  const music = soundtrackFor(tab)
+  void viewer.setSoundtrack(music.soundtrack, music.soundtrackLink) // each day has its own playlist; "All" plays Saturday's; the same playlist again is left playing
   // the browser tab says where you are
-  if (tab === 'friday') document.title = [site.days.friday.title, site.mark].filter(Boolean).join(' \u00b7 ')
-  else if (saturdayDocTitle) document.title = saturdayDocTitle
+  if (tab === 'saturday') {
+    if (saturdayDocTitle) document.title = saturdayDocTitle
+  } else document.title = [day.title, site.mark].filter(Boolean).join(' · ')
 }
 
 if (!withAlbums) {
-  made.saturday = makeSaturday() // as it always was: one Vadli, made at once
+  makeAlbum() // as it always was
 } else {
   document.body.classList.add('has-albums')
   if (site.mark) document.getElementById('albummark')!.textContent = site.mark
   document.getElementById('albumbar')!.hidden = false
+  makeAlbum()
   for (const b of document.querySelectorAll<HTMLButtonElement>('.albumtab')) {
     b.addEventListener('click', () => {
       const tab = b.dataset.tab as AlbumTab
-      const u = new URL(location.href)
-      if (tab === 'friday') u.searchParams.set('tab', 'friday')
-      else u.searchParams.delete('tab')
-      history.replaceState(null, '', u.pathname + u.search + u.hash)
+      setTabParam(tab)
       show(tab)
     })
   }

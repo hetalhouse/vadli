@@ -14,8 +14,8 @@
     :root { --albumbar-h: 72px; --head: clamp(22px, 6vw, 34px); }
     html, body { margin: 0; height: 100%; background: #0b0d12; overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; }
     /* fixed + inset 0 follows the *visible* area on phones (100vh is taller than it when the browser toolbars show) */
-    #app, #app-friday { position: fixed; inset: 0; }
-    #app[hidden], #app-friday[hidden] { display: none; }
+    #app { position: fixed; inset: 0; }
+    #app[hidden] { display: none; }
     /* Friday / Saturday: only for our own album (see main.ts); a bar above the two days' albums */
     .albumbar {
       position: fixed; z-index: 20; top: 0; left: 0; right: 0; height: calc(var(--albumbar-h) + env(safe-area-inset-top));
@@ -35,10 +35,10 @@
     .albumtab:hover { color: #fff; }
     .albumtab[aria-selected='true'] { background: #7aa2ff; color: #0b0d12; }
     .albumtab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    body.has-albums #app, body.has-albums #app-friday { top: calc(var(--albumbar-h) + env(safe-area-inset-top)); }
+    body.has-albums #app { top: calc(var(--albumbar-h) + env(safe-area-inset-top)); }
     /* a photo tapped to full screen (on a phone): the page's own header goes too, and the album takes the whole screen */
     body.immersive .albumbar { display: none; }
-    body.immersive #app, body.immersive #app-friday { top: 0 !important; }
+    body.immersive #app { top: 0 !important; }
     /* a long name and the tabs do not fit side by side on a narrower screen: the tabs go under the name */
     @media (max-width: 760px) {
       :root { --albumbar-h: 96px; }
@@ -50,13 +50,13 @@
 <body>
   <header class="albumbar" id="albumbar" hidden>
     <span class="albummark" id="albummark">Hetal &amp; Brady's Wedding</span>
-    <nav class="albumtabs" role="tablist" aria-label="The days of the wedding weekend">
+    <nav class="albumtabs" role="tablist" aria-label="The days of the wedding weekend, or all of it">
       <button class="albumtab" role="tab" id="albumtab-friday" data-tab="friday" aria-selected="false">Friday</button>
       <button class="albumtab" role="tab" id="albumtab-saturday" data-tab="saturday" aria-selected="true">Saturday</button>
+      <button class="albumtab" role="tab" id="albumtab-all" data-tab="all" aria-selected="false">All</button>
     </nav>
   </header>
   <div id="app"></div>
-  <div id="app-friday" hidden></div>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

@@ -147,6 +147,8 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 | `apiKey`, `folders` | | Drive source. Several folders are merged and de-duplicated. |
 | `items` | | Skip Drive and pass `VadliItem[]` directly (tests, other sources). |
 | `feed` | | A URL to a **JSON photo feed** (see below): the photos come from that file. |
+| `groups` | none | Drive folders in named groups: `{ friday: [id], saturday: [id, id] }` (needs `apiKey`; `recursive` applies). It is still **one album** (one cloud, one set of picks, one share icon, links that open any item); each item gets a `group`, and `setGroup()` filters the album to one of them. Can be used with `folders` (those items have no group). |
+| `group` | all | Start showing only this group. |
 | `recursive` | `false` | Include subfolders, up to 5 levels. |
 | `maxTiles` | `48` | Most tiles in the DOM at once; the rest cycle in as tiles drift off. |
 | `speed` | `1` | Drift multiplier; `0` freezes. `prefers-reduced-motion` forces `0`. |

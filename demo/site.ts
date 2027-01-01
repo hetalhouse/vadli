@@ -18,7 +18,7 @@ export interface Day {
   folders: string[]
 }
 
-export const site: { mark?: string; subtitle?: string; footer?: VadliFooter; days: { friday: Day; saturday: Day } } = {
+export const site: { mark?: string; subtitle?: string; footer?: VadliFooter; days: { friday: Day; saturday: Day }; all: Day } = {
   // The weekend is organised by DAY, not by kind of file: each day is a tab with everything from that day, photos and videos together
   // (an album of a mix says "N items"; videos have a play badge and play where they are), and its own playlist. The name is the page's
   // heading, in the bar above (`mark`, in the albums' own heading style, only bigger); each album's heading says which day it is.
@@ -31,6 +31,8 @@ export const site: { mark?: string; subtitle?: string; footer?: VadliFooter; day
     // in: it joins this album on the next page load).
     saturday: { label: 'Saturday', title: 'Wedding day', subtitle: 'Saturday, September 19, 2026 \u00b7 Asheville, North Carolina', folders: dayFolders.saturday },
   },
+  // The "All" tab: the whole weekend in one cloud (and the way to send photos from both days at once)
+  all: { label: 'All', title: 'The whole weekend', subtitle: 'September 18 and 19, 2026', folders: [] },
   subtitle: 'Saturday, September 19, 2026 \u00b7 Asheville, North Carolina',
   footer: {
     links: [

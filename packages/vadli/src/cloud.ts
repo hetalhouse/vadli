@@ -334,6 +334,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   let items: VadliItem[] = []
   const byId = new Map<string, VadliItem>()
   let view: VadliItem[] = []
+  let booted = false
+  let group: string | null = opts.group ?? null // see `groups` in types.ts
+  /** The items of the group being shown (all of them when none is chosen). */
+  const scope = (): VadliItem[] => (group ? items.filter((i) => i.group === group) : items)
   let queue: VadliItem[] = []
   // 'picks' shows the visitor's selection; 'shared' shows a subset from a link (kept apart from their picks).
   let mode: 'all' | 'picks' | 'shared' = 'all'
@@ -343,7 +347,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   // What the visitor's saved picks and sheet layouts are filed under: the folders, the feed, or (for `items`) the list itself. Two Vadlis on
   // a page each need their own: with a shared key one overwrote the other's picks.
   const itemsKey = opts.items?.length ? `items:${opts.items.length}:${opts.items[0].id}:${opts.items[opts.items.length - 1].id}` : 'items'
-  const sourceKey = opts.storageKey || [...(opts.folders ?? [])].sort().join(',') || opts.feed || itemsKey
+  const sourceKey = opts.storageKey || [...(opts.folders ?? []), ...Object.values(opts.groups ?? {}).flat()].sort().join(',') || opts.feed || itemsKey
   const storeKey = `vadli:sel:${sourceKey}`
   let busy = false
   let menuOpen = false
@@ -1097,18 +1101,18 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
 
   function computeView(): VadliItem[] {
     const ids = mode === 'shared' ? sharedIds : mode === 'picks' ? [...selected] : null
-    return ids ? ids.map((id) => byId.get(id)).filter((i): i is VadliItem => !!i) : items
+    return ids ? ids.map((id) => byId.get(id)).filter((i): i is VadliItem => !!i) : scope()
   }
 
   /** What the album is made of, as a plural: photos, videos, or items for a mix. */
-  const things = () => nounFor(items.length)
+  const things = () => nounFor(scope().length)
   const nounFor = (total: number) => {
-    const videos = items.filter((i) => i.kind === 'video').length
+    const videos = scope().filter((i) => i.kind === 'video').length
     return videos === 0 ? (total === 1 ? 'photo' : 'photos') : videos === total ? (total === 1 ? 'video' : 'videos') : total === 1 ? 'item' : 'items'
   }
   /** "449 photos" (or videos / items), or "8 of 449 photos" in a picks / shared view. */
   function syncCount() {
-    const total = items.length
+    const total = scope().length
     const noun = nounFor(total)
     const n = total.toLocaleString()
     handleLabel.textContent = total ? `${n} ${noun}` : 'Photos'
@@ -1226,13 +1230,16 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     }
   }
 
-  if (opts.soundtrackLink) {
+  function applyMusicLink() {
+    musicLink.hidden = true
+    if (!opts.soundtrackLink) return
     const embed = appleMusicEmbed(opts.soundtrackLink)
     if (embed) {
       musicLink.href = embed.url.replace('https://embed.music.apple.com', 'https://music.apple.com')
       musicLink.hidden = false
     } else queueMicrotask(() => opts.onError?.(new Error('soundtrackLink must be an Apple Music link (https://music.apple.com/…)')))
   }
+  applyMusicLink()
 
   /** Picks, shared selections and the contact sheet are still grids; only the plain cloud drifts. */
   function setupGrid() {
@@ -2070,10 +2077,17 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   async function boot() {
     try {
       if (opts.items) items = [...opts.items]
-      else if (opts.apiKey && opts.folders?.length) {
-        items = await loadFolders(opts.folders, { apiKey: opts.apiKey, recursive: opts.recursive })
+      else if (opts.apiKey && (opts.folders?.length || Object.keys(opts.groups ?? {}).length)) {
+        const key = opts.apiKey
+        // each group's folders are loaded (side by side) and tagged with the group; the group order is the album's order; loose `folders` come last, untagged
+        const parts = await Promise.all([
+          ...Object.entries(opts.groups ?? {}).map(async ([g, fs]) => (await loadFolders(fs, { apiKey: key, recursive: opts.recursive })).map((i) => ({ ...i, group: g }))),
+          ...(opts.folders?.length ? [loadFolders(opts.folders, { apiKey: key, recursive: opts.recursive })] : []),
+        ])
+        const seen = new Set<string>()
+        items = parts.flat().filter((i) => !seen.has(i.id) && !!seen.add(i.id))
       } else if (opts.feed) items = await fetchFeed(opts.feed)
-      else throw new Error('Vadli needs `items`, `feed`, or `apiKey` + `folders`')
+      else throw new Error('Vadli needs `items`, `feed`, or `apiKey` + `folders` (or `groups`)')
       if (destroyed) return
       if (bgId) items = items.filter((i) => i.id !== bgId)
       if (!items.length) throw new Error('No photos or videos found in those folders')
@@ -2105,14 +2119,43 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       status.hidden = true
       populate()
       syncSelBar()
+      booted = true
       opts.onReady?.(items)
       raf = requestAnimationFrame((n) => ((last = n), frame(n)))
-      if (layout === 'cloud') window.setTimeout(() => layout === 'cloud' && !open && showCoach(touchUi ? `Drag to explore · swipe up for all ${nounFor(items.length)}` : `Scroll down for all the ${nounFor(items.length)}`, 'vadli:coach'), 1200)
+      if (layout === 'cloud') window.setTimeout(() => layout === 'cloud' && !open && showCoach(touchUi ? `Drag to explore · swipe up for all ${nounFor(scope().length)}` : `Scroll down for all the ${nounFor(scope().length)}`, 'vadli:coach'), 1200)
       if (opts.syncUrl && parseShare(location).file) applyHash()
     } catch (e) {
       fail(e)
     }
   }
+  /** Show one group of the album (or all of it): the tiles are rebuilt from what is in that group. */
+  function setGroup(g: string | null) {
+    if (g === group) return
+    group = g
+    if (open) collapse() // (its address goes too)
+    if (!booted) return // (boot builds the view from whatever group is set by then)
+    syncCount()
+    applyHeader()
+    rebuild()
+  }
+
+  /** The soundtrack, replaced: what is playing stops, the new list loads. The same source again does nothing. */
+  let soundtrackNow = JSON.stringify([opts.soundtrack ?? null, opts.soundtrackLink ?? null])
+  async function swapSoundtrack(src?: string | SoundtrackTrack[], link?: string) {
+    const id = JSON.stringify([src ?? null, link ?? null])
+    if (id === soundtrackNow || destroyed) return
+    soundtrackNow = id
+    player?.destroy()
+    player = null
+    musicRow.hidden = true
+    onPlayerChange({ playing: false, track: null, failed: false })
+    opts.soundtrack = src
+    opts.soundtrackLink = link
+    applyMusicLink()
+    syncToolbar()
+    await loadSoundtrack()
+  }
+
   void boot()
   void loadSoundtrack()
 
@@ -2139,6 +2182,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     setTitle,
     shareViewUrl: (v) => albumUrl(v ?? layout),
     setHeader,
+    setGroup,
+    get group() {
+      return group
+    },
+    setSoundtrack: swapSoundtrack,
     setFooter,
     get view() {
       return layout
