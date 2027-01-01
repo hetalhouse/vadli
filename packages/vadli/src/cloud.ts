@@ -319,7 +319,11 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   coach.setAttribute('role', 'status')
   const pullHint = el('div', 'vadli-pullhint', 'Release for the cloud') // while pulling down at the top of the sheet
   pullHint.hidden = true
-  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, shareTop, shareNote, bar, status, prevBtn, nextBtn)
+  root.append(bg, sheetHost, field, corner, editBar, scrim, menu, toolbar, shareNote, bar, status, prevBtn, nextBtn)
+  // The share icon: in the header's row just before ☰ (which is then the last button, far right) on a mouse-and-keyboard screen; on a phone the toolbar is the
+  // bottom bar, so the share icon has the top-right corner to itself.
+  if (tabs) root.append(shareTop)
+  else toolbar.insertBefore(shareTop, menuBtn)
   if (explore) root.append(handle, upArrow, coach, pullHint)
 
   // A bare Drive id is a file in Drive; anything else is used as an image URL.
@@ -1715,7 +1719,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   const headRo = new ResizeObserver(() => measureHead()) // the title wraps differently as the window changes
   headRo.observe(head)
   const tbRo = new ResizeObserver(() => {
-    root.style.setProperty('--vadli-tb-w', `${(tabs ? 0 : toolbar.offsetWidth + 8) + 52 + 32}px`) // the heading stays clear of the icons (a gap each side); the share icon is always up there, far right
+    root.style.setProperty('--vadli-tb-w', `${(tabs ? 52 : toolbar.offsetWidth + 8) + 32}px`) // the heading stays clear of the icons (a gap each side); the share icon is always up there, far right
     if (tabs) {
       root.style.setProperty('--vadli-tabs-h', `${toolbar.offsetHeight}px`) // everything docked to the bottom sits above the bar, however tall it is (home indicator, landscape)
       if (layout === 'sheet' && tiles.length) layoutGrid() // room under the last row
