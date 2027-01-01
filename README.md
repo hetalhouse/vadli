@@ -73,7 +73,9 @@ per file). Limits (in the script): photos and videos only, 2 GB a file, 600 slot
 1. The Incoming folder exists and is private (its id is `INCOMING_FOLDER_ID` at the top of the script). Do not share it.
 2. <https://script.google.com> > **New project**. Paste `scripts/guest-upload.gs` into `Code.gs`. In **Project Settings** tick *Show "appsscript.json" manifest file* and paste
    `scripts/guest-upload.appsscript.json` into it (it asks for Drive and external-request access).
-3. **Deploy > New deployment > Web app**: *Execute as* **Me**, *Who has access* **Anyone**. Authorise when asked. Copy the address ending in `/exec`.
+3. **Deploy > New deployment > Web app**: *Execute as* **Me**, *Who has access* **Anyone**. Authorise when asked: in Google's window click *Advanced > Go to ... (unsafe)* and **tick every
+   permission box** (an unticked one makes uploads fail with "Something went wrong"; if that happens, pick `authorize` in the editor's function list, **Run** it and tick them all).
+   Copy the address ending in `/exec`.
 4. Open that address in a browser: it should answer `{"ok":true,"service":"guest-upload"}`.
 5. In the GitHub repo: **Settings > Secrets and variables > Actions > Variables**, add `VITE_UPLOAD_URL` = that address, and re-run the deploy. (Until it is set there is no button.)
 6. Try it from a phone: upload a photo; it appears in the Incoming folder within seconds. Move it to `Photos / Guests` to publish it.

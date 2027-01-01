@@ -856,12 +856,79 @@ test('the expanded bar has no "Open in Drive" button (Select, Share and Close re
   await expect(page.getByText('Open in Drive')).toHaveCount(0)
 })
 
-// ---- selection: no circle; a picked photo has the accent border
+// ---- selection: a circle on each (loaded) photo; a picked photo is filled in and has the accent border
 
-test('there is no selection circle anywhere; a Shift-click picks a photo (and does not open it), and a picked photo has the accent border', async ({ page }) => {
+/** A loaded photo whose pick circle is the top element at its own centre (so a real mouse click reaches it). */
+const circlePoint = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => {
+    for (const t of document.querySelectorAll<HTMLElement>('.vadli-tile.is-loaded')) {
+      const c = t.querySelector<HTMLElement>('.vadli-check')
+      if (!c) continue
+      const r = c.getBoundingClientRect()
+      const x = r.left + r.width / 2
+      const y = r.top + r.height / 2
+      if (x > 8 && y > 70 && x < innerWidth - 8 && y < innerHeight - 8 && document.elementFromPoint(x, y) === c) return { id: t.dataset.id!, x, y }
+    }
+    return null
+  })
+
+test('a photo has a pick circle once it has loaded: clicking the circle picks it (and does not open it), again undoes it; a picked photo is filled in and has the accent border', async ({ page }) => {
+  await page.goto('/?speed=0')
+  await page.locator('.vadli-tile.is-loaded .vadli-check').first().waitFor({ state: 'attached' })
+  await expect.poll(() => circlePoint(page)).not.toBeNull()
+  const spot = (await circlePoint(page))!
+  const t = page.locator(`[data-id="${spot.id}"]`)
+  await expect(t.locator('.vadli-check')).toHaveAttribute('aria-pressed', 'false')
+  await page.mouse.move(spot.x, spot.y)
+  await expect(t.locator('.vadli-check')).toHaveCSS('opacity', '1') // a mouse over the photo shows the circle
+  await page.mouse.click(spot.x, spot.y)
+  await expect(t).toHaveClass(/is-selected/)
+  await expect(t.locator('.vadli-check')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0) // picked, not opened
+  expect(await t.evaluate((e) => getComputedStyle(e).outlineStyle)).toBe('solid') // the border
+  expect(await t.locator('.vadli-check').evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe('rgba(0, 0, 0, 0.45)') // filled in with the accent
+  await expect(page.locator('.vadli-menu-badge')).toHaveText('1')
+  await page.mouse.click(spot.x, spot.y) // the circle again: undone
+  await expect(t).not.toHaveClass(/is-selected/)
+  await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+})
+
+test('a tile that has not loaded has no circle to tap, even under the mouse (a blank tile never shows one)', async ({ page }) => {
+  await page.goto('/?speed=0')
+  await expect.poll(() => circlePoint(page)).not.toBeNull()
+  const spot = (await circlePoint(page))!
+  const t = page.locator(`[data-id="${spot.id}"]`)
+  await t.evaluate((e) => e.classList.remove('is-loaded')) // (what a tile looks like until its photo arrives)
+  await page.mouse.move(spot.x, spot.y)
+  const c = t.locator('.vadli-check')
+  await expect(c).toHaveCSS('opacity', '0')
+  await expect(c).toHaveCSS('pointer-events', 'none')
+  await t.evaluate((e) => e.classList.add('is-loaded'))
+  await expect(c).toHaveCSS('opacity', '1') // and it appears when the photo has
+})
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } })
+  test('the circle is there without hovering; tapping it picks the photo, tapping the photo itself opens it', async ({ page }) => {
+    await page.goto('/?speed=0&editor=0&tabs=0&handle=0')
+    await expect.poll(() => circlePoint(page)).not.toBeNull()
+    const spot = (await circlePoint(page))!
+    const t = page.locator(`[data-id="${spot.id}"]`)
+    await expect.poll(async () => Number(await t.locator('.vadli-check').evaluate((e) => getComputedStyle(e).opacity))).toBeGreaterThan(0.5) // visible with no hover
+    await page.touchscreen.tap(spot.x, spot.y)
+    await expect(t).toHaveClass(/is-selected/)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
+    await page.touchscreen.tap(spot.x, spot.y)
+    await expect(t).not.toHaveClass(/is-selected/)
+    const free = (await freeTilePoint(page))!
+    await page.touchscreen.tap(free.x, free.y)
+    await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1) // the photo itself still opens
+  })
+})
+
+test('a Shift-click picks a photo (and does not open it), and a picked photo has the accent border', async ({ page }) => {
   await page.goto('/?speed=0')
   await page.locator(tile).first().waitFor()
-  await expect(page.locator('.vadli-check')).toHaveCount(0)
   const spot = (await freeTilePoint(page))!
   await page.keyboard.down('Shift')
   await page.mouse.click(spot.x, spot.y)
@@ -3138,7 +3205,7 @@ test.describe('full screen on a phone: tap the open photo', () => {
 
   test('a video keeps its own controls: a tap on it does not go full screen; a one-time hint says to tap', async ({ page }) => {
     await openPhoto(page)
-    await expect(page.locator('.vadli-tile.is-open .vadli-check')).toHaveCount(0) // (nothing on the photo: the bar's check button picks it)
+    await expect(page.locator('.vadli-tile.is-open .vadli-check')).toBeHidden() // (nothing on the photo: the bar's check button picks it)
     await expect(page.locator('.vadli-coach')).toHaveText('Tap the photo for full screen', { timeout: 4000 })
     await page.evaluate(() => (window as unknown as { vadli: { collapse(): void } }).vadli.collapse())
     await page.goto('/?speed=0&editor=0&handle=1&tabs=1&albums')
@@ -3484,7 +3551,7 @@ test.describe('an open video', () => {
     await page.locator('#app .vadli-tile').first().waitFor()
     await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string; kind: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items.filter((i) => i.kind === 'video')[1].id) })
     await expect(page.locator('#app .vadli-tile.is-open video')).toHaveCount(1)
-    await expect(page.locator('#app .vadli-tile.is-open .vadli-check')).toHaveCount(0)
+    await expect(page.locator('#app .vadli-tile.is-open .vadli-check')).toBeHidden()
     await expect(page.locator('#app .vadli-bar button[aria-label="Select"], #app .vadli-bar button[aria-label="Selected"]')).toBeVisible() // picking is still one tap away
   })
 
