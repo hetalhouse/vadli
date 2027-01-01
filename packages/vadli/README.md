@@ -171,7 +171,7 @@ createView3D(document.getElementById('stage')!, { items, title: 'My album', curv
 | `shareLink` | | `(item) => url` for the Share button. Default is a `#m=<id>` link; give it a share-page URL to get link previews (see below). |
 | `soundtrack` / `soundtrackLink` / `soundtrackLabel` | | Music for the site: a list of tracks (or the URL of a JSON file of them) played from **Play music** in the menu; an Apple Music link for "Open the full playlist"; and the word used in the menu (default "music"). See below. |
 | `editor` / `sheetMaxLoaded` | `true` / `120` | Open the **picks view** in the fabric.js editor (`false` = the plain still grid there too; `'all'` also puts the full contact sheet in the editor), and how many pictures the editor keeps in memory. See above. |
-| `selectable` | `true` | Visitors can pick photos (a circle on each tile, or the check button when one is open; holding a finger on a photo picks it too). |
+| `selectable` | `true` | Visitors can pick photos: **hold a finger** on one, **Shift-click** (⌘ on a Mac, Ctrl elsewhere) with a mouse, or the check button when one is open. A picked photo has the accent border. There is no circle or button to learn. |
 | `zipOriginals` | `false` | Zip downloads use full-resolution originals instead of the 1600 px rendition. |
 | `shareBase` | current page | Base URL for share links. |
 | `syncUrl` | `true` | Keep `#m=<id>` in the address bar; back button collapses. |
@@ -257,7 +257,7 @@ album, not the generated sample tiles or a link to someone else's folders; `?sub
 ## Picks: a fabric.js editor
 
 **Contact sheet** (in the ☰ menu) shows *every* photo and video as a plain, still grid: ordinary page elements, so
-the tick circles scroll with the photos, and a tap or click expands one. Tick the ones you like, then **View picks**:
+a tap or click expands one. Pick the ones you like (hold a finger, or Shift-click), then **View picks**:
 that opens just your picks on a [fabric.js](https://fabricjs.com) canvas, and **you assemble the sheet you want**.
 (A shared selection someone sent you stays the plain grid; `editor: 'all'` puts the full contact sheet in the editor too.)
 
@@ -282,7 +282,7 @@ that opens just your picks on a [fabric.js](https://fabricjs.com) canvas, and **
   throttle-safe queue below), and the farthest ones are released (`sheetMaxLoaded`, default 120).
 - **fabric is optional.** It is loaded (about 94 KB gzipped) only when the sheet is first opened, and it is an optional
   peer dependency: `npm install fabric@^7` next to `@hetalhouse/vadli`. With `editor: false`, or if fabric can't be
-  loaded, the sheet is the plain still grid (each photo whole, click to expand, tick with the ✓ badge).
+  loaded, the sheet is the plain still grid (each photo whole, click to expand, hold or Shift-click to pick).
 - The first time you open **View picks** fabric loads once; later switches are instant.
 
 ## When Google throttles images
@@ -302,7 +302,7 @@ Tune with `imageConcurrency`, `imageRetries`, `imageRetryDelay`.
 
 ## Picks (selection)
 
-Tick the circle on any tile, or press the check button while one is open. A bar at the bottom then offers:
+Pick a photo (hold a finger on it, or Shift-click it; or the check button while one is open). A bar at the bottom then offers:
 
 - **View picks** / **Show all**: your picks as a still, scrolling grid (no drifting); click one to expand it in place. Untick a cell to drop it from your picks (it stays in the grid until you leave the view).
 - **The share icon** (far right of the header, on every screen): with photos or videos picked it sends **the pictures themselves** through the browser's share sheet (on a phone, Messages is one of its choices; on a phone the files are fetched in the background as they are picked, so the sheet opens the instant you tap), with the count on the icon; with a photo open (its own bar has the same button) that photo; with nothing picked, the album's link. One send is up to 10 files of up to 25 MB each; the first 10 go, with a note, and a video too long to send (over two minutes, such as a ceremony film) or a photo a script cannot read (Google Photos albums) goes as a link in the message instead. Pictures are the sizes shown when expanded (around 300 KB), not the originals (those are in **Download .zip**). A browser that cannot send files (most desktops) copies the link as before.
@@ -371,8 +371,9 @@ the link is the page's own address with the view after the `#`, which works but 
 Everything that isn't a photo lives behind one **☰** button (top-right; 44px, so it is easy to hit on a phone):
 
 - **View:** Cloud or Contact sheet.
-- **Picking** has no button and no mode: every photo has a **circle**; tap it to pick the photo (on a phone, **holding a finger on a photo** picks it too).
-  A tap on the photo itself always opens it. The count rides on the share icon and the heart.
+- **Picking** has no button, no circle and no mode: **hold a finger on a photo** to pick it, or **Shift-click** it with a mouse (⌘-click on a Mac and Ctrl-click
+  elsewhere work too; a Ctrl-click on a Mac is a right-click, which is why Shift is the one to tell people). A picked photo has the accent border. A tap or
+  click on the photo itself always opens it. The count rides on the share icon and the heart; a one-time hint tells a first-time visitor.
 - **Music:** Play / Pause, Next track, what's playing, and a link to the full playlist (see below).
 - **Picks:** once you have picks: View picks, Share picks, Download .zip, Clear (and Save to my picks on a shared link).
 
@@ -384,7 +385,7 @@ clear of the notch and home bar (`viewport-fit=cover` + `env(safe-area-inset-*)`
 ## The expanded photo's buttons
 
 An expanded photo has a bar of four standard icons (44px touch targets, so they fit even a 320px-wide iPhone):
-**select** (a circle that fills in when the photo is selected), **share** (copies a link), **download** (Drive
+**select** (the check button: picks the photo), **share** (copies a link), **download** (Drive
 photos only) and **close**. They have no words on them; each has an accessible name and a tooltip. A long file name
 shortens with "…" rather than pushing the icons off the screen.
 

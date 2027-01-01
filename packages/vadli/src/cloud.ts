@@ -13,7 +13,6 @@ import { createSheetEditor, type SheetEditor } from './sheet'
 interface Tile {
   el: HTMLElement
   img: HTMLImageElement
-  chk?: HTMLButtonElement
   item: VadliItem
   /** Long-edge size class; kept when the tile is recycled to a new item. */
   size: number
@@ -511,7 +510,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
   function markTile(t: Tile) {
     const on = selected.has(t.item.id)
     t.el.classList.toggle('is-selected', on)
-    t.chk?.setAttribute('aria-pressed', String(on))
+    t.el.setAttribute('aria-selected', String(on))
   }
 
   /** Stacking order the tile really has: the CSS lifts picked tiles to 500. */
@@ -568,13 +567,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       img.draggable = false
       img.decoding = 'async'
       e.append(img, el('span', 'vadli-play', '▶'))
-      let chk: HTMLButtonElement | undefined
-      if (opts.selectable) {
-        chk = el('button', 'vadli-check', '✓')
-        chk.type = 'button'
-        chk.setAttribute('aria-label', 'Select')
-        e.append(chk)
-      }
       const z = Math.round(depth * 100)
       if (!grid) {
         e.style.zIndex = String(z)
@@ -584,7 +576,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       const t: Tile = {
         el: e,
         img,
-        chk,
         item: only ? only[i] : nextItem(),
         size: (opts.minSize + depth * (opts.maxSize - opts.minSize)) * k,
         depth,
@@ -627,16 +618,13 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       e.addEventListener('pointerup', stopHold)
       e.addEventListener('pointercancel', stopHold)
       e.addEventListener('contextmenu', (ev) => ev.pointerType !== 'mouse' && ev.preventDefault()) // (no "save image" sheet over the hold)
-      e.addEventListener('click', () => {
+      e.addEventListener('click', (ev) => {
         if (performance.now() - heldAt < 700) return // the end of a hold, not a tap
+        if (opts.selectable && !open && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) return toggle(t.item.id) // a mouse: Shift-click picks (so does ⌘ on a Mac, Ctrl elsewhere: a Ctrl-click on a Mac is a right-click, with no click at all)
         if (open === t && immersiveOk && t.item.kind !== 'video') return setImmersive(!immersive) // a tap on the open photo (a video keeps its own controls)
         // Drifting cloud: a tile partly hidden behind another comes to the front first; click again to expand.
         if (!grid && !open && isCovered(t)) bringToFront(t)
         else void expand(t.item.id)
-      })
-      chk?.addEventListener('click', (ev) => {
-        ev.stopPropagation()
-        toggle(t.item.id)
       })
       tiles.push(t)
     }
@@ -1027,7 +1015,6 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
       const stalled = window.setTimeout(() => v.readyState === 0 && v.networkState === HTMLMediaElement.NETWORK_LOADING && toEmbed(), VIDEO_STALL_MS)
       v.addEventListener('loadedmetadata', () => clearTimeout(stalled), { once: true })
     }
-    t.el.classList.add('is-video-open') // (its selection circle would sit on the phone's own full-screen button)
     t.el.append(v)
     t.el.querySelector('.vadli-play')?.setAttribute('hidden', '')
   }
@@ -1044,7 +1031,7 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     })
     t.el.querySelector('.vadli-play')?.removeAttribute('hidden')
     t.img.src = thumbSrc(t)
-    t.el.classList.remove('is-open', 'is-video-open')
+    t.el.classList.remove('is-open')
     root.classList.remove('vadli--open')
     bar.classList.remove('is-on')
     dims(t)
@@ -1457,6 +1444,10 @@ export function createVadli(root: HTMLElement, options: VadliOptions = {}): Vadl
     layout = v
     writeViewHash()
     setMode('all')
+    // Picking has no visible control, so say how once, after the other first-visit hints have had their turn
+    if (v === 'sheet' && opts.selectable) {
+      window.setTimeout(() => layout === 'sheet' && mode === 'all' && !open && showCoach(touchUi ? 'Hold a photo to pick it' : 'Shift-click a photo to pick it', 'vadli:coach-pick', 6000), 7000)
+    }
   }
 
   function setMode(m: typeof mode) {

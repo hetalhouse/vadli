@@ -2,8 +2,9 @@
 
 ## Unreleased
 
+- **No selection circle any more.** It showed on photos before they had loaded, and it was one more thing to learn. A picked photo has the accent border (in the contact sheet too, where a picked photo used to show only by its circle). **Hold a finger on a photo** to pick it (as before); with a mouse, **Shift-click** (⌘-click on a Mac and Ctrl-click elsewhere work too: a Ctrl-click on a Mac is a right-click, so Shift is the one to tell people); the open photo's check button is unchanged. A one-time hint on the contact sheet says how. The `vadli-check` element and its CSS are gone; tiles carry `aria-selected`
+- **Demo: the picks page is a plain grid** (no moving or resizing photos there: the canvas editor is off). `?editor=picks` brings it back; the library's default is unchanged
 - **Fix: a video no longer plays on, hidden, when the demo's day tab is switched** (the ceremony film kept playing with its sound behind the other day, and its viewer stayed open with `#m=` in the address). Leaving a day now closes what is open on it. In the library: `collapse()` already stops a video; the demo just did not call it
-- **Fix: an open video has no selection circle over the phone's own full-screen button** (the bar's check button picks it)
 - **A video that never gets going falls back to Drive's own player:** if the file has not even reported what it is after 15 seconds of loading (a stalled load showed a black frame and a spinner for ever), the Drive embed takes over, as it already did on an error. A browser that holds loading back until Play (low-power mode) is left alone
 
 ## 0.5.0 (2026-12-31)
