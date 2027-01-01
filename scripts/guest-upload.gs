@@ -60,6 +60,7 @@ function doPost(e) {
     if (resp.getResponseCode() >= 300 || !url) return json_({ ok: false, error: 'Could not start the upload (' + resp.getResponseCode() + ')' })
     return json_({ ok: true, url: url })
   } catch (err) {
+    console.error(String((err && err.stack) || err)) // (to read it: Executions in the editor's left bar)
     return json_({ ok: false, error: 'Something went wrong' })
   }
 }
@@ -79,6 +80,13 @@ function takeSlot_() {
   } finally {
     lock.releaseLock()
   }
+}
+
+/** Run this once from the editor (Run > authorize) and tick EVERY permission box in Google's window: it asks for the permissions the web app needs.
+ *  (Uploads answering "Something went wrong" after a deploy usually mean one box was left unticked.) */
+function authorize() {
+  UrlFetchApp.fetch('https://www.googleapis.com/discovery/v1/apis?name=drive')
+  DriveApp.getFolderById(INCOMING_FOLDER_ID).getName()
 }
 
 function json_(o) {
