@@ -3193,7 +3193,7 @@ test.describe('the share icon: the picked photos and videos themselves', () => {
   const pickN = (page: P, from: number, n: number) => page.evaluate(([from, n]) => { const v = (window as unknown as { vadli: { items: { id: string }[]; select(id: string): void } }).vadli; v.items.slice(from, from + n).forEach((i) => v.select(i.id)) }, [from, n] as const)
   const names = (page: P, from: number, n: number) => page.evaluate(([from, n]) => (window as unknown as { vadli: { items: { name: string }[] } }).vadli.items.slice(from, from + n).map((i) => i.name), [from, n] as const)
 
-  test('it is at the far right of the header with the count on it, and the other icons are left of it', async ({ page }) => {
+  test('it has the top-right corner to itself on a phone (the menu is in the bottom bar), with the count on it; on a desktop it is just left of ☰', async ({ page }) => {
     await open(page)
     const share = page.locator('.vadli-sharetop')
     await expect(share).toBeVisible()
@@ -3205,15 +3205,15 @@ test.describe('the share icon: the picked photos and videos themselves', () => {
     await pickN(page, 2, 3)
     await expect(page.locator('.vadli-sharetop-badge')).toHaveText('3')
     await expect(share).toHaveAttribute('aria-label', /Share 3/)
-    // on a screen with the icons at the top (no bottom bar) they sit left of it
+    // on a screen with the icons at the top (no bottom bar) the share icon sits just left of ☰
     const d = await page.context().newPage()
     await d.setViewportSize({ width: 1100, height: 700 })
     await d.goto('/?speed=0&editor=0&handle=0&tabs=0')
     await d.locator(tile).first().waitFor()
     const sb = (await d.locator('.vadli-sharetop').boundingBox())!
-    const tb = (await d.locator('.vadli-toolbar').boundingBox())!
-    expect(sb.x + sb.width).toBeGreaterThan(1100 - 14)
-    expect(tb.x + tb.width).toBeLessThanOrEqual(sb.x) // the toolbar ends before the share icon starts
+    const mb = (await d.locator('.vadli-menu-btn').boundingBox())!
+    expect(sb.x + sb.width).toBeLessThanOrEqual(mb.x + 1)
+    expect(mb.x + mb.width).toBeGreaterThan(1100 - 14)
     await d.close()
   })
 
@@ -3432,6 +3432,27 @@ test.describe('the arrows between the cloud and the contact sheet (a phone)', ()
     await expect(page.locator('.vadli')).not.toHaveClass(/vadli--quiet/) // the new view starts at full strength, and its own 15 seconds
     await expect(upArrow(page)).toBeVisible()
   })
+})
+
+test('the menu (☰) is the last button in the header: the far right, after every other icon (view, picks, music, share)', async ({ page }) => {
+  await fakeMusic(page)
+  await page.setViewportSize({ width: 1200, height: 700 })
+  await page.goto('/?speed=0&editor=0&handle=0&tabs=0&soundtrack=/__soundtrack')
+  await page.locator(tile).first().waitFor()
+  await pickTile(page, 1) // so the picks (heart) icon is there too
+  await expect(page.locator('.vadli-tb-picks')).toBeVisible()
+  await expect(page.locator('.vadli-tb-music')).toBeVisible()
+  const order = await page.evaluate(() => {
+    const vis = [...document.querySelectorAll('.vadli-toolbar > button')].filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width)
+    return vis.map((e) => ({ n: e.classList.contains('vadli-menu-btn') ? 'menu' : e.classList.contains('vadli-sharetop') ? 'share' : e.className.match(/vadli-tb-(\w+)/)?.[1], x: Math.round(e.getBoundingClientRect().left), r: Math.round(e.getBoundingClientRect().right) }))
+  })
+  expect(order.map((o) => o.n)).toEqual(['view', 'picks', 'music', 'share', 'menu']) // left to right
+  expect(order[order.length - 1].r).toBeGreaterThan(1200 - 14) // and ☰ is against the right edge
+  const xs = order.map((o) => o.x)
+  expect([...xs].sort((a, b) => a - b)).toEqual(xs)
+  // the menu still opens from there
+  await page.locator('.vadli-menu-btn').click()
+  await expect(page.locator('.vadli-menu')).toBeVisible()
 })
 
 test('with a photo open, nothing from the header shows through behind the bar\'s buttons (a mouse and keyboard screen, with music too)', async ({ page }) => {
