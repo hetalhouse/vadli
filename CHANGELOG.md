@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2027-01-02)
+
+All three packages move together; the wrappers' peer range moves to `^0.6.0` (for 0.x versions a caret does not reach the next minor). 0.5.0 was never published: this release carries everything since 0.4.0.
 
 - **Guest uploads.** A guest can add photos and videos from their phone, with no account: an **Add your photos & videos** item in the ☰ menu (and a link at the end of the contact sheet) opens `upload.html`, which sends the files straight to a private Google Drive folder through a small Apps Script (`scripts/guest-upload.gs`), and says they will be added once Hetal and Brady have reviewed them. Library: a `contribute: { label?, href }` option (the menu item and sheet link; only http(s), mailto and relative links). Set up per the README (`VITE_UPLOAD_URL`); without it there is no button
 - **The menu (☰) is the last button in the header** (far right, after every other icon). The share icon, which had the corner, now sits just left of it, in the header's row (on a phone the menu is in the bottom bar, so the share icon still has the top-right corner to itself)
