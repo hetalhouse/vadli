@@ -912,6 +912,7 @@ test.describe('on a phone', () => {
   test('the circle is there without hovering; tapping it picks the photo, tapping the photo itself opens it', async ({ page }) => {
     await page.goto('/?speed=0&editor=0&tabs=0&handle=0')
     await expect.poll(() => circlePoint(page)).not.toBeNull()
+    await page.waitForTimeout(1200) // (the tiles settle into place: coordinates taken mid-move miss)
     const spot = (await circlePoint(page))!
     const t = page.locator(`[data-id="${spot.id}"]`)
     await expect.poll(async () => Number(await t.locator('.vadli-check').evaluate((e) => getComputedStyle(e).opacity))).toBeGreaterThan(0.5) // visible with no hover
@@ -920,9 +921,12 @@ test.describe('on a phone', () => {
     await expect(page.locator('.vadli-tile.is-open')).toHaveCount(0)
     await page.touchscreen.tap(spot.x, spot.y)
     await expect(t).not.toHaveClass(/is-selected/)
-    const free = (await freeTilePoint(page))!
-    await page.touchscreen.tap(free.x, free.y)
-    if (!(await page.locator('.vadli-tile.is-open').count())) await page.touchscreen.tap(free.x, free.y) // (a tile partly under another comes to the front first, then opens)
+    // (a tile partly under another comes to the front on the first tap and opens on the next; the point is taken afresh each time)
+    for (let i = 0; i < 4 && !(await page.locator('.vadli-tile.is-open').count()); i++) {
+      const free = (await freeTilePoint(page))!
+      await page.touchscreen.tap(free.x, free.y)
+      await page.waitForTimeout(400)
+    }
     await expect(page.locator('.vadli-tile.is-open')).toHaveCount(1) // the photo itself still opens, not picks
     await expect(page.locator('.vadli-tile.is-selected')).toHaveCount(0)
   })
@@ -3568,15 +3572,22 @@ test('with a photo open, nothing from the header shows through behind the bar\'s
 })
 
 test.describe('an open video', () => {
-  test('has nothing over the phone\'s own full-screen button, and picking is the bar\'s check button', async ({ page }) => {
+  test('has its pick circle in the top RIGHT corner (nothing over the phone\'s own full-screen button at the top left); it picks, and so does the bar\'s check button', async ({ page }) => {
     await page.route((u) => /\/no-such-clip\.mp4$/.test(u.pathname), (r) => r.fulfill({ status: 200, contentType: 'video/mp4', body: CLIP }))
     await page.setViewportSize({ width: 390, height: 664 })
     await page.goto('/?speed=0&albums&editor=0&tab=friday')
     await page.locator('#app .vadli-tile').first().waitFor()
     await page.evaluate(() => { const v = (window as unknown as { vadli: { items: { id: string; kind: string }[]; expand(id: string): Promise<void> } }).vadli; return v.expand(v.items.filter((i) => i.kind === 'video')[1].id) })
     await expect(page.locator('#app .vadli-tile.is-open video')).toHaveCount(1)
-    await expect(page.locator('#app .vadli-tile.is-open .vadli-check')).toBeHidden()
-    await expect(page.locator('#app .vadli-bar button[aria-label="Select"], #app .vadli-bar button[aria-label="Selected"]')).toBeVisible() // picking is still one tap away
+    const c = page.locator('#app .vadli-tile.is-open .vadli-check')
+    await expect(c).toBeVisible()
+    const [tb, cb] = await Promise.all([page.locator('#app .vadli-tile.is-open').boundingBox(), c.boundingBox()])
+    expect(cb!.x + cb!.width / 2).toBeGreaterThan(tb!.x + tb!.width / 2) // the right half: the top left is the phone's own button
+    expect(cb!.y).toBeLessThan(tb!.y + 60)
+    await c.click()
+    await expect(page.locator('#app .vadli-tile.is-open')).toHaveClass(/is-selected/)
+    await expect(page.locator('#app .vadli-tile.is-open video')).toHaveCount(1) // still open, still the video
+    await expect(page.locator('#app .vadli-bar button[aria-label="Selected"]')).toBeVisible() // the bar's check button agrees
   })
 
   test('a load that never gets going (no answer for 15 seconds) falls back to Drive\'s own player; one that works is left alone', async ({ page }) => {
